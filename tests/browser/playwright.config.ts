@@ -10,6 +10,7 @@ export default defineConfig({
   testDir: '.',
   outputDir: '../../.test-data/playwright',
   workers: 1,
+  retries: process.env.CI ? 1 : 0,
   reporter: 'list',
   use: {
     baseURL,

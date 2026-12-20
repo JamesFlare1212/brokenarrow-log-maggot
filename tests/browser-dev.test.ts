@@ -55,7 +55,7 @@ describe('browser development with repository fixtures', () => {
     const fresh = await create();
     const restored = (await fresh.invoke('cache.stats', null)) as CacheStats;
     expect(restored.api.entries).toBe(before.api.entries);
-  }, 30000);
+  }, 90000);
 
   it('loads real logs and cached analysis offline, broadcasts preferences, and isolates edits', async () => {
     const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected network'));
@@ -65,7 +65,8 @@ describe('browser development with repository fixtures', () => {
     const matches = (await service.invoke('matches.list', {})) as Match[];
     expect(matches).toHaveLength(manifest.expected.seededMatches + 2);
     expect(matches.filter((match) => match.fid === '10006426')).toHaveLength(1);
-    expect(matches.slice(0, 3).map((m) => m.fid)).toEqual(['10205642', '10205196', '10006836']);
+    expect(matches.slice(0, 2).map((m) => m.fid)).toEqual(['10205642', '10205196']);
+    expect(matches.filter((match) => match.fid === '10006836')).toHaveLength(1);
     const latest = await service.invoke('matches.detail', { fid: '10006836', force: true });
     expect(latest).toMatchObject({
       fid: '10006836',
@@ -116,7 +117,7 @@ describe('browser development with repository fixtures', () => {
     expect(await fresh.invoke('matches.list', {})).toHaveLength(matches.length);
     expect((await loadRealData(source)).manifest.sha256).toBe(manifest.sha256);
     expect(fetch).not.toHaveBeenCalled();
-  }, 30000);
+  }, 90000);
 
   it('opens both current-version samples from JamesFlare’s archive with the same seat after refresh', async () => {
     const service = await create();

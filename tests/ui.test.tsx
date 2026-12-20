@@ -2645,7 +2645,7 @@ describe('user interaction regressions', () => {
     const files = within(await screen.findByRole('group', { name: '当前卡组' }));
     const user = userEvent.setup();
     const emptyBackups = within(screen.getByRole('group', { name: '备份卡组' }));
-    expect(emptyBackups.getByText('暂无备份')).toBeTruthy();
+    expect(await emptyBackups.findByText('暂无备份')).toBeTruthy();
     expect(emptyBackups.queryByRole('checkbox')).toBeNull();
     expect(screen.queryByRole('button', { name: '恢复到当前卡组' })).toBeNull();
     const all = files.getByRole('checkbox', { name: '全选' });

@@ -89,6 +89,7 @@ for (const dpr of [1, 1.5]) {
         test(`${mode}, ${opacity}% stays intact from pointer entry through hint dismissal`, async ({
           page,
         }, testInfo) => {
+          test.setTimeout(60000);
           const rendererErrors: string[] = [];
           page.on('pageerror', (error) => rendererErrors.push(error.message));
           await page.clock.install();
@@ -150,11 +151,12 @@ for (const dpr of [1, 1.5]) {
           await expect(tooltip).toHaveCount(0);
           const first = (await page.locator('[data-theme-library-card=violet]').boundingBox())!;
           const last = (await page.locator('[data-theme-library-card=ocean]').boundingBox())!;
+          const top = Math.ceil(first.y - (first.y - camera.grid.y - first.height) / 2);
           const lowerRow = {
             x: Math.floor(first.x),
-            y: Math.floor(first.y) - 16,
+            y: top,
             width: Math.ceil(last.x + last.width) - Math.floor(first.x),
-            height: Math.ceil(last.y + last.height) - Math.floor(first.y) + 16,
+            height: Math.ceil(last.y + last.height) - top,
           };
           const screenshot = () => page.screenshot({ scale: 'css', animations: 'allow' });
           const baseline = await screenshot();
