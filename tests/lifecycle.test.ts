@@ -1,10 +1,10 @@
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AppEvent, RecordingState } from '@ba/contracts';
+import { idleRecordingState, isRecordingRetired, type AppEvent } from '@ba/contracts';
 import type { Platform } from '../apps/server/src/ports';
 
 vi.mock('../apps/server/src/config', async (importOriginal) => {
@@ -39,18 +39,7 @@ function deferred<T>() {
   });
   return { promise, resolve };
 }
-function platform(fetchImpl: typeof fetch): Platform {
-  const recording: RecordingState = {
-    phase: 'idle',
-    sessionId: null,
-    fid: null,
-    map: '',
-    sourceId: '',
-    startedAt: null,
-    seconds: 0,
-    hasAudio: false,
-    error: null,
-  };
+function platform(fetchImpl: typeof fetch): Platform & Required<Pick<Platform, 'recordings'>> {
   return {
     version: '4.0.0',
     http: { fetch: fetchImpl },
@@ -60,7 +49,7 @@ function platform(fetchImpl: typeof fetch): Platform {
     openExternal: vi.fn(async () => {}),
     notify: vi.fn(),
     recordings: {
-      status: () => recording,
+      status: vi.fn(idleRecordingState),
       start: vi.fn(async () => {}),
       stop: vi.fn(async () => {}),
       abort: vi.fn(async () => {}),
@@ -128,6 +117,8 @@ describe('concurrent room queries', () => {
     );
     const events: AppEvent[] = [];
     const app = application(platform(fetchImpl), events);
+    for (const id of ['1', '2', '3'])
+      app.db.saveCache('official:user:' + id, { id, name: 'Player ' + id }, 21600000);
     app.db.saveCache('analysis:3', analysis, 21600000);
     const request = app.invoke('session.query', {
       context: 'previous',
@@ -151,6 +142,59 @@ describe('concurrent room queries', () => {
       await request;
     }
   });
+
+  it.each([true, 'fixture-cache'] as const)(
+    'reuses player summaries without fabricating missing players in offline mode %s',
+    async (offline) => {
+      const fetch = vi.fn<typeof globalThis.fetch>();
+      const ports = platform(fetch);
+      ports.http.offline = offline;
+      const events: AppEvent[] = [];
+      const app = application(ports, events);
+      const snapshot = {
+        name: 'First player',
+        matchCount: 2,
+        sampleCount: 2,
+        elo: 1530,
+        kd: 1.6,
+        winRate: 50,
+        fallback: false,
+        category: null,
+        topUnits: '',
+        stale: false,
+        updatedAt: 1,
+      };
+      app.db.saveSnapshot('1', snapshot);
+      const result = await app.invoke('session.query', {
+        context: 'previous',
+        requestId: randomUUID(),
+        players: players.slice(0, 2),
+      });
+      expect(result.queried).toBe(1);
+      expect(events.find((e) => e.type === 'roster' && e.player.id === '1')).toMatchObject({
+        info: { ...snapshot, stale: true },
+        error: null,
+      });
+      expect(events.find((e) => e.type === 'roster' && e.player.id === '2')).toMatchObject({
+        info: null,
+        error: null,
+        cacheMiss: true,
+      });
+      app.db.saveSnapshot('1', { ...snapshot, updatedAt: Date.now() });
+      const report = vi.spyOn(app.client, 'analysisPlayer');
+      await app.invoke('session.query', {
+        context: 'previous',
+        requestId: randomUUID(),
+        players: players.slice(0, 1),
+      });
+      expect(report).not.toHaveBeenCalled();
+      expect(events.at(-1)).toMatchObject({
+        type: 'roster',
+        info: { ...snapshot, updatedAt: expect.any(Number), stale: offline === true },
+      });
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
 
   it('publishes one player failure without blocking another pending player', async () => {
     const pending = deferred<Response>();
@@ -206,7 +250,13 @@ describe('concurrent room queries', () => {
       const results = await Promise.all([previous, next]);
       expect(results[0]).toMatchObject({ queried: 0, cancelled: true });
       expect(results[1]).toMatchObject({ queried: 2, cancelled: false });
-      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      expect(fetchImpl).toHaveBeenCalledTimes(4);
+      expect(fetchImpl.mock.calls.map(([url]) => new URL(String(url)).pathname).sort()).toEqual([
+        '/api/analysis/player',
+        '/api/analysis/player',
+        '/user/1',
+        '/user/2',
+      ]);
       const roster = events.filter((event) => event.type === 'roster');
       expect(roster).toHaveLength(2);
       expect(roster.every((event) => event.requestId === nextId)).toBe(true);
@@ -382,6 +432,64 @@ describe('application analytics', () => {
   });
 });
 
+it('syncs bans beyond the first 500 and only notifies once for observed players', async () => {
+  const host = platform(vi.fn<typeof fetch>());
+  const app = application(host, [], true);
+  app.db.observe([{ id: '501', name: 'Seen' }]);
+  const leaderboard = Array.from({ length: 501 }, (_, i) => ({ id: i + 1, name: 'P' + (i + 1) }));
+  const get = vi.spyOn(app.client, 'get').mockResolvedValue({
+    value: { offset: 0, total: 501, leaderboard },
+    source: 'network',
+    at: 1,
+  });
+  expect(await app.invoke('bans.sync', null)).toHaveLength(501);
+  expect(get.mock.calls[0]?.[0]).toBe('/api/leaderboard/ban?limit=100000&offset=0');
+  await app.invoke('bans.sync', null);
+  expect(host.notify).toHaveBeenCalledExactlyOnceWith('Ban tracker', 'P501');
+});
+
+it.each([
+  { offset: 0, total: 0, leaderboard: [] },
+  { offset: 1, total: 1, leaderboard: [{ id: 2 }] },
+  { offset: 0, total: 2, leaderboard: [{ id: 2 }] },
+  { offset: 0, total: 2, leaderboard: [{ id: 2 }, { id: '2' }] },
+  { offset: 0, total: 2, leaderboard: [{ id: 2 }, { id: 0 }] },
+])('rejects invalid ban snapshot %# without changing saved bans or sync time', async (value) => {
+  const app = application(platform(vi.fn<typeof fetch>()), [], true);
+  app.db.setState('lastBanSync', 123);
+  vi.spyOn(app.client, 'get').mockResolvedValue({ value, source: 'network', at: 1 });
+  await expect(app.invoke('bans.sync', null)).rejects.toThrow('Invalid or incomplete');
+  expect(app.db.bans()).toEqual([]);
+  expect(app.db.state('lastBanSync', 0)).toBe(123);
+});
+
+it.each([true, false])(
+  'still runs match sync after ban failure (match failure: %s)',
+  async (failMatch) => {
+    const events: AppEvent[] = [];
+    const app = application(platform(vi.fn<typeof fetch>()), events, true);
+    app.db.setState('activeAccountId', '123');
+    vi.spyOn(app.client, 'get').mockImplementation(async (path) => {
+      if (path.includes('leaderboard/ban')) throw new Error('ban unavailable');
+      return { value: {}, source: 'network', at: 1 };
+    });
+    const matches = vi.spyOn(app.client, 'playerMatches').mockImplementation(async () => {
+      if (failMatch) throw new Error('match unavailable');
+      return { value: { matches: [] }, source: 'network', at: 1 };
+    });
+    await app.start();
+    await vi.waitFor(() => {
+      expect(matches).toHaveBeenCalledExactlyOnceWith('123', false);
+      expect(events.flatMap((e) => (e.type === 'error' ? [e.message] : []))).toEqual([
+        'Ban sync: ban unavailable',
+        ...(failMatch ? ['Match sync: match unavailable'] : []),
+      ]);
+      expect(app.db.state('lastMatchSync', null) !== null).toBe(!failMatch);
+      expect(events.some((e) => e.type === 'matches')).toBe(!failMatch);
+    });
+  },
+);
+
 it('probes health at startup and publishes recovery after ten minutes independently of hourly sync', async () => {
   vi.useFakeTimers();
   let available = false;
@@ -421,6 +529,79 @@ it('probes health at startup and publishes recovery after ten minutes independen
     await app.stop();
     vi.useRealTimers();
   }
+});
+
+it('finds searched players offline without turning network, cache or stale hits into encounters', async () => {
+  const players = [
+    { id: '21', name: 'BATrace-only name', level: 3, rating: 1500 },
+    { id: '22', name: 'Never met', level: 4, rating: 1600 },
+  ];
+  let online = true;
+  const p = platform(
+    vi.fn<typeof fetch>(async (url) =>
+      online && String(url).includes('/api/players/search')
+        ? Response.json({ players })
+        : new Response(null, { status: 403 }),
+    ),
+  );
+  const app = application(p);
+  const search = (query: string) => app.invoke('players.search', { query });
+  expect(await search('bat')).toEqual({ players, source: 'network' });
+  expect(
+    app.db.saveBans(
+      players.map((player) => ({
+        ...player,
+        steamId: '',
+        firstSeenAt: 1,
+        lastSeenAt: 1,
+        encountered: false,
+      })),
+    ),
+  ).toEqual([]);
+  expect(await app.invoke('bans.list', { metOnly: true })).toEqual([]);
+  const first = await app.invoke('players.profile', { id: '21' });
+  expect(first).toMatchObject({
+    name: players[0]!.name,
+    firstSeen: null,
+    lastSeen: null,
+    names: [],
+    encounters: [],
+  });
+
+  app.parser.feed([
+    '[2020-01-02 03:04:05.000]',
+    'Log: GetPersonaName Local',
+    'Log: Start loading battle... map: Dam, scenario: Skirmish',
+    'Log: Player list:',
+    'ID: 1, Name: Local, Team: Alpha',
+    'ID: 21, Name: In-game name, Team: Bravo',
+    'Log: FID:1234',
+    'Log: GameController dispose called',
+  ]);
+  const at = new Date(2020, 0, 2, 3, 4, 5).getTime();
+  const met = [{ id: '21', encountered: true, lastEncounterAt: at }];
+  expect(await app.invoke('bans.list', { metOnly: true })).toMatchObject(met);
+  expect(await search('bat')).toEqual({ players, source: 'cache' });
+  online = false;
+  app.db.saveCache('search:bat:20', { players }, 0);
+  expect(await search('bat')).toEqual({ players, source: 'stale' });
+  expect(await search('never')).toEqual({ players: [players[1]], source: 'local' });
+  expect(await search('21')).toMatchObject({
+    source: 'local',
+    players: [{ id: '21', name: 'In-game name' }],
+  });
+  expect(await app.invoke('bans.list', { metOnly: true })).toMatchObject(met);
+  expect(app.db.player('21')).toMatchObject({
+    name: 'In-game name',
+    firstSeen: at,
+    lastSeen: at,
+    names: [{ name: 'In-game name' }],
+  });
+  expect(app.db.player('22')).toBeNull();
+  expect(app.db.encounters('22')).toEqual([]);
+  app.db.clearCache('all');
+  expect(await search('never')).toEqual({ players: [], source: 'local' });
+  expect(await app.invoke('bans.list', { metOnly: true })).toMatchObject(met);
 });
 
 it('publishes business request health changes without waiting for a scheduled probe', async () => {
@@ -542,6 +723,126 @@ it('keeps the app open after downloading and settles the install RPC before clos
   } finally {
     controller.dispose();
   }
+});
+
+describe('recording retirement', () => {
+  it.each([
+    ['4.6.2', false],
+    ['4.9.99', false],
+    ['4.10.0', true],
+    ['4.10.0-rc.1+build.2', true],
+    ['4.11.0', true],
+    ['5.0.0', true],
+    ['3.99.0', false],
+    ['', false],
+    ['unknown', false],
+  ])('compares the release line for %j', (version, retired) => {
+    expect(isRecordingRetired(version)).toBe(retired);
+  });
+
+  it.each([
+    ['4.6.2', true],
+    ['4.9.99', true],
+    ['4.10.0', false],
+    ['5.0.0', false],
+  ])('applies %s to live, recovered, mid-match and test capture', async (version, available) => {
+    const p = platform(vi.fn<typeof fetch>());
+    p.version = version;
+    const app = application(p);
+    const recorder = p.recordings;
+    const start = 'Log: Start loading battle... map: Dam, scenario: Test';
+    app.db.updateConfig({ replayEnabled: true });
+    vi.useFakeTimers();
+    try {
+      await app.start();
+      vi.spyOn(app.watcher, 'status').mockReturnValue({ ...app.watcher.status(), live: true });
+      expect(app.db.config().replayEnabled).toBe(available);
+      expect(app.snapshot().config.replayEnabled).toBe(available);
+      app.parser.feed([start], true);
+      app.parser.recovered();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(recorder.start).toHaveBeenCalledTimes(available ? 1 : 0);
+
+      app.parser.feed(['Log: GameController dispose called', start]);
+      expect(recorder.start).toHaveBeenCalledTimes(available ? 2 : 0);
+      await app.invoke('config.update', { replayEnabled: false });
+      expect(await app.invoke('config.update', { replayEnabled: true })).toMatchObject({
+        replayEnabled: available,
+      });
+      expect(recorder.start).toHaveBeenCalledTimes(available ? 3 : 0);
+
+      const manual = app.invoke('replays.test', null);
+      if (available) {
+        await expect(manual).resolves.toBeNull();
+        expect(recorder.start).toHaveBeenLastCalledWith(
+          app.parser.snapshot().current,
+          app.db.config(),
+          true,
+        );
+      } else {
+        await expect(manual).rejects.toThrow(/retired/);
+        expect(app.snapshot().recording.phase).toBe('idle');
+        await app.stop();
+        for (const method of Object.values(recorder)) expect(method).not.toHaveBeenCalled();
+      }
+    } finally {
+      await app.stop();
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['4.9.99', true],
+    ['4.10.0-beta.1', false],
+  ])('keeps saved videos accessible on %s (in-app management: %s)', async (version, management) => {
+    const root = await mkdtemp(join(tmpdir(), 'ba-retired-videos-'));
+    const from = join(root, 'saves'),
+      to = join(root, 'elsewhere');
+    const p = platform(vi.fn<typeof fetch>());
+    p.version = version;
+    const app = application(p);
+    try {
+      await mkdir(from);
+      for (const name of ['old.mp4', 'old.webm']) await writeFile(join(from, name), name);
+      app.db.updateConfig({ replayEnabled: true, replaySaveDir: from });
+      if (management) {
+        expect(await app.invoke('replays.play', { name: 'old.webm' })).toEqual({
+          url: 'ba-replay://fixture',
+        });
+        expect(await app.invoke('replays.move', { from, to })).toEqual({ moved: 2, failed: [] });
+        expect(await app.invoke('replays.delete', { name: 'old.mp4' })).toEqual({ removed: true });
+        expect(await app.invoke('replays.clean', { days: 0 })).toEqual({ removed: 1 });
+        expect(await app.invoke('replays.directory', null)).toEqual({ dir: to, count: 0 });
+        return;
+      }
+      expect(
+        await app.invoke('config.update', { replaySaveDir: to, replayEnabled: true, lang: 'en' }),
+      ).toMatchObject({ replaySaveDir: from, replayEnabled: false, lang: 'en' });
+      await expect(app.invoke('replays.test', null)).rejects.toThrow(/retired/);
+      await expect(app.invoke('replays.play', { name: 'old.webm' })).rejects.toThrow(/retired/);
+      await expect(app.invoke('replays.delete', { name: 'old.mp4' })).rejects.toThrow(/retired/);
+      await expect(app.invoke('replays.clean', { days: 0 })).rejects.toThrow(/retired/);
+      await expect(app.invoke('replays.move', { from, to })).rejects.toThrow(/retired/);
+      await expect(app.invoke('displays.list', null)).rejects.toThrow(/retired/);
+      await expect(app.invoke('displays.thumbnail', { id: 'screen:1' })).rejects.toThrow(/retired/);
+      await expect(app.invoke('directory.select', { kind: 'replays' })).rejects.toThrow(/retired/);
+      expect(p.selectDirectory).not.toHaveBeenCalled();
+      for (const method of Object.values(p.recordings)) expect(method).not.toHaveBeenCalled();
+      expect(await app.invoke('replays.directory', null)).toEqual({ dir: from, count: 2 });
+      expect((await app.invoke('replays.list', null)).map((r) => r.id).sort()).toEqual([
+        'old.mp4',
+        'old.webm',
+      ]);
+      await app.invoke('replays.open', null);
+      expect(p.openPath).toHaveBeenCalledWith(from);
+      expect(await readdir(root)).toEqual(['saves']);
+      for (const name of ['old.mp4', 'old.webm'])
+        expect(await readFile(join(from, name), 'utf8')).toBe(name);
+    } finally {
+      await app.stop();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('configuration updates', () => {

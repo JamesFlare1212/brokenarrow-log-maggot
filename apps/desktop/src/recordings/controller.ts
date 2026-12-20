@@ -4,7 +4,7 @@ import { createWriteStream, type WriteStream } from 'node:fs';
 import { mkdir, rename, unlink, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Display, Match, PublicConfig, RecorderConfig, RecordingState } from '@ba/contracts';
-import { RECORDING_CODECS, type RecordingCodec } from '@ba/contracts';
+import { idleRecordingState, RECORDING_CODECS, type RecordingCodec } from '@ba/contracts';
 import { errorMessage } from '@ba/shared';
 import { replayName } from '@ba/server';
 interface Capture {
@@ -26,21 +26,17 @@ interface Capture {
   startedAt: number;
   timer: ReturnType<typeof setTimeout> | null;
 }
+function captureSource(sources: Electron.DesktopCapturerSource[], id: string) {
+  const selected = id && sources.find((s) => s.id === id || s.display_id === id);
+  if (selected) return selected;
+  const cursor = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  return sources.find((s) => s.display_id === String(cursor.id)) ?? sources[0];
+}
 export class RecordingController {
   private generation = 0;
   private lastFileTime = 0;
   private current: Capture | null = null;
-  private state: RecordingState = {
-    phase: 'idle',
-    sessionId: null,
-    fid: null,
-    map: '',
-    sourceId: '',
-    startedAt: null,
-    seconds: 0,
-    hasAudio: false,
-    error: null,
-  };
+  private state = idleRecordingState();
   constructor(
     private preload: string,
     private recorderPage: string,
@@ -81,13 +77,10 @@ export class RecordingController {
       types: ['screen'],
       thumbnailSize: { width: 640, height: 360 },
     });
-    return (
-      (
-        sources.find((s) => s.id === id || s.display_id === id) || sources[0]
-      )?.thumbnail.toDataURL() || null
-    );
+    return captureSource(sources, id)?.thumbnail.toDataURL() || null;
   }
   async start(match: Match, config: PublicConfig, test = false): Promise<void> {
+    const dir = this.directory();
     const generation = ++this.generation;
     if (this.current?.stopped) await this.current.done.catch(() => {});
     else await this.discardCurrent();
@@ -110,15 +103,8 @@ export class RecordingController {
         thumbnailSize: { width: 1, height: 1 },
       });
       if (generation !== this.generation) return;
-      const cursor = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-      const source =
-        sources.find(
-          (s) => s.id === config.replayDisplayId || s.display_id === config.replayDisplayId,
-        ) ||
-        sources.find((s) => s.display_id === String(cursor.id)) ||
-        sources[0];
+      const source = captureSource(sources, config.replayDisplayId);
       if (!source) throw new Error('No display capture source');
-      const dir = this.directory();
       await mkdir(dir, { recursive: true });
       if (generation !== this.generation) return;
       const part = join(dir, '.rec-part-' + token + '.mp4');

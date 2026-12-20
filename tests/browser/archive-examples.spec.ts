@@ -1,0 +1,71 @@
+import { expect, test } from '@playwright/test';
+
+test('both current-version fixtures open through ordinary archive cards as JamesFlare', async ({
+  page,
+}) => {
+  await page.goto('/#archive');
+  for (const [fid, map, value] of [
+    ['10205642', 'NuclearLenin', '6,340'],
+    ['10205196', 'Oil refinery', '6,125'],
+  ] as const) {
+    const card = page.locator('.archive-card-map[data-match-open="' + fid + '"]');
+    await expect(card).toHaveText(map);
+    await expect(page.locator('.archive-card').filter({ has: card })).toContainText('JamesFlare');
+    await card.click();
+    const mine = page.locator('.match-scoreboard-grid tr[data-self="true"]');
+    await expect(mine).toHaveCount(1);
+    await expect(mine).toContainText('JamesFlare');
+    await expect(mine).toContainText(value);
+    await expect(page.locator('.match-scoreboard-grid')).not.toContainText('ReMonarch');
+    await page.getByTestId('match-detail-views').getByRole('tab', { name: '时间线' }).click();
+    await page.getByTestId('view-map').click();
+    await expect(page.getByTestId('loss-map')).toBeVisible();
+    await expect(page.getByTestId('map-terrain')).toBeVisible();
+    await page.getByTestId('view-settlement').click();
+    const report = page.getByTestId('unit-record');
+    await expect(report.getByTestId('kill-ledger')).toBeVisible();
+    await expect(report).not.toContainText(/Alpha|Bravo/);
+    await page.goto('/#archive');
+  }
+});
+
+test('keeps a visible SVG in every frontier row, including the four-digit returns', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1077, height: 1312 });
+  await page.goto('/#archive/match/10006836/timeline');
+  await page.getByTestId('view-scatter').click();
+  const list = page.getByTestId('pareto-list');
+  const rows = list.locator('button');
+  const targets = [
+    ['Patriot PAC-2', '1,080'],
+    ['S-400 Triumph', '2,155'],
+  ] as const;
+  for (const [unit, value] of targets) {
+    const row = rows.filter({ hasText: unit }).filter({ hasText: value });
+    await row.scrollIntoViewIfNeeded();
+    await expect(row.locator('svg[data-icon]')).toBeVisible();
+    await expect(row.locator('svg[data-icon] path')).toHaveCount(1);
+    await row.click();
+    await expect(row).toHaveAttribute('aria-pressed', 'true');
+  }
+  for (const width of [1077, 1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(list.locator('svg[data-icon]')).toHaveCount(await rows.count());
+    await expect
+      .poll(() =>
+        rows.evaluateAll((buttons) =>
+          buttons.every((button) => {
+            const svg = button.querySelector('svg[data-icon]')?.getBoundingClientRect();
+            return (
+              !!svg &&
+              svg.width >= 23 &&
+              svg.height >= 11 &&
+              button.scrollWidth <= button.clientWidth + 1
+            );
+          }),
+        ),
+      )
+      .toBe(true);
+  }
+});

@@ -1,17 +1,18 @@
 'use client';
 
+import { controlShapeClasses } from '@/lib/surfaces';
 import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
-import { Tabs as TabsPrimitive } from 'radix-ui';
+import * as TabsPrimitive from '@ui-sdk/react/tabs';
 
 function Tabs({
   className,
   orientation = 'horizontal',
   ...props
-}: React.ComponentProps<typeof TabsPrimitive.Root>) {
+}: React.ComponentProps<typeof TabsPrimitive.Tabs>) {
   return (
-    <TabsPrimitive.Root
+    <TabsPrimitive.Tabs
       orientation={orientation}
       data-slot="tabs"
       data-orientation={orientation}
@@ -22,11 +23,15 @@ function Tabs({
 }
 
 const tabsListVariants = cva(
-  'group/tabs-list inline-flex w-fit items-center justify-center rounded-lg [--tabs-inset:3px] p-(--tabs-inset) text-muted-foreground group-data-horizontal/tabs:h-8 group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col data-[variant=line]:rounded-none',
+  'group/tabs-list inline-flex w-fit items-center justify-center [--tabs-inset:3px] p-(--tabs-inset) text-muted-foreground group-data-horizontal/tabs:h-(--control-standard) group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col',
   {
     variants: {
       variant: {
-        default: 'rounded-[calc(var(--radius-md)+var(--tabs-inset))] bg-muted',
+        default: [
+          '[--tabs-row-height:calc(var(--control-standard)-var(--tabs-inset)*2)]',
+          'group-data-vertical/tabs:[--tabs-item-radius:min(var(--radius-control),var(--tabs-row-height)/2)]',
+          'rounded-[calc(var(--tabs-item-radius,var(--radius-control))+var(--tabs-inset))] [corner-shape:squircle] bg-muted',
+        ],
         line: 'gap-1 bg-transparent',
         navigation: 'gap-1 bg-transparent',
       },
@@ -40,29 +45,48 @@ const tabsListVariants = cva(
 function TabsList({
   className,
   variant = 'default',
+  onPointerDownCapture,
+  onKeyDownCapture,
+  onBlurCapture,
   ...props
-}: React.ComponentProps<typeof TabsPrimitive.List> & VariantProps<typeof tabsListVariants>) {
+}: React.ComponentProps<typeof TabsPrimitive.TabsList> & VariantProps<typeof tabsListVariants>) {
+  const [pointerFocus, setPointerFocus] = React.useState(false);
   return (
-    <TabsPrimitive.List
+    <TabsPrimitive.TabsList
       data-slot="tabs-list"
       data-variant={variant}
+      data-pointer-focus={variant === 'line' && pointerFocus ? true : undefined}
+      onPointerDownCapture={(event) => {
+        if (variant === 'line' && (event.target as Element).closest('[role="tab"]'))
+          setPointerFocus(true);
+        onPointerDownCapture?.(event);
+      }}
+      onKeyDownCapture={(event) => {
+        setPointerFocus(false);
+        onKeyDownCapture?.(event);
+      }}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setPointerFocus(false);
+        onBlurCapture?.(event);
+      }}
       className={cn(tabsListVariants({ variant }), className)}
       {...props}
     />
   );
 }
 
-function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
+function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.TabsTab>) {
   return (
-    <TabsPrimitive.Trigger
+    <TabsPrimitive.TabsTab
       data-slot="tabs-trigger"
       className={cn(
-        "relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium whitespace-nowrap text-foreground/60 transition-all group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1 dark:text-muted-foreground dark:hover:text-foreground group-data-[variant=default]/tabs-list:h-full group-data-[variant=default]/tabs-list:data-active:shadow-sm group-data-[variant=line]/tabs-list:data-active:shadow-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        'group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:data-active:bg-transparent dark:group-data-[variant=line]/tabs-list:data-active:border-transparent dark:group-data-[variant=line]/tabs-list:data-active:bg-transparent',
-        'data-active:bg-background data-active:text-foreground dark:group-data-[variant=default]/tabs-list:data-active:border-input dark:group-data-[variant=default]/tabs-list:data-active:bg-input/30',
-        'group-data-[variant=navigation]/tabs-list:h-10 group-data-[variant=navigation]/tabs-list:w-full group-data-[variant=navigation]/tabs-list:gap-3 group-data-[variant=navigation]/tabs-list:rounded-md group-data-[variant=navigation]/tabs-list:border-0 group-data-[variant=navigation]/tabs-list:px-3 group-data-[variant=navigation]/tabs-list:font-normal group-data-[variant=navigation]/tabs-list:text-sidebar-foreground/80 group-data-[variant=navigation]/tabs-list:data-active:font-medium group-data-[variant=navigation]/tabs-list:hover:bg-sidebar-accent group-data-[variant=navigation]/tabs-list:hover:text-sidebar-accent-foreground group-data-[variant=navigation]/tabs-list:data-active:bg-sidebar-accent group-data-[variant=navigation]/tabs-list:data-active:text-sidebar-accent-foreground group-data-[variant=navigation]/tabs-list:data-active:border-transparent group-data-[variant=navigation]/tabs-list:data-active:shadow-none group-data-[variant=navigation]/tabs-list:[&>svg]:size-[18px]',
-        'after:absolute after:bg-foreground after:opacity-0 after:transition-opacity group-data-horizontal/tabs:group-data-[variant=line]/tabs-list:flex-none group-data-horizontal/tabs:after:inset-x-1.5 group-data-horizontal/tabs:after:bottom-[-5px] group-data-horizontal/tabs:after:h-0.5 group-data-vertical/tabs:after:inset-y-0 group-data-vertical/tabs:after:-right-1 group-data-vertical/tabs:after:w-0.5 group-data-[variant=line]/tabs-list:data-active:after:opacity-100',
-        'group-data-[variant=navigation]/tabs-list:before:pointer-events-none group-data-[variant=navigation]/tabs-list:before:absolute group-data-[variant=navigation]/tabs-list:before:start-0 group-data-[variant=navigation]/tabs-list:before:top-1/2 group-data-[variant=navigation]/tabs-list:before:h-4 group-data-[variant=navigation]/tabs-list:before:w-0.5 group-data-[variant=navigation]/tabs-list:before:-translate-y-1/2 group-data-[variant=navigation]/tabs-list:before:rounded-full group-data-[variant=navigation]/tabs-list:before:bg-sidebar-primary group-data-[variant=navigation]/tabs-list:before:opacity-0 group-data-[variant=navigation]/tabs-list:data-active:before:opacity-100',
+        controlShapeClasses,
+        "relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 border border-transparent px-1.5 py-0.5 text-sm font-medium whitespace-nowrap text-foreground/60 transition-all group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start hover:text-foreground focus-visible:outline-1 focus-visible:outline-ring group-not-data-[variant=line]/tabs-list:focus-visible:border-ring group-not-data-[variant=line]/tabs-list:focus-visible:ring-[3px] group-not-data-[variant=line]/tabs-list:focus-visible:ring-ring/50 aria-disabled:pointer-events-none aria-disabled:opacity-50 has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1 dark:text-muted-foreground dark:hover:text-foreground group-data-[variant=default]/tabs-list:h-full group-data-vertical/tabs:group-data-[variant=default]/tabs-list:h-(--tabs-row-height) group-data-[variant=default]/tabs-list:data-[selected]:shadow-sm [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        'group-data-[variant=line]/tabs-list:rounded-none group-data-[variant=line]/tabs-list:text-muted-foreground group-data-[variant=line]/tabs-list:hover:text-muted-foreground group-data-[variant=line]/tabs-list:focus-visible:outline-offset-1 group-data-[pointer-focus=true]/tabs-list:focus-visible:outline-none',
+        'group-data-[variant=default]/tabs-list:data-[selected]:bg-background group-data-[variant=default]/tabs-list:data-[selected]:text-foreground dark:group-data-[variant=default]/tabs-list:data-[selected]:border-input dark:group-data-[variant=default]/tabs-list:data-[selected]:bg-input/30',
+        'group-data-[variant=navigation]/tabs-list:h-10 group-data-[variant=navigation]/tabs-list:w-full group-data-[variant=navigation]/tabs-list:gap-3 group-data-[variant=navigation]/tabs-list:border-0 group-data-[variant=navigation]/tabs-list:px-3 group-data-[variant=navigation]/tabs-list:font-normal group-data-[variant=navigation]/tabs-list:text-sidebar-foreground/80 group-data-[variant=navigation]/tabs-list:data-[selected]:font-medium group-data-[variant=navigation]/tabs-list:hover:bg-sidebar-accent group-data-[variant=navigation]/tabs-list:hover:text-sidebar-accent-foreground group-data-[variant=navigation]/tabs-list:data-[selected]:bg-sidebar-accent group-data-[variant=navigation]/tabs-list:data-[selected]:text-sidebar-accent-foreground group-data-[variant=navigation]/tabs-list:data-[selected]:border-transparent group-data-[variant=navigation]/tabs-list:data-[selected]:shadow-none group-data-[variant=navigation]/tabs-list:[&>svg]:size-[18px]',
+        'after:absolute after:bg-foreground after:opacity-0 after:transition-opacity group-data-horizontal/tabs:group-data-[variant=line]/tabs-list:flex-none group-data-horizontal/tabs:after:inset-x-1.5 group-data-horizontal/tabs:after:bottom-[-5px] group-data-horizontal/tabs:after:h-0.5 group-data-vertical/tabs:after:inset-y-0 group-data-vertical/tabs:after:-right-1 group-data-vertical/tabs:after:w-0.5 group-data-[variant=line]/tabs-list:data-[selected]:after:opacity-100',
+        'group-data-[variant=navigation]/tabs-list:before:pointer-events-none group-data-[variant=navigation]/tabs-list:before:absolute group-data-[variant=navigation]/tabs-list:before:start-0 group-data-[variant=navigation]/tabs-list:before:top-1/2 group-data-[variant=navigation]/tabs-list:before:h-4 group-data-[variant=navigation]/tabs-list:before:w-0.5 group-data-[variant=navigation]/tabs-list:before:-translate-y-1/2 group-data-[variant=navigation]/tabs-list:before:rounded-full group-data-[variant=navigation]/tabs-list:before:bg-sidebar-primary group-data-[variant=navigation]/tabs-list:before:opacity-0 group-data-[variant=navigation]/tabs-list:data-[selected]:before:opacity-100',
         className,
       )}
       {...props}
@@ -70,9 +94,12 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
   );
 }
 
-function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Content>) {
+function TabsContent({
+  className,
+  ...props
+}: React.ComponentProps<typeof TabsPrimitive.TabsPanel>) {
   return (
-    <TabsPrimitive.Content
+    <TabsPrimitive.TabsPanel
       data-slot="tabs-content"
       className={cn('flex-1 text-sm outline-none', className)}
       {...props}

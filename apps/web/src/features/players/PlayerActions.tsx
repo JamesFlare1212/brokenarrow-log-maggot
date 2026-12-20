@@ -4,9 +4,11 @@ import { formatMetric } from '@ba/shared';
 import { useApp } from '../../app/state';
 import { Button, Menu } from '../../components/ui';
 import { useI18n } from '../../hooks/useI18n';
+import { useCopyText } from '../../hooks/useCopyText';
 export function PlayerActions({ player, info }: { player: Player; info?: MiniInfo | null }) {
   const { api, access, openModal, notify } = useApp(),
     { t } = useI18n();
+  const copyText = useCopyText();
   return (
     <Menu label={`${t('actions')}: ${player.name}`}>
       <Button onClick={() => openModal({ type: 'profile', id: player.id, name: player.name })}>
@@ -24,14 +26,11 @@ export function PlayerActions({ player, info }: { player: Player; info?: MiniInf
       </Button>
       <Button
         onClick={() => {
-          void navigator.clipboard
-            .writeText(
-              info
-                ? `${player.name} (${player.id}) · ELO ${formatMetric(info.elo, 0)} · ${t(info.fallback ? 'winRate' : 'recentWinRate')} ${formatMetric(info.winRate, 0)}% · ${info.category || '—'} · ${info.topUnits}`
-                : `${player.name} ${player.id}`,
-            )
-            .then(() => notify(t('copied')))
-            .catch((e) => notify(String(e), true));
+          void copyText(
+            info
+              ? `${player.name} (${player.id}) · ELO ${formatMetric(info.elo, 0)} · ${t(info.fallback ? 'winRate' : 'recentWinRate')} ${formatMetric(info.winRate, 0)}% · ${info.category || '—'} · ${info.topUnits}`
+              : `${player.name} ${player.id}`,
+          );
         }}
       >
         {t('copy')}

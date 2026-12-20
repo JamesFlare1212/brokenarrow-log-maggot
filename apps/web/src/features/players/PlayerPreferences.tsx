@@ -1,5 +1,8 @@
+import { cn } from '@/lib/utils';
+import { panelShapeClasses } from '@/lib/surfaces';
 import { useId, useRef, useState, type CSSProperties } from 'react';
 import type { PlayerProfile, PlayerReport } from '@ba/contracts';
+import { UnitIcon, isUnitIconName } from '@ba/unit-icons/dynamic';
 import { formatMetric } from '@ba/shared';
 import { Badge, Button, Empty } from '../../components/ui';
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -50,7 +53,7 @@ export function PlayerPreferences({
       .split(', ')
       .map((name) => name.trim())
       .filter(Boolean)
-      .map((name) => ({ name, value: null, spawn: null, roi: null })) ||
+      .map((name) => ({ name, icon: undefined, value: null, spawn: null, roi: null })) ||
       []);
   const categories =
     report?.categories ??
@@ -99,14 +102,17 @@ export function PlayerPreferences({
           <div
             ref={unitScroll}
             id={unitListId}
-            className="profile-unit-preview rounded-(--radius-panel) [corner-shape:squircle] [&:focus-visible]:outline-2 [&:focus-visible]:outline-solid [&:focus-visible]:outline-ring [&:focus-visible]:outline-offset-[-2px] [&>[data-slot='table-container']]:overflow-visible min-h-[calc(_2.5rem+var(--profile-unit-rows)_*_var(--profile-unit-row-height)_-_1px+var(--scrollbar-size)_)] overflow-auto flex-1 [contain:size] [.profile-highlights[data-expanded='true']_&]:flex-none [.profile-highlights[data-expanded='true']_&]:[contain:none]"
+            className={cn(
+              panelShapeClasses,
+              "profile-unit-preview [&:focus-visible]:outline-2 [&:focus-visible]:outline-solid [&:focus-visible]:outline-ring [&:focus-visible]:outline-offset-[-2px] [&>[data-slot='table-container']]:overflow-visible min-h-[calc(_2.5rem+var(--profile-unit-rows)_*_var(--profile-unit-row-height)_-_1px+var(--scrollbar-size)_)] overflow-auto flex-1 [contain:size] [.profile-highlights[data-expanded='true']_&]:flex-none [.profile-highlights[data-expanded='true']_&]:[contain:none]",
+            )}
             tabIndex={0}
             role="region"
             aria-label={`${t('units')} · ${t('tableScrollBothHint')}`}
           >
             {unitRows.length > 0 ? (
               <Table
-                className="profile-unit-table table-auto tabular-nums [&_th:not(:first-child)]:w-px [&_th:not(:first-child)]:text-right [&_td:not(:first-child)]:text-right [&_td]:h-(--profile-unit-row-height)"
+                className="profile-unit-table table-auto tabular-nums [&_th:nth-child(2)]:min-w-18 [&_th:nth-child(3)]:min-w-18 [&_th:last-child]:min-w-13 [&_th:not(:first-child)]:w-px [&_th:not(:first-child)]:text-right [&_td:not(:first-child)]:text-right [&_td]:h-(--profile-unit-row-height)"
                 aria-label={t('units')}
                 aria-busy={pending}
               >
@@ -122,19 +128,30 @@ export function PlayerPreferences({
                   {unitRows.map((unit, index) => (
                     <TableRow key={index} aria-hidden={!unit || undefined}>
                       <TableCell>
-                        <div className="profile-unit-identity flex min-w-36 items-center gap-3">
+                        <div className="profile-unit-identity flex min-w-44 items-center gap-2">
                           <span
                             className="profile-unit-rank text-muted-foreground [flex:0_0_1.25rem] text-[0.6875rem] tabular-nums"
                             aria-hidden="true"
                           >
                             {String(index + 1).padStart(2, '0')}
                           </span>
+                          {unit?.icon && isUnitIconName(unit.icon) ? (
+                            <UnitIcon
+                              name={unit.icon}
+                              size={36}
+                              className="shrink-0 text-muted-foreground"
+                            />
+                          ) : loading && !unit ? (
+                            <Skeleton className="h-3 w-9 shrink-0" />
+                          ) : loading ? (
+                            <span className="w-9 shrink-0" aria-hidden />
+                          ) : null}
                           {unit ? (
-                            <span className="profile-unit-name whitespace-normal wrap-anywhere">
+                            <span className="profile-unit-name min-w-0 whitespace-normal wrap-anywhere">
                               {unit.name}
                             </span>
                           ) : (
-                            <Skeleton className="h-4 w-3/4" />
+                            <Skeleton className="h-3 w-26 max-w-full" />
                           )}
                         </div>
                       </TableCell>
@@ -142,21 +159,21 @@ export function PlayerPreferences({
                         {unit && (!loading || unit.value != null) ? (
                           formatMetric(unit.value, 0)
                         ) : (
-                          <Skeleton className="ml-auto h-4 w-12" aria-hidden="true" />
+                          <Skeleton className="ml-auto h-3 w-10" aria-hidden="true" />
                         )}
                       </TableCell>
                       <TableCell>
                         {unit && (!loading || unit.spawn != null) ? (
                           formatMetric(unit.spawn, 0)
                         ) : (
-                          <Skeleton className="ml-auto h-4 w-8" aria-hidden="true" />
+                          <Skeleton className="ml-auto h-3 w-6" aria-hidden="true" />
                         )}
                       </TableCell>
                       <TableCell>
                         {unit && (!loading || unit.roi != null) ? (
                           formatMetric(unit.roi)
                         ) : (
-                          <Skeleton className="ml-auto h-4 w-8" aria-hidden="true" />
+                          <Skeleton className="ml-auto h-3 w-8" aria-hidden="true" />
                         )}
                       </TableCell>
                     </TableRow>

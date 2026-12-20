@@ -13,7 +13,7 @@ export default defineConfig(({ mode }) => ({
       '@ba/contracts': fileURLToPath(
         new URL('../../packages/contracts/src/index.ts', import.meta.url),
       ),
-      '@ba/shared': fileURLToPath(new URL('../../packages/shared/src/index.ts', import.meta.url)),
+      '@ba/shared': fileURLToPath(new URL('../../packages/shared/src/browser.ts', import.meta.url)),
     },
   },
   server: { host: '127.0.0.1', port: mode === 'fixtures' ? 5174 : 5173, strictPort: true },

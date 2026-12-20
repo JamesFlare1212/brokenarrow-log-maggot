@@ -78,6 +78,7 @@ export interface WatcherStatus {
   recovering: boolean;
   error: string | null;
   live?: boolean;
+  staleRecoveredSessionId?: string;
 }
 export interface MiniInfo {
   name?: string;
@@ -105,6 +106,15 @@ export interface RatingTrendPoint {
   ratingAfter: Metric;
 }
 export interface PlayerReport {
+  official?: {
+    rank: Metric;
+    wins: Metric;
+    losses: Metric;
+    kd: Metric;
+    captured: Metric;
+    friendly: Metric;
+    supplies: Metric;
+  };
   id: Id;
   name: string;
   level: Metric;
@@ -131,7 +141,7 @@ export interface PlayerReport {
     objectives: Metric;
     endTime: number | null;
   }>;
-  favUnits: Array<{ name: string; value: Metric; spawn: Metric; roi: Metric }>;
+  favUnits: Array<{ name: string; icon?: string; value: Metric; spawn: Metric; roi: Metric }>;
   categories: Array<{ key: string; pct: Metric; totalCost: Metric }>;
   mapStats: Array<{
     mapId: number | null;
@@ -183,6 +193,23 @@ export interface Encounter {
   won: boolean | null;
   custom: boolean;
 }
+export interface CommunityTrace {
+  id: Id;
+  name: string;
+  count: number | null;
+  checkedAt: number | null;
+  failedAt: number | null;
+  lastEncounterAt: number | null;
+  banned: boolean;
+}
+export interface GameStatistics {
+  leaderboard: Array<SearchPlayer & { place: number }>;
+  maps: Array<{ name: string; matches: number | null; alpha: number | null; bravo: number | null }>;
+  specs: Array<{ name: string; count: number }>;
+  countries: Array<{ name: string; count: number }>;
+  updatedAt: number | null;
+  stale: boolean;
+}
 export interface Ban {
   id: Id;
   name: string;
@@ -201,6 +228,7 @@ export interface PlayerProfile {
   lastSeen: number | null;
   encounters: Encounter[];
   banned: Ban | null;
+  trace?: CommunityTrace | null;
   recentMatches: Match[];
   recentError: string | null;
   latestElo: Metric;

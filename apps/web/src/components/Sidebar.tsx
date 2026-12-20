@@ -55,6 +55,7 @@ export function SidebarHeader({ children }: { children: ReactNode }) {
           <Button
             variant="ghost"
             size="icon-sm"
+            data-sidebar="close"
             aria-label={t('closeNavigation')}
             onClick={() => setOpenMobile(false)}
           >

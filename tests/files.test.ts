@@ -13,7 +13,7 @@ import {
   copyFile,
   unlink,
 } from 'node:fs/promises';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { filename } from '@ba/shared';
 import { Database } from '../apps/server/src/storage/database';
@@ -287,6 +287,11 @@ describe('file path boundaries', () => {
   ])('rejects %s as a deck file', (value) => {
     expect(() => filename(value, '.dek')).toThrow();
     expect(() => childPath(testRoot, value, '.dek')).toThrow();
+  });
+
+  it('accepts a recording directly under the filesystem root without reading or writing it', () => {
+    const { root } = parse(resolve(testRoot));
+    expect(childPath(root, 'clip.mp4', '.mp4')).toBe(join(root, 'clip.mp4'));
   });
 
   it('accepts a normal UTF-8 basename in its intended directory', () => {

@@ -143,7 +143,11 @@ describe('analysis report regressions', () => {
     const { db, analyzer } = setup(fetchImpl);
     db.saveCache('info:1', { info: { name: 'Old', rating: 100 } }, 21600000);
     await expect(analyzer.report('1', true)).resolves.toMatchObject({ fallback: true, elo: 200 });
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
+      '/user/1',
+      '/api/analysis/player',
+      '/api/players/info',
+    ]);
   });
   it('force failures never return stale analysis or stale fallback as success', async () => {
     const { db, analyzer } = setup(async () => new Response('Down', { status: 503 }));
@@ -236,6 +240,70 @@ describe('ranked sample and ranking regressions', () => {
 });
 
 describe('match sync regressions', () => {
+  it('keeps public FID lookups in the global archive, without an unrelated active account or encounters', async () => {
+    const { db, tracker } = setup();
+    db.observeAccount('1', 'Player One', 'Local Persona', 100);
+    db.setState('activeAccountId', '1');
+    const before = db.accounts();
+    db.saveCache(
+      'match:123',
+      {
+        matchInfo: { EndTime: 1700000000, Data: { '2': { Name: 'Two' }, '3': { Name: 'Three' } } },
+      },
+      86400000,
+    );
+    expect(await tracker.detail('123')).toMatchObject({ localPlayerId: null, outcome: 'unknown' });
+    expect(db.match('123')).toMatchObject({
+      localPlayerId: null,
+      players: [{ id: '2' }, { id: '3' }],
+    });
+    expect(db.matches('1')).toEqual([]);
+    expect(db.accounts()).toEqual(before);
+    expect(db.player('2')).toBeNull();
+    expect(db.deleteAccount('1')).toEqual({ removedMatches: 0 });
+    expect(db.match('123')).not.toBeNull();
+  });
+  it('does not revive deleted FIDs from recent sync or a detail refresh; explicit add restores a shared match', async () => {
+    const raw = {
+      Data: { '1': { Name: 'One', OldRating: 10, NewRating: 11 }, '2': { Name: 'Two' } },
+      EndTime: 1700000000,
+    };
+    const { db, tracker } = setup(async () => Response.json({ matchInfo: raw }));
+    db.observeAccount('2', 'Two');
+    db.setState('activeAccountId', '1');
+    db.saveCache('myMatches:1:10', { matches: [{ matchId: '123', data: raw }] }, 86400000);
+    await tracker.sync();
+    expect(db.player('2')?.lastSeen).toBe(1700000000000);
+    expect(db.matches('1')).toHaveLength(1);
+    expect(db.deleteMatch('123')).toBe(true);
+    await tracker.sync();
+    expect(db.matches()).toEqual([]);
+    expect(await tracker.detail('123', true)).toMatchObject({ fid: '123' });
+    expect(db.match('123')).toBeNull();
+    await tracker.detail('123', true, 'restore');
+    expect(db.matches('1')).toHaveLength(1);
+    expect(db.deleteAccount('1')).toEqual({ removedMatches: 0 });
+    expect(db.match('123')?.localPlayerId).toBe('2');
+    expect(db.matches('2')).toHaveLength(1);
+  });
+  it('does not recreate a deleted account when its in-flight recent feed returns a shared match', async () => {
+    const { db, client, tracker } = setup();
+    const data = { Data: { '1': { Name: 'One' }, '2': { Name: 'Two' } } };
+    db.saveMatch(normalizeMatch(data, { id: '123', localId: '1' }));
+    db.observeAccount('2', 'Two');
+    db.setState('activeAccountId', '1');
+    vi.spyOn(client, 'playerMatches').mockResolvedValue({
+      source: 'network',
+      at: Date.now(),
+      value: { matches: [{ matchId: '123', data }] },
+    });
+    const pending = tracker.sync();
+    expect(db.deleteAccount('1')).toEqual({ removedMatches: 0 });
+    await pending;
+    expect(db.accounts().map((account) => account.id)).toEqual(['2']);
+    expect(db.matches('1')).toEqual([]);
+    expect(db.matches('2')).toHaveLength(1);
+  });
   it('requires explicit winner evidence rather than treating destruction score as a match result', () => {
     const teamComparison = {
       teamATotals: { destructionScore: 10000 },

@@ -109,6 +109,8 @@ describe('BATrace match detail fallback', () => {
     expect(await tracker.detail(id, true)).toMatchObject({ outcome: 'win', eloAfter: 1993.9521 });
     expect(db.match(id)).toMatchObject({ outcome: 'win', mode: 'ranked' });
     expect(fetchImpl.mock.calls.map(([url]) => String(url))).toEqual([
+      `https://s3.brokenarrowgame.tech/fights/fight_${id}.json`,
+      `https://api.brokenarrowgame.tech/replay/${id}/meta`,
       `https://bot.batrace.top/api/match?matchid=${id}`,
       `https://dash.batrace.top/match/${id}`,
       `https://bot.batrace.top/api/analysis/match?matchid=${id}`,
@@ -116,7 +118,7 @@ describe('BATrace match detail fallback', () => {
     expect(times[1]! - times[0]!).toBe(0);
     expect(db.cache(`match:${id}`, false)?.value).toEqual(capturedData);
     expect((await client.match(id)).source).toBe('cache');
-    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(fetchImpl).toHaveBeenCalledTimes(5);
   });
 
   it('shares concurrent refreshes through the API and page', async () => {

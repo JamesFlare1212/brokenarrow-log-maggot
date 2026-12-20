@@ -27,7 +27,7 @@ test('the player disclosure fills its cell without capturing awards or stats', a
     await page.keyboard.press('Escape');
     await expect(toggle).toBeFocused();
     await toggle.press('Shift+F10');
-    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('menuitem')).toBeFocused();
     await page.keyboard.press('Escape');
     await cell.click({ position: { x: bounds.width - 3, y: 3 } });
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
@@ -46,7 +46,7 @@ test('the player disclosure fills its cell without capturing awards or stats', a
 
   const award = details.locator('.match-player-cell .match-award-button').first();
   await award.hover();
-  const hint = page.locator('[data-slot="tooltip-content"]');
+  const hint = page.getByRole('tooltip');
   await expect(hint).toHaveCSS('border-radius', '36px');
   await expect(hint).toHaveCSS('corner-shape', 'superellipse(2)');
   await award.click();

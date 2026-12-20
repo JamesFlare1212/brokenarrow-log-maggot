@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
-import { Slot } from 'radix-ui';
+import { mergeProps, renderElement, type RenderProp } from '@ui-sdk/react/primitive';
 import { ChevronRightIcon, MoreHorizontalIcon } from 'lucide-react';
 
 function Breadcrumb({ className, ...props }: React.ComponentProps<'nav'>) {
@@ -33,20 +33,20 @@ function BreadcrumbItem({ className, ...props }: React.ComponentProps<'li'>) {
 }
 
 function BreadcrumbLink({
-  asChild,
+  render,
   className,
   ...props
-}: React.ComponentProps<'a'> & {
-  asChild?: boolean;
-}) {
-  const Comp = asChild ? Slot.Root : 'a';
-
-  return (
-    <Comp
-      data-slot="breadcrumb-link"
-      className={cn('transition-colors hover:text-foreground', className)}
-      {...props}
-    />
+}: React.ComponentProps<'a'> & { render?: RenderProp }) {
+  return renderElement(
+    'a',
+    mergeProps(
+      {
+        'data-slot': 'breadcrumb-link',
+        className: cn('transition-colors hover:text-foreground', className),
+      },
+      props,
+    ),
+    render,
   );
 }
 

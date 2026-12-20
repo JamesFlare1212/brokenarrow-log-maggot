@@ -6,11 +6,12 @@ BARadar 是本地 Broken Arrow 对局助手。它从 GameLogs 增量读取房间
 
 ## 功能
 
-- **对局**：查看当前房间、上一局和历史档案；按账号筛选，查看评分、时间线和多个录像视角。没有在线 ID 的旧对局仍可查看本地保存的阵容、时长、点数和卡组，但不能刷新 BATrace 数据。
-- **玩家**：搜索玩家，查看粗查报告、最近对局、调查羁绊、改名历史及封禁追踪，可选封禁提醒。蛆指数需要最近 12 场有效五人队排位；缺少本人、完整 MVP 或足够样本时，不生成替代分数。BATrace 历史数据可能延迟数天。
+- **对局**：查看当前房间、上一局和历史档案；按账号筛选，查看评分、时间线和多个录像视角。没有在线 ID 的旧对局仍可查看本地保存的阵容、时长、点数和卡组，但无法按比赛 ID 查询战报和回放。
+- **官方回放时间线**提供战局走势、单位存续、投入与战果、击杀结算和战损热力图。仅使用官方回放，缺少坐标时按玩家和时段展示战损。
+- **玩家**：搜索玩家，查看粗查报告、最近对局、调查羁绊、改名历史及封禁追踪，可选封禁提醒。蛆指数需要最近 12 场有效五人队排位；缺少本人、完整 MVP 或足够样本时，不生成替代分数。可用游戏、Steam 或 market ID 查询官方玩家资料，在玩家查询页打开全服统计。BATrace 社区标记与封禁单独显示，只有封禁记录触发封禁提醒。BATrace 历史数据可能延迟数天。
 - **卡组**：备份与部署卡组，开局时自动覆盖唯一的「上一局卡组包」，并在换号时提醒。
-- **录像**：默认关闭；开启后录制所选显示器的整个画面，可混录系统声音和默认麦克风。支持 720–2160p、30–120 fps；质量分数越低画质越高。新录像保存为本地 MP4，旧 WebM 仍可播放、定位和迁移目录。
-- **外观**：支持中英文、跟随系统或单独设置明暗配色。设置自动保存；侧栏可折叠、拖动调宽或双击复位。跨页面的样式规则见[界面设计系统](design-system/broken-arrow/MASTER.md)。
+- **录像（即将退役）**：对局录像在 4.6–4.9 系列仍可使用，默认关闭。可录制所选显示器、系统声音和默认麦克风，支持 720–2160p、30–120 fps；质量分数越低画质越高。自动选屏使用开录时鼠标所在的显示器。新录像保存为本地 MP4；更换或迁移目录请等本次录像保存完成。从 **4.10.0** 起停止录制和应用内播放。已有 MP4、WebM 不会被删除，可从「设置 → 本地录像文件」打开原目录并使用本地播放器。此变更不影响游戏回放的时间线分析。
+- **外观**：支持中英文、跟随系统或单独设置明暗配色。设置自动保存；侧栏可折叠、拖动调宽或双击复位。
 
 ## Screenshots
 
@@ -23,6 +24,10 @@ BARadar 是本地 Broken Arrow 对局助手。它从 GameLogs 增量读取房间
 ### Match archive
 
 ![Match archive showing real match results and ELO changes](docs/screenshots/match-archive.png)
+
+### Replay timeline
+
+![官方回放中的关键转折、在场价值曲线和击毁记录](docs/screenshots/timeline.png)
 
 ### Player analysis
 
@@ -43,30 +48,43 @@ pnpm dev
 
 `pnpm dev` 启动 Vite 和 Electron，通过 sandboxed preload 和类型化 IPC 访问本地服务。只开发前端时，运行 `pnpm dev:web`，在浏览器打开 `http://127.0.0.1:5174/`。
 
-两种开发模式都为真实样本创建隔离的可写副本，不修改本机应用数据库。刷新查询也使用离线响应，缺失的数据会报错。浏览器不提供原生目录选择、真实录制和安装更新。开发工具可模拟房间、录制、加载和缓存过期状态；这些控件不进入正式版。样本来源、校验及 `data:import`、`data:capture` 的用法见[真实数据说明](tests/fixtures/real/README.md)。
+开发版「对局档案」最前面是两场 1.5.0.1 回放，[NuclearLenin #10205642](http://127.0.0.1:5174/#archive/match/10205642/timeline) 和 [Oil refinery #10205196](http://127.0.0.1:5174/#archive/match/10205196/timeline)。两场都将同一名随机选中的参赛者映射为 JamesFlare，身份只在开发副本中替换。
 
-| 命令                   | 用途                                      |
-| ---------------------- | ----------------------------------------- |
-| `pnpm format:check`    | 检查格式                                  |
-| `pnpm check`           | 类型、界面规范、Vitest 回归和三个生产构建 |
-| `pnpm test:ui`         | 在 Chromium 操作真实界面                  |
-| `pnpm smoke`           | 验证真实 Electron、原生桥和窗口           |
-| `pnpm smoke:real`      | 在 Electron 中重放离线档案与时间线        |
-| `pnpm smoke:recording` | 用合成画面、音频验证编码和播放            |
-| `pnpm pack:desktop`    | 生成 Windows 解包目录                     |
-| `pnpm dist`            | 生成 NSIS 安装包与便携版                  |
+继续打开 [Baltiisk #10006426](http://127.0.0.1:5174/#archive/match/10006426/timeline) 或 [Oil refinery #10006836](http://127.0.0.1:5174/#archive/match/10006836/timeline)，选择「时间线 → 战损热力图」。前者有已保存的官方回放，后者可以按时段查看 379 条战损。按 `Ctrl + Shift + .` 可以隐藏或恢复开发工具浮窗。参见[离线 API 响应清单](tests/fixtures/game-api/README.md)。
 
-首次运行浏览器测试前执行 `pnpm exec playwright install chromium`；也可设置 `BA_BROWSER_CHANNEL=chrome` 使用本机 Chrome。失败时从 `.test-data/playwright/` 查看截图，使用 `pnpm exec playwright show-trace <path-to-trace.zip>` 打开追踪文件。
+Web 组件使用 shadcn/ui 的 `ui-sdk-nova`（`@ui-sdk/react`）。新增组件时在 `apps/web` 下运行 `pnpm exec shadcn add <组件名>`；更新已有组件时保留项目的外观变体和交互。
+
+两种开发模式都为真实样本创建隔离的可写副本，不修改本机应用数据库。浏览器开发服务在导入新样本清单后重建副本。刷新粗查使用已录制的官方和 BATrace 响应，原始响应不可用时可回退到已保存的玩家摘要；两者均缺失时标明未缓存，不会补造胜率或 K/D。浏览器不提供原生目录选择、真实录制和安装更新。开发工具可模拟房间、录制、加载和缓存过期状态；这些控件不进入正式版。样本来源、校验及 `data:import`、`data:capture` 的用法见[真实数据说明](tests/fixtures/real/README.md)。
+
+| 命令                     | 用途                                      |
+| ------------------------ | ----------------------------------------- |
+| `pnpm data:capture:game` | 联网补采缺失的官方和 BATrace API 响应     |
+| `pnpm format:check`      | 检查格式                                  |
+| `pnpm check`             | 类型、界面规范、Vitest 回归和三个生产构建 |
+| `pnpm test:ui`           | 在 Chromium 操作真实界面                  |
+| `pnpm smoke`             | 验证真实 Electron、原生桥和窗口           |
+| `pnpm smoke:real`        | 在 Electron 中重放离线档案与时间线        |
+| `pnpm smoke:recording`   | 用合成画面、音频验证编码和播放            |
+| `pnpm pack:desktop`      | 生成 Windows 解包目录                     |
+| `pnpm dist`              | 生成 NSIS 安装包与便携版                  |
+
+普通和真实数据 Electron 冒烟只清理本次创建的临时 profile；传 `--keep` 可保留它供诊断。在确认支持 Electron 软件 AV1 编码和 MP4 播放的 Windows runner 上，可将仓库 Actions 变量 `BA_RECORDING_SMOKE` 设为 `1`，使录制验收失败阻止打包。它使用合成信号，不采集桌面或麦克风；未启用时，发布流程不验证录制。
+
+首次运行浏览器测试前执行 `pnpm exec playwright install chromium`；也可设置 `BA_BROWSER_CHANNEL=chrome` 使用本机 Chrome。设置 `BA_BROWSER_TEST_PORT` 可在指定空闲端口启动独立测试服务，不复用开发中的页面。失败时从 `.test-data/playwright/` 查看截图，使用 `pnpm exec playwright show-trace <path-to-trace.zip>` 打开追踪文件。
 
 ## 应用更新与发布
 
 Windows 正式版自动检查 GitHub Releases，但不会自动安装。安装版支持应用内下载、校验和重启安装；对局或录制进行中不能重启安装。便携版只提示可用版本，需退出后手动替换 EXE。开发、离线冒烟不会检查更新；`BA_DISABLE_AUTO_UPDATE=1` 可关闭正式版更新。
 
-稳定版通过推送与根 `package.json` 一致的 `vX.Y.Z` 标签发布；手动运行工作流只生成产物。安装包、便携版、`latest.yml` 和 `.blockmap` 必须配套提供。见[发布与验证约定](AGENTS.md#releases)。本地冒烟不会替换已安装的应用；验证真实升级需在隔离的 Windows 用户环境中从旧安装版升级。
+稳定版通过推送与根 `package.json` 一致的 `vX.Y.Z` 标签发布；手动运行工作流只生成产物。安装包、便携版、`latest.yml` 和 `.blockmap` 必须配套提供。见[发布工作流](.github/workflows/build.yml)。本地冒烟不会替换已安装的应用；验证真实升级需在隔离的 Windows 用户环境中从旧安装版升级。
 
 ## 请求与数据
 
-BATrace 的独立请求可并发，相同缓存键与刷新模式的请求共享进行中的调用。缓存命中不发请求，手动刷新绕过缓存；失败重试遵循退避和 `Retry-After`。服务默认值见 [`app.config.json`](app.config.json)。
+官方回放 ZIP 下载失效时，应用会只读检查 `%USERPROFILE%\AppData\LocalLow\SteelBalalaikaStudio\BrokenArrow\Downloads\Replays` 下的同局回放。支持 `fight_<局号>.replay.zip` 和 `ru_fight_<局号>.replay.zip` 等地区前缀。可在战损页「重新读取」。没有坐标时，只将真实损失按玩家和时段着色，地图仅显示游戏底图和能核对的目标点。单位和配装见 [BA-Units](https://github.com/JohnJinHM/BA-Units) 与 [BA-icons](https://github.com/JamesFlare1212/BA-icons)。
+
+战报、数值 ID 查询、近期对局及全服统计优先使用官方接口。BATrace 补充分析、昵称搜索、目录、标记与封禁。只有打开时间线时才会读取回放流。公开回放可用时会在内存中解析压缩包，本地只缓存分析需要的字段。数据口径、主机、兼容路径与失败处理见[API 说明](docs/API.md)。
+
+独立请求可并发，相同缓存键与刷新模式的请求共享进行中的调用。缓存命中不发请求，在线手动刷新绕过缓存。开发和离线冒烟始终使用已录制响应。服务默认值见 [`app.config.json`](app.config.json)。
 
 数据保存在原 `broken-arrow-log-assistant` 用户目录的 SQLite 中；旧 JSON 先备份，再以事务导入，不修改原文件。
 
@@ -76,8 +94,8 @@ Packaged online desktop builds can send usage and diagnostic events to Aptabase 
 
 ## English
 
-BARadar is a local Broken Arrow assistant for match analysis, player history, deck backups and recordings. Run `pnpm install` and `pnpm dev` for the offline desktop development app; `pnpm check` runs regression tests and builds. The interface supports Chinese and English.
+BARadar is a local Broken Arrow assistant for match analysis, player history and deck backups. Match recording remains available through the 4.9 series and retires in **4.10.0**. Saved videos stay in their original folder; game replay timelines are unaffected. Run `pnpm install` and `pnpm dev` for the offline desktop development app; `pnpm check` runs regression tests and builds. The interface supports Chinese and English.
 
 ## 致谢与参考
 
-作者 Zola；数据由 [BATrace](https://dash.batrace.top/) 提供。第三方代码的来源和许可见 [Third-party notices](THIRD_PARTY_NOTICES.txt)。
+作者 Zola。游戏数据来自 Broken Arrow 官方服务与 [BATrace](https://dash.batrace.top/)，地图尺寸及目标点参考 [BAX](https://github.com/JohnJinHM/BAX)。第三方代码的来源和许可见 [Third-party notices](THIRD_PARTY_NOTICES.txt)。

@@ -12,12 +12,14 @@ export function translate(
   vars: Record<string, string | number> = {},
 ): string {
   const index = { zh: 0, en: 1 }[locale];
+  const singular = Number(vars.count) === 1 && timelineMessages[key + '.one'];
   let value =
-    (messages[key] ??
-      taxonomy[key] ??
-      titleMessages[key] ??
-      scoreLabelMessages[key] ??
-      timelineMessages[key])?.[index] ?? key;
+    (singular ||
+      (messages[key] ??
+        taxonomy[key] ??
+        titleMessages[key] ??
+        scoreLabelMessages[key] ??
+        timelineMessages[key]))?.[index] ?? key;
   for (const [name, replacement] of Object.entries(vars))
     value = value.split('{' + name + '}').join(String(replacement));
   return value;

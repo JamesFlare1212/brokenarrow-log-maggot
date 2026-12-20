@@ -84,6 +84,11 @@ describe('sidebar resizing', () => {
       toggle = vi.fn();
     render(<Harness commit={commit} toggle={toggle} />);
     expect(handle().getAttribute('aria-controls')).toBe('test-sidebar');
+    expect(handle().getAttribute('data-slot')).toBe('sidebar-rail');
+    expect(handle().getAttribute('title')).toBeNull();
+    expect(
+      document.getElementById(handle().getAttribute('aria-describedby')!)?.textContent,
+    ).toBeTruthy();
     pointer('pointerdown', 256);
     pointer('pointermove', 300);
     pointer('pointermove', 340);

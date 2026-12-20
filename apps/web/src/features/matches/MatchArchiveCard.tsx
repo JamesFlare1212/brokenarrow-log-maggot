@@ -1,3 +1,5 @@
+import { memo } from 'react';
+import type { ModalRoute } from '../../app/state';
 import type { Match, TeamId } from '@ba/contracts';
 import { formatDelta, formatMetric, formatTime, teamLabel } from '@ba/shared';
 import { eloChangeClass } from '@/lib/elo';
@@ -11,11 +13,10 @@ import {
 } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
-import { useApp } from '../../app/state';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '../../hooks/useI18n';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Tooltip } from '@/components/Tooltip';
+import { TooltipTrigger } from '@/components/ui/tooltip';
 
 function ArchiveTeamTitle({ team, localTeam }: { team: TeamId; localTeam?: TeamId }) {
   const { t } = useI18n();
@@ -101,8 +102,15 @@ export function MatchArchiveCardSkeleton({ match }: { match?: Match }) {
   );
 }
 
-export function MatchArchiveCard({ match, onOpen }: { match: Match; onOpen: () => void }) {
-  const { openModal } = useApp();
+export const MatchArchiveCard = memo(function MatchArchiveCard({
+  match,
+  onOpen,
+  openModal,
+}: {
+  match: Match;
+  onOpen: (match: Match) => void;
+  openModal: (route: ModalRoute) => void;
+}) {
   const { t, locale } = useI18n();
   const mapName = match.map || (match.fid ? '#' + match.fid : t('matchUnrecorded'));
   const localTeam = match.players.find((player) => player.id === match.localPlayerId)?.teamId;
@@ -123,7 +131,7 @@ export function MatchArchiveCard({ match, onOpen }: { match: Match; onOpen: () =
           window.getSelection()?.toString()
         )
           return;
-        onOpen();
+        onOpen(match);
       }}
     >
       <CardHeader className="items-baseline">
@@ -142,7 +150,7 @@ export function MatchArchiveCard({ match, onOpen }: { match: Match; onOpen: () =
               map: mapName,
               time: formatTime(match.endedAt ?? match.startedAt, locale),
             })}
-            onClick={onOpen}
+            onClick={() => onOpen(match)}
           >
             {mapName}
           </Button>
@@ -176,25 +184,35 @@ export function MatchArchiveCard({ match, onOpen }: { match: Match; onOpen: () =
                 <section className={`archive-card-team min-w-0 team-${team}`} key={String(team)}>
                   <ArchiveTeamTitle team={team} localTeam={localTeam} />
                   <ul className="archive-card-players flex flex-col gap-2.5 [&>li]:grid [&>li]:grid-cols-[minmax(0,_1fr)_auto] [&>li]:items-baseline [&>li]:gap-2 [&_strong]:text-[0.9375rem] [&_strong]:font-[750] [&_strong]:tabular-nums">
-                    {players.map((player) => (
-                      <li key={player.id}>
-                        <Button
-                          type="button"
-                          variant="link"
-                          className="archive-card-player block h-auto w-full min-w-0 p-0 text-left text-[length:inherit] leading-[inherit] font-medium text-inherit underline-offset-2"
-                          onClick={() =>
-                            openModal({ type: 'profile', id: player.id, name: player.name })
-                          }
-                        >
-                          <span className="block truncate">{player.name || '#' + player.id}</span>
-                        </Button>
-                        <Tooltip content={t('ELO')}>
-                          <strong tabIndex={0}>
-                            {formatMetric(player.newRating ?? player.oldRating, 0)}
-                          </strong>
-                        </Tooltip>
-                      </li>
-                    ))}
+                    {players.map((player) => {
+                      const rating = formatMetric(player.newRating ?? player.oldRating, 0);
+                      return (
+                        <li key={player.id}>
+                          <Button
+                            type="button"
+                            variant="link"
+                            className="archive-card-player block h-auto w-full min-w-0 p-0 text-left text-[length:inherit] leading-[inherit] font-medium text-inherit underline-offset-2"
+                            onClick={() =>
+                              openModal({ type: 'profile', id: player.id, name: player.name })
+                            }
+                          >
+                            <span className="block truncate">{player.name || '#' + player.id}</span>
+                          </Button>
+                          <TooltipTrigger
+                            render={
+                              <strong
+                                role="group"
+                                tabIndex={0}
+                                aria-label={rating}
+                                aria-description={t('ELO')}
+                              />
+                            }
+                          >
+                            {rating}
+                          </TooltipTrigger>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </section>
               );
@@ -208,4 +226,4 @@ export function MatchArchiveCard({ match, onOpen }: { match: Match; onOpen: () =
       </CardContent>
     </Card>
   );
-}
+});

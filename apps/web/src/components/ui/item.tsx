@@ -1,7 +1,8 @@
+import { controlShapeClasses, actionFrameClasses, detailShapeClasses } from '@/lib/surfaces';
 import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
-import { Slot } from 'radix-ui';
+import { mergeProps, renderElement, type RenderProp } from '@ui-sdk/react/primitive';
 
 import { Separator } from '@/components/ui/separator';
 
@@ -22,7 +23,7 @@ function ItemGroup({ className, ...props }: React.ComponentProps<'div'>) {
 function ItemSeparator({ className, ...props }: React.ComponentProps<typeof Separator>) {
   return (
     <Separator
-      data-slot="item-separator"
+      render={<div data-slot="item-separator" />}
       orientation="horizontal"
       className={cn('my-2', className)}
       {...props}
@@ -31,7 +32,10 @@ function ItemSeparator({ className, ...props }: React.ComponentProps<typeof Sepa
 }
 
 const itemVariants = cva(
-  'group/item flex w-full flex-wrap items-center rounded-lg border text-sm transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [a]:transition-colors [a]:hover:bg-muted',
+  [
+    controlShapeClasses,
+    'group/item flex w-full flex-wrap items-center border has-[>button.absolute.inset-0]:rounded-[calc(var(--radius-control)+var(--frame-stroke))] text-sm transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [a]:transition-colors [a]:hover:bg-muted',
+  ],
   {
     variants: {
       variant: {
@@ -45,7 +49,10 @@ const itemVariants = cva(
         xs: 'gap-2 px-2.5 py-2 in-data-[slot=dropdown-menu-content]:p-0',
       },
       insetControls: {
-        true: 'flex-nowrap gap-1 [--item-inset:--spacing(1)] p-(--item-inset) rounded-[calc(var(--radius-md)+var(--item-inset)+1px)] [&>[data-slot=item-actions]:has(button)]:items-stretch [&>[data-slot=item-actions]:has(button)]:self-stretch [&>[data-slot=item-actions]_button]:h-auto',
+        true: [
+          actionFrameClasses,
+          'flex-nowrap gap-1 [&_button]:rounded-(--control-standard-radius) [&>[data-slot=item-actions]:has(button)]:items-stretch [&>[data-slot=item-actions]:has(button)]:self-stretch [&>[data-slot=item-actions]_button]:h-auto',
+        ],
       },
     },
     defaultVariants: {
@@ -60,18 +67,21 @@ function Item({
   variant = 'default',
   size = 'default',
   insetControls = false,
-  asChild = false,
+  render,
   ...props
-}: React.ComponentProps<'div'> & VariantProps<typeof itemVariants> & { asChild?: boolean }) {
-  const Comp = asChild ? Slot.Root : 'div';
-  return (
-    <Comp
-      data-slot="item"
-      data-variant={variant}
-      data-size={size}
-      className={cn(itemVariants({ variant, size, insetControls, className }))}
-      {...props}
-    />
+}: React.ComponentProps<'div'> & VariantProps<typeof itemVariants> & { render?: RenderProp }) {
+  return renderElement(
+    'div',
+    mergeProps(
+      {
+        'data-slot': 'item',
+        'data-variant': variant,
+        'data-size': size,
+        className: cn(itemVariants({ variant, size, insetControls, className })),
+      },
+      props,
+    ),
+    render,
   );
 }
 
@@ -82,8 +92,10 @@ const itemMediaVariants = cva(
       variant: {
         default: 'bg-transparent',
         icon: "[&_svg:not([class*='size-'])]:size-4",
-        image:
-          'size-10 overflow-hidden rounded-sm group-data-[size=sm]/item:size-8 group-data-[size=xs]/item:size-6 [&_img]:size-full [&_img]:object-cover',
+        image: [
+          detailShapeClasses,
+          'size-10 overflow-hidden group-data-[size=sm]/item:size-8 group-data-[size=xs]/item:size-6 [&_img]:size-full [&_img]:object-cover',
+        ],
       },
     },
     defaultVariants: {

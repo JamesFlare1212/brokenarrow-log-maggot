@@ -5,267 +5,297 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { rpcSchemas } from '@ba/contracts';
 import { emptyMatch } from '@ba/shared';
 import { Application } from '../apps/server/src/app';
-import { createBrowserFixtures } from '../apps/server/src/dev/browser';
+import { createBrowserProfile } from './fixtures/real-profile';
 import { Database } from '../apps/server/src/storage/database';
 import { BatraceClient, type HttpPort } from '../apps/server/src/network/client';
 import { Analyzer } from '../apps/server/src/players/analyzer';
 import { TrackerService } from '../apps/server/src/players/tracker';
-import type { Platform } from '../apps/server/src/ports';
-import { recordedTimelineMatch } from './timeline-fixture';
+import { canDownloadReplay, decodeReplayArchive } from '../apps/server/src/replays/archive';
+import { recordedReplay, responses } from './timeline-fixture';
 
-const recorded = recordedTimelineMatch();
-const fid = '9485138';
-const now = recorded.at + 60_000;
-const resources: Array<{ db: Database; client: BatraceClient }> = [];
+const fid = '10205642';
+const { raw, stream } = recordedReplay(fid);
+const now = raw.at + 60_000;
 const cleanups: Array<() => Promise<void>> = [];
 function setup(http: HttpPort) {
   const db = new Database(':memory:');
   const client = new BatraceClient(
     db,
     http,
-    '4.5.9',
+    '4.6.2',
     () => now,
     async () => {},
     () => 0,
   );
   const tracker = new TrackerService(db, client, new Analyzer(client, db));
-  resources.push({ db, client });
+  cleanups.push(async () => {
+    await client.close();
+    db.close();
+  });
   return { db, client, tracker };
 }
 afterEach(async () => {
-  for (const { db, client } of resources.splice(0)) {
-    await client.close();
-    db.close();
-  }
   for (const cleanup of cleanups.splice(0)) await cleanup();
 });
-
-describe('lazy timeline match RPC and cache behavior', () => {
-  it('validates the match ID and defaults force to false', () => {
+const catalog = responses.get('catalog:units')!.value;
+const summary = responses.get('official:replay:' + fid)!.value as Record<string, unknown>;
+const metaKey = 'official:meta:' + fid;
+const endpoint = 'https://api.brokenarrowgame.tech/replay/' + fid;
+describe('official replay timeline RPC', () => {
+  it('validates input, defaults to a lazy metadata request and never accepts a custom host', () => {
     expect(rpcSchemas['matches.timeline'].parse({ fid })).toEqual({ fid, force: false });
-    expect(rpcSchemas['matches.timeline'].parse({ fid, force: true })).toEqual({
+    expect(rpcSchemas['matches.timeline'].parse({ fid, includeStream: true })).toEqual({
       fid,
-      force: true,
+      force: false,
+      includeStream: true,
     });
-    for (const input of [{ fid: 'local:1' }, { fid: '' }, { fid, force: 'true' }, {}])
+    for (const input of [
+      { fid: 'local:1' },
+      { fid: '' },
+      { fid, force: 'true' },
+      { fid, includeStream: 'yes' },
+      {},
+    ])
       expect(rpcSchemas['matches.timeline'].safeParse(input).success).toBe(false);
   });
-
-  it('uses one raw match request, then cache; no analysis, player requests or persisted timeline payload', async () => {
-    const fetchImpl = vi.fn<typeof fetch>(async () => Response.json(recorded.value));
-    const { db, tracker } = setup({ fetch: fetchImpl });
-    const list = tracker.list();
-    expect(fetchImpl).not.toHaveBeenCalled();
-    const first = await tracker.timeline(fid);
+  it('reads only official replay facts, caches the validated response and shares concurrent reads', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async (url) =>
+      Response.json(String(url) === endpoint + '/meta' ? raw.value : catalog),
+    );
+    const { db, tracker } = setup({ fetch });
+    db.setState('privateHeaders', { 'X-Private-Test': 'test-value' });
+    db.saveCache('match:' + fid, { matchInfo: { Data: {}, TotalPlayTimeInSec: 1 } }, 86400000, now);
+    expect(tracker.list()).toEqual([]);
+    expect(fetch).not.toHaveBeenCalled();
+    const [first, second] = await Promise.all([tracker.timeline(fid), tracker.timeline(fid)]);
     expect(first).toMatchObject({
       status: 'ready',
-      reason: null,
       source: 'network',
       updatedAt: now,
+      data: { duration: 2507, streamStatus: 'deferred' },
     });
-    expect(first.data?.duration).toBe(1339);
-    const cached = await tracker.timeline(fid);
-    expect(cached).toEqual({ ...first, source: 'cache' });
-    expect(fetchImpl.mock.calls.map(([url]) => String(url))).toEqual([
-      'https://bot.batrace.top/api/match?matchid=9485138',
-    ]);
-    expect(tracker.list()).toEqual(list);
-    expect(db.cache(`match:${fid}`, true, now)?.value).toEqual(recorded.value);
-    expect(db.cacheStats(now).api.entries).toBe(1);
-    expect(db.cache(`timeline:${fid}`, true, now)).toBeNull();
+    expect(first.data?.sorties).toHaveLength(770);
+    expect(second.data?.replayDeaths).toHaveLength(405);
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([endpoint + '/meta']);
+    const headers = new Headers(fetch.mock.calls[0]![1]!.headers);
+    expect(headers.has('X-Private-Test')).toBe(false);
+    expect(headers.has('X-Client')).toBe(false);
+    expect(first.data?.sorties.every((u) => u.icon)).toBe(true);
+    expect((await tracker.timeline(fid)).source).toBe('cache');
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(db.cache(metaKey, true)?.value).toEqual(raw.value);
+    expect(db.cache('timeline:' + fid, true)).toBeNull();
+    expect(tracker.list()).toEqual([]);
+    await tracker.timeline(fid, true);
+    expect(fetch.mock.calls.filter(([url]) => String(url) === endpoint + '/meta')).toHaveLength(2);
   });
-
-  it('forces refresh through the existing match client rather than returning a fresh cache hit', async () => {
-    const fetchImpl = vi.fn<typeof fetch>(async () => Response.json(recorded.value));
-    const { db, tracker } = setup({ fetch: fetchImpl });
-    db.saveCache(`match:${fid}`, recorded.value, 120_000, recorded.at);
-    expect(await tracker.timeline(fid, true)).toMatchObject({ source: 'network', updatedAt: now });
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
-  });
-
-  it('preserves stale timestamps and payloads after network failures', async () => {
-    const fetchImpl = vi.fn<typeof fetch>(async () => new Response('Unavailable', { status: 403 }));
-    const { db, tracker } = setup({ fetch: fetchImpl });
-    db.saveCache(`match:${fid}`, recorded.value, 1, recorded.at);
-    const before = db.cache(`match:${fid}`, true, now);
-    expect(await tracker.timeline(fid)).toMatchObject({
-      status: 'ready',
-      source: 'stale',
-      updatedAt: recorded.at,
-    });
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
-    expect(db.cache(`match:${fid}`, true, now)).toEqual(before);
-    await expect(tracker.timeline(fid, true)).rejects.toThrow('BATrace HTTP 403');
-    expect(db.cache(`match:${fid}`, true, now)).toEqual(before);
-  });
-
-  it('serves forced offline requests from the recorded raw cache with no network access', async () => {
-    const fetchImpl = vi.fn<typeof fetch>();
-    const { db, tracker } = setup({ offline: true, fetch: fetchImpl });
-    db.saveCache(`match:${fid}`, recorded.value, 1, recorded.at);
-    for (const force of [false, true]) {
-      expect(await tracker.timeline(fid, force)).toMatchObject({
-        status: 'ready',
-        source: 'stale',
-        updatedAt: recorded.at,
-      });
-      expect(await tracker.timeline('123', force)).toEqual({
-        status: 'unavailable',
-        reason: 'missing-unit-data',
-        data: null,
-        source: 'local',
-        updatedAt: null,
-      });
+  it('fetches the BATrace unit catalog only for unknown IDs without overriding known names or replay costs', async () => {
+    const input = structuredClone(raw.value) as {
+      details: {
+        Units: Record<string, { ClientId: string; InfoIndex: string }>;
+        UnitInfos: { UnitId: string; Cost: string }[];
+        FightStatistic: { Data: Record<string, { UnitData: Record<string, { Id: string }> }> };
+      };
+    };
+    const info = input.details.UnitInfos[0]!;
+    info.UnitId = '900004';
+    for (const [id, link] of Object.entries(input.details.Units)) {
+      if (Number(link.InfoIndex) === 0) {
+        const unit = input.details.FightStatistic.Data[link.ClientId]?.UnitData[id];
+        if (unit) unit.Id = info.UnitId;
+      }
     }
-    expect(fetchImpl).not.toHaveBeenCalled();
-  });
-
-  it('reads fresh fixture match and player data without persisting derived records', async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>();
-    const { db, tracker } = setup({ offline: 'fixture-cache', fetch });
-    db.saveCache(`match:${fid}`, recorded.value, 120_000, recorded.at);
-    db.saveCache(
-      'analysis:1',
-      { matchCount: 3, mapPerformance: [{ mapId: 1, mapName: 'Map' }] },
-      120_000,
-      recorded.at,
+    const fetch = vi.fn<typeof globalThis.fetch>(async (url) =>
+      Response.json(
+        String(url) === endpoint + '/meta'
+          ? input
+          : {
+              units: [
+                { id: 900004, hud_name: 'Catalog fallback', role: 11, type: 4, cost: 999999 },
+                { id: 1, hud_name: 'Wrong name', type: 2, role: 31 },
+              ],
+            },
+      ),
     );
-    db.saveCache('myMatches:1:10', { matches: [] }, 120_000, recorded.at);
-    db.saveCache('info:2', { info: { name: 'Fixture' } }, 120_000, recorded.at);
-    db.setState('activeAccountId', '1');
-    const changes = () => db.sql.prepare('SELECT total_changes() AS n').get()!.n;
-    const before = changes();
-    expect((await tracker.detail(fid)).warning).toBeUndefined();
-    expect(await tracker.profile('1')).toMatchObject({
-      info: { stale: false, fallback: false },
-      recentError: null,
+    const { db, tracker } = setup({ fetch });
+    db.setState('privateHeaders', { 'X-Private-Test': 'local' });
+    const { data } = await tracker.timeline(fid);
+    expect(data?.sorties.find((u) => u.unitId === info.UnitId)).toMatchObject({
+      unit: 'Catalog fallback',
+      unitClass: 'tank',
+      cost: Number(info.Cost),
     });
-    expect(await tracker.profile('2')).toMatchObject({ info: { stale: false, fallback: true } });
-    await tracker.sync();
-    expect(changes()).toBe(before);
-    expect(fetch).not.toHaveBeenCalled();
+    expect(data?.sorties.some((u) => u.unit === 'Wrong name')).toBe(false);
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+      endpoint + '/meta',
+      'https://bot.batrace.top/api/units',
+    ]);
+    expect(new Headers(fetch.mock.calls[1]![1]!.headers).has('X-Private-Test')).toBe(true);
   });
-
-  it('reports summary-only and malformed cached matches as unavailable rather than zero charts', async () => {
-    const { db, tracker } = setup({ offline: true, fetch: vi.fn<typeof fetch>() });
-    for (const [value, reason] of [
-      [{ matchInfo: { Data: '1=' } }, 'missing-unit-data'],
-      [
-        { matchInfo: { Data: { 1: { Id: 1 } }, StartTime: 100, TotalPlayTimeInSec: 0 } },
-        'invalid-time',
-      ],
-      [
-        { matchInfo: { Data: { 1: { Id: 1 } }, StartTime: 100, TotalPlayTimeInSec: 120 } },
-        'missing-unit-data',
-      ],
-    ] as const) {
-      db.saveCache(`match:${fid}`, value, 1, recorded.at);
-      expect(await tracker.timeline(fid)).toEqual({
-        status: 'unavailable',
-        reason,
-        data: null,
-        source: 'stale',
-        updatedAt: recorded.at,
-      });
-    }
-  });
-
-  it('never fetches known PvE matches and preserves online failures without raw cache', async () => {
-    const fetchImpl = vi.fn<typeof fetch>(async () => new Response('Not found', { status: 404 }));
-    const { db, tracker } = setup({ fetch: fetchImpl });
-    db.saveMatch({ ...emptyMatch(fid, recorded.at), mode: 'pve' });
-    expect(await tracker.timeline(fid, true)).toEqual({
+  it('keeps honest errors for missing replays, without a local-score or BATrace fallback', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response('', { status: 404 }));
+    const { db, tracker } = setup({ fetch });
+    db.saveCache(
+      'match:' + fid,
+      { matchInfo: responses.get('official:fight:' + fid)!.value },
+      86400000,
+      now,
+    );
+    db.setState('replayFixture:' + fid, raw.value);
+    expect(await tracker.timeline(fid)).toMatchObject({
       status: 'unavailable',
-      reason: 'unsupported-mode',
       data: null,
-      source: 'local',
-      updatedAt: recorded.at,
+      reason: 'replay-unavailable',
     });
-    expect(fetchImpl).not.toHaveBeenCalled();
-    db.saveMatch(emptyMatch('123', recorded.at));
-    await expect(tracker.timeline('123')).rejects.toThrow('BATrace HTTP 404');
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([endpoint + '/meta', endpoint]);
+    db.saveMatch({ ...emptyMatch(fid, now), mode: 'pve' });
+    expect((await tracker.timeline(fid, true)).reason).toBe('unsupported-mode');
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
-
-  it('wires the application RPC without emitting a match mutation event', async () => {
+  it('retains stale official metadata after failures without replacing it on a forced invalid refresh', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json({ ...(raw.value as object), id: 1 }),
+    );
+    const { db, tracker } = setup({ fetch });
+    db.saveCache(metaKey, raw.value, 1, raw.at);
+    db.saveCache('catalog:units', catalog, 120000, raw.at);
+    expect(await tracker.timeline(fid)).toMatchObject({
+      source: 'stale',
+      status: 'ready',
+      updatedAt: raw.at,
+    });
+    await expect(tracker.timeline(fid, true)).rejects.toThrow('Invalid response');
+    expect(db.cache(metaKey, true, now)?.at).toBe(raw.at);
+  });
+  it.each([true, 'fixture-cache'] as const)(
+    'force reads captured data without network or database mutations in %s mode',
+    async (offline) => {
+      const fetch = vi.fn<typeof globalThis.fetch>();
+      const { db, tracker } = setup({ offline, fetch });
+      for (const key of [
+        metaKey,
+        'official:replay:' + fid,
+        'official:stream:v1:' + fid,
+        'catalog:units',
+      ]) {
+        const record = responses.get(key)!;
+        db.saveCache(key, record.value, 120000, raw.at);
+      }
+      const changes = () => db.sql.prepare('SELECT total_changes() AS n').get()!.n;
+      const before = changes();
+      const result = await tracker.timeline(fid, true);
+      expect(result).toMatchObject({
+        source: offline === true ? 'stale' : 'cache',
+        status: 'ready',
+        data: { streamStatus: 'ready' },
+      });
+      expect(result.data?.replayDeaths.filter((e) => e.position)).toHaveLength(405);
+      expect(result.data?.replayDeaths.some((e) => e.track?.length)).toBe(true);
+      expect(stream?.refunds).toBeTruthy();
+      expect(await tracker.timeline('123', true)).toMatchObject({
+        status: 'unavailable',
+        data: null,
+      });
+      expect(changes()).toBe(before);
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
+  it.each([
+    [{ isPublic: false }, 'private'],
+    [{ possibleTimeToDownloadReplay: '2100-01-01T12:00:00Z' }, 'pending'],
+    [{ possibleTimeToDownloadReplay: 'invalid' }, 'pending'],
+    [{ id: 123 }, 'failed'],
+  ] as const)(
+    'does not request a ZIP for restricted or mismatched metadata %j',
+    async (patch, status) => {
+      const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+        Response.json({ ...summary, ...patch }),
+      );
+      const { tracker, db } = setup({ fetch });
+      db.saveCache(metaKey, raw.value, 120_000, raw.at);
+      db.saveCache('catalog:units', catalog, 120_000, raw.at);
+      expect(canDownloadReplay({ ...summary, ...patch }, fid, now)).toBe(false);
+      const result = await tracker.timeline(fid, false, true);
+      expect(result.data?.streamStatus).toBe(status);
+      expect(result.data?.replayDeaths).toHaveLength(405);
+      expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([endpoint]);
+    },
+  );
+  it('bounds ZIP reads and retains all non-spatial charts when the archive has expired', async () => {
+    expect(canDownloadReplay(summary, fid, now)).toBe(true);
+    await expect(decodeReplayArchive(Buffer.from('not a zip'), fid, raw.value)).rejects.toThrow(
+      'Invalid ZIP',
+    );
+    const fetch = vi.fn<typeof globalThis.fetch>(async (url) =>
+      String(url) === endpoint ? Response.json(summary) : new Response('Expired', { status: 404 }),
+    );
+    const { tracker, db } = setup({ fetch });
+    db.saveCache(metaKey, raw.value, 120000, raw.at);
+    db.saveCache('catalog:units', catalog, 120000, raw.at);
+    const result = await tracker.timeline(fid, false, true);
+    expect(result.data?.streamStatus).toBe('unavailable');
+    expect(result.data?.sorties).toHaveLength(770);
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+      endpoint,
+      'https://replays.brokenarrowgame.tech/replays/fight_10205642.replay.zip',
+      'https://pub-a42fc71ab912452e8518924f70e2d5b4.r2.dev/replays/fight_10205642.replay.zip',
+    ]);
+  });
+  it('serves the timeline independently of the recording backend, without a match event', async () => {
     const root = resolve('.test-data/timeline-rpc');
     await mkdir(root, { recursive: true });
     const dir = await mkdtemp(resolve(root, 'app-'));
     const events = vi.fn();
-    const fetchImpl = vi.fn<typeof fetch>(async () => Response.json(recorded.value));
-    const platform: Platform = {
-      version: '4.5.9',
-      http: { fetch: fetchImpl },
-      selectDirectory: async () => null,
-      detectLogDirectory: async () => '',
-      openPath: async () => {},
-      openExternal: async () => {},
-      notify: () => {},
-      recordings: {
-        status: () => ({
-          phase: 'idle',
-          sessionId: null,
-          fid: null,
-          map: '',
-          sourceId: '',
-          startedAt: null,
-          seconds: 0,
-          hasAudio: false,
-          error: null,
-        }),
-        start: async () => {},
-        stop: async () => {},
-        abort: async () => {},
-        displays: async () => [],
-        thumbnail: async () => null,
-        playback: async () => '',
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json(raw.value));
+    const app = new Application(
+      dir,
+      {
+        version: '4.10.0',
+        http: { fetch },
+        selectDirectory: async () => null,
+        detectLogDirectory: async () => '',
+        openPath: async () => {},
+        openExternal: async () => {},
+        notify: () => {},
       },
-    };
-    const app = new Application(dir, platform, events, false);
+      events,
+      false,
+    );
     cleanups.push(async () => {
       await app.stop();
       await rm(dir, { recursive: true, force: true });
     });
+    app.db.saveCache('catalog:units', catalog, 120_000);
     expect(await app.invoke('matches.timeline', { fid })).toMatchObject({
       status: 'ready',
       source: 'network',
     });
     expect(events.mock.calls.some(([event]) => event.type === 'matches')).toBe(false);
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
     expect(await app.invoke('matches.list', {})).toEqual([]);
   });
-
-  it('uses the recorded expiry for timeline reads in browser fixture mode', async () => {
-    const realNow = Date.now;
-    let time = realNow();
+  it('uses recorded expiry for browser fixture reads', async () => {
+    let time = Date.now();
     const clock = vi.spyOn(Date, 'now').mockImplementation(() => time);
     cleanups.push(async () => {
       clock.mockRestore();
     });
-    const service = await createBrowserFixtures(
-      resolve('tests/fixtures/real'),
-      resolve('.test-data/timeline-browser'),
-      '4.5.9',
-      () => {},
-    );
-    cleanups.push(async () => {
-      await service.stop();
-      await rm(service.directory, { recursive: true, force: true });
-    });
+    const service = await createBrowserProfile(resolve('tests/fixtures/real'), '4.6.2', () => {});
     const db = new DatabaseSync(resolve(service.directory, 'assistant.sqlite'), { readOnly: true });
     try {
-      const expires = Number(
-        db.prepare('SELECT expires_at FROM api_cache WHERE key=?').get(`match:${fid}`)!.expires_at,
+      const expiry = Number(
+        db.prepare('SELECT expires_at FROM api_cache WHERE key=?').get(metaKey)!.expires_at,
       );
       for (const [now, source] of [
-        [expires - 1, 'cache'],
-        [expires, 'stale'],
+        [expiry - 1, 'cache'],
+        [expiry, 'stale'],
       ] as const) {
         time = now;
         expect(await service.invoke('matches.timeline', { fid, force: true })).toMatchObject({
           status: 'ready',
           source,
-          updatedAt: recorded.at,
-          data: { duration: 1339 },
+          updatedAt: raw.at,
+          data: { duration: 2507 },
         });
       }
     } finally {

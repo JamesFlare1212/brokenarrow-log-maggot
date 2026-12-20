@@ -1,22 +1,27 @@
 'use client';
 
+import { detailShapeClasses, inheritedShapeClasses } from '@/lib/surfaces';
 import * as React from 'react';
 import { cn } from '@/lib/utils';
-import { Avatar as AvatarPrimitive } from 'radix-ui';
+import * as Primitive from '@ui-sdk/react/avatar';
 
 function Avatar({
   className,
   size = 'default',
+  square = false,
   ...props
-}: React.ComponentProps<typeof AvatarPrimitive.Root> & {
+}: React.ComponentProps<typeof Primitive.Avatar> & {
   size?: 'default' | 'sm' | 'lg';
+  square?: boolean;
 }) {
   return (
-    <AvatarPrimitive.Root
+    <Primitive.Avatar
       data-slot="avatar"
       data-size={size}
+      data-square={square || undefined}
       className={cn(
-        'group/avatar relative flex size-8 shrink-0 rounded-full select-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-border after:mix-blend-darken data-[size=lg]:size-10 data-[size=sm]:size-6 dark:after:mix-blend-lighten',
+        square ? detailShapeClasses : 'rounded-full',
+        'group/avatar relative flex size-8 shrink-0 select-none after:absolute after:inset-0 after:rounded-[inherit] after:[corner-shape:inherit] after:border after:border-border after:mix-blend-darken data-[size=lg]:size-10 data-[size=sm]:size-6 dark:after:mix-blend-lighten',
         className,
       )}
       {...props}
@@ -24,11 +29,11 @@ function Avatar({
   );
 }
 
-function AvatarImage({ className, ...props }: React.ComponentProps<typeof AvatarPrimitive.Image>) {
+function AvatarImage({ className, ...props }: React.ComponentProps<typeof Primitive.AvatarImage>) {
   return (
-    <AvatarPrimitive.Image
+    <Primitive.AvatarImage
       data-slot="avatar-image"
-      className={cn('aspect-square size-full rounded-[inherit] object-cover', className)}
+      className={cn(inheritedShapeClasses, 'aspect-square size-full object-cover', className)}
       {...props}
     />
   );
@@ -37,12 +42,13 @@ function AvatarImage({ className, ...props }: React.ComponentProps<typeof Avatar
 function AvatarFallback({
   className,
   ...props
-}: React.ComponentProps<typeof AvatarPrimitive.Fallback>) {
+}: React.ComponentProps<typeof Primitive.AvatarFallback>) {
   return (
-    <AvatarPrimitive.Fallback
+    <Primitive.AvatarFallback
       data-slot="avatar-fallback"
       className={cn(
-        'flex size-full items-center justify-center rounded-[inherit] bg-muted text-sm text-muted-foreground group-data-[size=sm]/avatar:text-xs',
+        inheritedShapeClasses,
+        'flex size-full items-center justify-center bg-muted text-sm text-muted-foreground group-data-[size=sm]/avatar:text-xs',
         className,
       )}
       {...props}

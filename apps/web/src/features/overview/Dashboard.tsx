@@ -10,9 +10,11 @@ import {
   Trophy,
   Video,
 } from 'lucide-react';
-import type { Match } from '@ba/contracts';
+import { RECORDING_RETIREMENT_VERSION, type Match } from '@ba/contracts';
+import { cn } from '@/lib/utils';
 import { formatDuration, formatMetric } from '@ba/shared';
 import { RecentMatchTable } from './RecentMatchTable';
+import { usePanelVisible } from '../../app/panel-visibility';
 import { useApp } from '../../app/state';
 import { useI18n } from '../../hooks/useI18n';
 import { useRequest } from '../../hooks/useRequest';
@@ -61,7 +63,8 @@ function Metric({
 }
 
 export function Dashboard() {
-  const { api, state, setPage, openModal } = useApp(),
+  const visible = usePanelVisible();
+  const { api, state, setPage, openModal, recordingRetired, readMatches } = useApp(),
     { t } = useI18n();
   const { data, pending, error, load } = useRequest<Match[]>();
   const {
@@ -71,12 +74,19 @@ export function Dashboard() {
     load: loadReplayCount,
   } = useRequest<number>();
   useEffect(() => {
-    void load(() => api.invoke('matches.list', {}), true);
-  }, [api, state.matchesRevision, load]);
+    if (visible) void load(() => readMatches(), true);
+  }, [visible, readMatches, load]);
   const fetchReplayCount = () => api.invoke('replays.directory', null).then(({ count }) => count);
   useEffect(() => {
-    void loadReplayCount(fetchReplayCount, true);
-  }, [api, state.replaysRevision, state.config.replaySaveDir, loadReplayCount]);
+    if (visible && !recordingRetired) void loadReplayCount(fetchReplayCount, true);
+  }, [
+    visible,
+    api,
+    recordingRetired,
+    state.replaysRevision,
+    state.config.replaySaveDir,
+    loadReplayCount,
+  ]);
   const all = [...(data || [])].sort(
     (a, b) => (b.endedAt || b.startedAt || 0) - (a.endedAt || a.startedAt || 0),
   );
@@ -108,7 +118,10 @@ export function Dashboard() {
     <div className="dashboard flex min-w-0 flex-col gap-(--content-gap)">
       {loading && <LoadingStatus />}
       <div
-        className="metrics-grid grid grid-cols-4 gap-(--content-gap) [&>[data-slot='card']]:@container/metric [&>[data-slot='card']]:min-w-0 viewport-max-767:grid-cols-2 workspace-max-36:grid-cols-2"
+        className={cn(
+          "metrics-grid grid gap-(--content-gap) [&>[data-slot='card']]:@container/metric [&>[data-slot='card']]:min-w-0 viewport-max-767:grid-cols-2 workspace-max-36:grid-cols-2",
+          recordingRetired ? 'grid-cols-3' : 'grid-cols-4',
+        )}
         aria-label={t('sessionOverview')}
       >
         <Metric
@@ -134,20 +147,20 @@ export function Dashboard() {
           detail={t('localArchive')}
           icon={<Archive size={16} aria-hidden="true" />}
         />
-        <Metric
-          label={t('replays')}
-          pending={replayCount === null && (replaysPending || !replaysError)}
-          value={replayCount ?? '—'}
-          detail={t('recordingLibrary')}
-          icon={<Video size={16} aria-hidden="true" />}
-        />
+        {!recordingRetired && (
+          <Metric
+            label={t('replays')}
+            pending={replayCount === null && (replaysPending || !replaysError)}
+            value={replayCount ?? '—'}
+            detail={t('recordingLibrary')}
+            icon={<Video size={16} aria-hidden="true" />}
+          />
+        )}
       </div>
       {error && (
         <Notice error>
           {error}
-          <Button onClick={() => void load(() => api.invoke('matches.list', {}), true)}>
-            {t('retry')}
-          </Button>
+          <Button onClick={() => void load(() => readMatches('', true), true)}>{t('retry')}</Button>
         </Notice>
       )}
       {replaysError && (
@@ -182,30 +195,41 @@ export function Dashboard() {
           aria-label={t('quickTools')}
         >
           <SurfaceCard className="quick-tools flex-1">
-            <CardHeader>
-              <CardTitle role="heading" aria-level={2} className="flex items-center gap-2">
-                <Video aria-hidden="true" />
-                {t('replays')}
-              </CardTitle>
-              <CardDescription>
-                {t(recordingLabel)}
-                {recordingActive && <> · {formatDuration(recording.seconds)}</>}
-              </CardDescription>
-              <CardAction className="self-center">
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t(
-                    state.config.replayEnabled ? 'recordingSettings' : 'enableRecording',
-                  )}
-                  onClick={() =>
-                    openModal({ type: 'recordingSettings', enable: !state.config.replayEnabled })
-                  }
-                >
-                  <Settings aria-hidden="true" />
-                </Button>
-              </CardAction>
-            </CardHeader>
+            {recordingRetired ? (
+              <CardHeader>
+                <CardTitle role="heading" aria-level={2}>
+                  {t('quickTools')}
+                </CardTitle>
+              </CardHeader>
+            ) : (
+              <CardHeader>
+                <CardTitle role="heading" aria-level={2} className="flex items-center gap-2">
+                  <Video aria-hidden="true" />
+                  {t('replays')}
+                </CardTitle>
+                <CardDescription>
+                  {t(recordingLabel)}
+                  {recordingActive && <> · {formatDuration(recording.seconds)}</>}
+                  <span className="block">
+                    {t('recordingDeprecation', { version: RECORDING_RETIREMENT_VERSION })}
+                  </span>
+                </CardDescription>
+                <CardAction className="self-center">
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t(
+                      state.config.replayEnabled ? 'recordingSettings' : 'enableRecording',
+                    )}
+                    onClick={() =>
+                      openModal({ type: 'recordingSettings', enable: !state.config.replayEnabled })
+                    }
+                  >
+                    <Settings aria-hidden="true" />
+                  </Button>
+                </CardAction>
+              </CardHeader>
+            )}
             <CardContent className="flex flex-1 flex-col gap-3">
               {recording.error && <Notice error>{recording.error}</Notice>}
               <nav

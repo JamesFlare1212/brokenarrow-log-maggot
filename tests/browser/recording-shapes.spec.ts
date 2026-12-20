@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { recordingsRetired } from './recording-lifecycle';
 
 for (const width of [1024, 390]) {
   test(`content panels share a continuous contour at ${width}px`, async ({ page }, info) => {
@@ -15,17 +16,27 @@ for (const width of [1024, 390]) {
       await route.fulfill({ response, json: body });
     });
     for (const [name, route, selector, count] of [
-      ['recording', 'settings/recording', '.recording-settings > [data-slot=card]', 4],
-      ['metrics', 'current', '.dashboard .metrics-grid > [data-slot=card]', 4],
+      ['recording', 'settings/recording', '.recording-settings > section > [data-slot=card]', 4],
+      [
+        'metrics',
+        'current',
+        '.dashboard .metrics-grid > [data-slot=card]',
+        recordingsRetired ? 3 : 4,
+      ],
       ['teams', 'archive/match/9485454', '[data-match-team]', 2],
     ] as const) {
       await page.goto('/#' + route);
       const panels = page.locator(selector);
+      if (recordingsRetired && name === 'recording') {
+        await expect(page.getByRole('note')).toBeVisible();
+        await expect(panels).toHaveCount(0);
+        continue;
+      }
       await expect(panels).toHaveCount(count);
       if (name === 'teams')
         await expect(panels.last().locator('.match-player-cell').first()).toBeVisible();
       for (const panel of await panels.all()) {
-        await expect(panel).toHaveCSS('border-radius', '36px');
+        await expect(panel).toHaveCSS('border-radius', name === 'recording' ? '27px' : '36px');
         await expect(panel).toHaveCSS('corner-shape', 'superellipse(2)');
       }
       if (width === 1024) {

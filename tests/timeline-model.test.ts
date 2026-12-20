@@ -1,381 +1,279 @@
 import { describe, expect, it } from 'vitest';
-import { buildMatchTimeline, object } from '@ba/shared';
-import type { TimelineData } from '@ba/contracts';
-import { recordedTimelineMatch } from './timeline-fixture';
+import { buildReplayTimeline, object } from '@ba/shared';
+import { recordedReplay } from './timeline-fixture';
+import {
+  indexReplay,
+  intervalUnit,
+  scopedUnits,
+  noFilter,
+  tradePoints,
+  within,
+} from '../apps/web/src/features/timeline/model';
+import {
+  battlefieldGrid,
+  cellsFor,
+  located,
+  density,
+} from '../apps/web/src/features/timeline/density';
 
-const recorded = recordedTimelineMatch();
-const ready = (raw: unknown): TimelineData => {
-  const result = buildMatchTimeline(raw);
-  expect(result.status).toBe('ready');
-  if (result.status !== 'ready') throw new Error(result.reason);
-  return result.data;
-};
-const timeline = ready(recorded.value);
-const rawPlayers = Object.values(object(object(object(recorded.value).matchInfo).Data));
-function match(units: Record<string, unknown> = { first: { Id: 99999, SpawnTime: 1001 } }) {
-  return {
-    StartTime: 1000,
-    TotalPlayTimeInSec: 120,
-    Data: {
-      '1': {
-        Id: 1,
-        Name: 'Recorded player',
-        TotalSpawnedUnitScore: 600,
-        LossesScore: 300,
-        UnitData: units,
-      },
-    },
-  };
-}
-
-function fieldAt(data: TimelineData, second: number, team: number) {
-  return Math.max(
-    0,
-    Math.round(
-      data.sorties.reduce(
-        (sum, unit) =>
-          sum +
-          (unit.team === team && !unit.refunded && unit.spawn <= second ? unit.cost : 0) -
-          (unit.team === team && unit.death !== null && unit.death <= second ? unit.lossCost : 0),
-        0,
-      ),
-    ),
-  );
-}
-
-describe('production timeline recorded match 9485138', () => {
-  it('retains the roster and 400 bounded sorties from 401 recorded deployments', () => {
-    expect(timeline.duration).toBe(1339);
-    expect(timeline.players).toHaveLength(10);
-    expect(
-      rawPlayers.flatMap((player) => Object.values(object(object(player).UnitData))),
-    ).toHaveLength(401);
-    expect(timeline.sorties).toHaveLength(400);
-    expect(timeline.players.find((player) => player.id === '75402')).toEqual({
-      id: '75402',
-      name: 'JamesFlare',
-      team: 0,
+const { data, raw, stream } = recordedReplay();
+const index = indexReplay(data);
+describe('official replay data, no price or timing estimates', () => {
+  it('joins the official roster, network IDs, loadouts and victims', () => {
+    expect(data).toMatchObject({
+      fid: '10205642',
+      duration: 2507,
+      mapId: 26,
+      streamStatus: 'ready',
     });
-  });
-
-  it('preserves the recorded high-kill sortie without inventing kill timestamps', () => {
-    expect(timeline.moments.find((moment) => moment.kind === 'highlight')).toMatchObject({
-      eventType: 'short-multikill',
-      unit: 'Ka-50 Akula',
-      player: '9神来啦',
-      start: 3,
-      end: 93,
-      value: 6,
+    expect(data.players).toHaveLength(10);
+    expect(data.sorties).toHaveLength(770);
+    expect(data.replayDeaths).toHaveLength(405);
+    const s = index.units.get('73352:173417')!;
+    expect(s).toMatchObject({
+      netId: '173417',
+      unitId: '227',
+      spawn: 2,
+      death: null,
+      kills: 5,
+      cost: 325,
+      killValue: 1950,
+      options: ['530'],
     });
-    expect(timeline.moments).toHaveLength(6);
-    expect(timeline.moments.every((moment) => !('title' in moment))).toBe(true);
-  });
-
-  it('matches an independent exact-second oracle at every second', () => {
-    expect(timeline.frames).toHaveLength(1340);
-    for (const frame of timeline.frames) {
-      expect(frame.alpha).toBe(fieldAt(timeline, frame.second, 0));
-      expect(frame.bravo).toBe(fieldAt(timeline, frame.second, 1));
-      expect(frame.difference).toBe(frame.alpha - frame.bravo);
-      if (frame.second >= 60) {
-        expect(frame.alphaChange).toBe(frame.alpha - timeline.frames[frame.second - 60]!.alpha);
-        expect(frame.bravoChange).toBe(frame.bravo - timeline.frames[frame.second - 60]!.bravo);
-      }
-      expect(frame.alphaLoss + frame.bravoLoss).toBe(0);
-    }
-    expect(timeline.frames[93]!.alpha).not.toBe(timeline.frames[120]!.alpha);
-  });
-
-  it('keeps bucket-end losses separate with the exact final partial minute', () => {
-    expect(timeline.points).toHaveLength(24);
-    expect(timeline.points.at(-1)!.second).toBe(1339);
-    for (const [index, point] of timeline.points.entries()) {
-      expect(point.alpha).toBe(timeline.frames[point.second]!.alpha);
-      expect(point.bravo).toBe(timeline.frames[point.second]!.bravo);
-      for (const side of [0, 1]) {
-        const expected = timeline.sorties
-          .filter(
-            (unit) =>
-              unit.team === side &&
-              unit.death !== null &&
-              unit.death > (timeline.points[index - 1]?.second ?? 0) &&
-              unit.death <= point.second,
-          )
-          .reduce((sum, unit) => sum + unit.lossCost, 0);
-        expect(point[side === 0 ? 'alphaLoss' : 'bravoLoss']).toBe(Math.round(expected));
-      }
-    }
-  });
-
-  it('calibrates losses to official per-player totals without redistributing refunded deployments', () => {
-    for (const raw of rawPlayers) {
-      const player = object(raw);
-      const dead = timeline.sorties.filter(
-        (unit) => unit.playerId === String(player.Id) && unit.death !== null,
-      );
-      expect(dead.reduce((sum, unit) => sum + unit.lossCost, 0)).toBeCloseTo(
-        player.LossesScore as number,
-        6,
-      );
-    }
-    expect(timeline.sorties.some((unit) => unit.refunded)).toBe(true);
-    expect(
-      timeline.moments
-        .filter((moment) => moment.kind === 'highlight')
-        .every((moment) => moment.sorties.every((unit) => !unit.refunded)),
-    ).toBe(true);
-    const deployed = timeline.sorties
-      .filter((unit) => unit.playerId === '554897')
-      .reduce((sum, unit) => sum + unit.cost, 0);
-    expect(deployed).toBeLessThan(6460);
-  });
-
-  it('retains factual loss peaks, rapid deaths, and deployment-only recon events', () => {
-    expect(timeline.moments.find((moment) => moment.id === 'peak:1')).toMatchObject({
-      eventType: 'loss-peak',
-      start: 1140,
-      end: 1200,
-      value: 2291,
-      unit: '',
-    });
-    expect(timeline.moments.find((moment) => moment.id === 'peak:1')!.sorties).toHaveLength(14);
-    expect(timeline.moments.find((moment) => moment.eventType === 'rapid-death')!.unit).toContain(
-      'Patriot',
-    );
-    expect(
-      timeline.moments
-        .filter((moment) => moment.kind === 'recon')
-        .map((moment) => [moment.eventType, moment.unit, moment.start, moment.end]),
-    ).toEqual([
-      ['recon-deployment', 'Orion', 159, 159],
-      ['recon-deployment', 'RQ-4 Global Hawk', 486, 486],
+    expect(index.kills.get(s.id)?.map((e) => [e.second, e.victim.cost])).toEqual([
+      [66, 265],
+      [139, 380],
+      [167, 395],
+      [1289, 380],
+      [1946, 530],
     ]);
+    expect(index.events[0]).toMatchObject({
+      victimId: expect.stringContaining(':173432'),
+      killerId: s.id,
+      second: 66,
+    });
+    expect(data.sorties.filter((u) => u.refunded)).toHaveLength(185);
+    expect(data.sorties.filter((u) => u.refunded && u.returnedAt === null)).toHaveLength(0);
+  });
+  it('reconciles every second and every minute with an independent presence rule', () => {
+    for (const point of data.frames) {
+      const totals = [0, 0];
+      for (const unit of data.sorties)
+        if (
+          unit.spawn <= point.second &&
+          (unit.death ?? unit.returnedAt ?? Infinity) > point.second
+        )
+          totals[unit.team]! += unit.cost;
+      if (totals[0] !== point.alpha || totals[1] !== point.bravo)
+        throw new Error('Replay mismatch at ' + point.second);
+    }
+    for (const [i, p] of data.points.entries()) {
+      const last = data.points[i - 1]?.second ?? -1;
+      const lost = index.events.filter((e) => e.second > last && e.second <= p.second);
+      for (const side of [0, 1])
+        expect(side === 0 ? p.alphaLoss : p.bravoLoss).toBe(
+          lost.filter((e) => e.victim.team === side).reduce((s, e) => s + e.victim.cost, 0),
+        );
+    }
+    expect(data.frames.at(-1)).toMatchObject({ alpha: 14180, bravo: 8210 });
+  });
+  it('separates team kills, preserves a real missing archive and excludes unknown refund intervals', () => {
+    const { data: legacy } = recordedReplay('10006426', { withoutStream: true });
+    expect(legacy.streamStatus).toBe('unavailable');
+    const events = indexReplay(legacy).events;
+    const friendly = events.filter((e) => e.friendly);
+    expect(friendly).toHaveLength(1);
+    const shooter = friendly[0]!.killer!;
+    expect(shooter.friendlyKills).toBe(1);
+    expect(shooter.killValue).toBe(
+      events
+        .filter((e) => e.killerId === shooter.id && !e.friendly)
+        .reduce((s, e) => s + e.victim.cost, 0),
+    );
+    expect(events.every((e) => e.position === null)).toBe(true);
+    expect(legacy.sorties.some((u) => u.refunded && u.returnedAt === null)).toBe(true);
+    const t = legacy.frames[600]!;
+    expect(t.alpha).toBe(
+      legacy.sorties
+        .filter((u) => !u.refunded && !u.team && u.spawn <= 600 && (u.death ?? Infinity) > 600)
+        .reduce((s, u) => s + u.cost, 0),
+    );
+  });
+  it('finds real changes of leader and values player streaks only during the measured period', () => {
+    const swing = data.moments.find((m) => m.id === 'turn:1383')!;
+    expect(swing).toMatchObject({
+      eventType: 'turning-point',
+      team: 1,
+      start: 1293,
+      end: 1383,
+      from: 870,
+      to: -1345,
+      value: 2215,
+    });
+    for (const m of data.moments.filter((m) => m.kind === 'turn')) {
+      const from = data.frames[m.start]!,
+        to = data.frames[m.end]!;
+      expect(m.value).toBe(Math.abs(to.difference - from.difference));
+      expect(from.difference * to.difference).toBeLessThan(0);
+      expect(data.frames[m.end + 30]!.difference * to.difference).toBeGreaterThan(0);
+    }
+    for (const m of data.moments.filter((m) => m.eventType === 'kill-streak')) {
+      const events = index.events.filter(
+        (e) => within(m, e.second) && e.killer?.playerId === m.playerId && !e.friendly,
+      );
+      expect(m.end - m.start).toBeLessThanOrEqual(60);
+      expect(events.length).toBeGreaterThanOrEqual(3);
+      expect(m.value).toBe(events.reduce((s, e) => s + e.victim.cost, 0));
+    }
+  });
+  it('never double counts preset boundaries and preserves equal Pareto ties', () => {
+    const a = { start: 0, end: 900 },
+      b = { start: 900, end: 1800, openStart: true };
+    expect([within(a, 900), within(b, 900), within(b, 1800)]).toEqual([true, false, true]);
+    const u = index.units.get('73352:173417')!;
+    const first = intervalUnit(u, a, index.kills.get(u.id)!);
+    expect(first).toMatchObject({ killValue: 1040, kills: 3, cost: 325 });
+    expect(scopedUnits(data, noFilter, a, index).find((x) => x.id === u.id)).toEqual(first);
+    const points = tradePoints(
+      [
+        [20, 200],
+        [20, 200],
+        [20, 100],
+        [30, 200],
+        [40, 250],
+        [50, 80],
+      ].map(([cost, killValue]) => ({ ...u, cost: cost!, killValue: killValue! })),
+    );
+    expect(points.filter((p) => p.frontier).map((p) => [p.key, p.units.length])).toEqual([
+      ['20:200', 2],
+      ['40:250', 1],
+    ]);
+  });
+  it('maps all victim positions, without recomputing a bounding box for filtered teams', () => {
+    const events = index.events.filter(located);
+    const grid = battlefieldGrid(data, events);
+    expect(grid.objectives).toHaveLength(9);
+    expect(battlefieldGrid({ ...data, ranked: false }, events).objectives).toEqual([]);
+    expect(grid.project({ x: 0, z: 9000 })).toEqual({ x: 0, y: 0 });
+    const cells = cellsFor(grid, events);
+    expect(cells[0]).toMatchObject({ key: 'G9', value: 4725, alpha: 2345, bravo: 2380 });
+    expect(cells[0]?.events).toHaveLength(47);
+    const one = events[0]!;
+    expect(cellsFor(grid, [one])[0]!.key).toBe(grid.cell(one.position));
+    const single = density(grid, [one]).peak;
+    expect(density(grid, [one, one]).peak).toBeCloseTo(single * 2, 2);
+  });
+  it('accepts ZIP casing and numbers, disregards a mismatched stream and never trusts player score totals for prices', () => {
+    const input = object(raw.value),
+      details = structuredClone(object(input.details));
+    const stats = object(details.FightStatistic);
+    stats.StartTime = Number(stats.StartTime);
+    const player = object(object(stats.Data)['8863']);
+    player.TotalSpawnedUnitScore = 1;
+    player.LossesScore = 1;
+    const result = buildReplayTimeline({ Id: Number(input.id), Details: details }, stream);
+    expect(result.data?.frames).toEqual(data.frames);
+    expect(result.data?.sorties).toEqual(data.sorties);
+    expect(
+      buildReplayTimeline(raw.value, { ...stream!, fid: '1' }).data?.replayDeaths.every(
+        (e) => !e.position,
+      ),
+    ).toBe(true);
   });
 });
 
-describe('defensive timeline input validation', () => {
-  it.each([
-    undefined,
-    null,
-    [],
-    {},
-    { matchInfo: null },
-    { matchInfo: { Data: '1=' } },
-    { Data: {} },
-  ])('does not fabricate a chart from missing data (%j)', (raw) => {
-    expect(buildMatchTimeline(raw)).toEqual({
-      status: 'unavailable',
-      reason: 'missing-unit-data',
-      data: null,
-    });
-  });
-
-  it.each([undefined, null, NaN, Infinity, -1, 0, 86401, 1e100, '120'])(
-    'rejects invalid or zero durations (%s)',
-    (duration) => {
-      expect(buildMatchTimeline({ ...match(), TotalPlayTimeInSec: duration })).toMatchObject({
-        status: 'unavailable',
-        reason: 'invalid-time',
-        data: null,
-      });
-    },
-  );
-
-  it.each([undefined, null, NaN, Infinity, -1, Number.MAX_SAFE_INTEGER, '1000'])(
-    'requires a finite start timestamp (%s)',
-    (start) => {
-      expect(buildMatchTimeline({ ...match(), StartTime: start })).toMatchObject({
-        reason: 'invalid-time',
-      });
-    },
-  );
-
-  it.each([NaN, Infinity, 0, 1050, '1120'])(
-    'rejects contradictory or malformed supplied end timestamps (%s)',
-    (end) => {
-      expect(buildMatchTimeline({ ...match(), EndTime: end })).toMatchObject({
-        reason: 'invalid-time',
-      });
-    },
-  );
-
-  it('supports custom matches but explicitly rejects PvE', () => {
-    expect(buildMatchTimeline({ ...match(), Type: 1 }).status).toBe('ready');
-    for (const mode of [
-      { mode: 'pve' },
-      { scenario: 'Zombie Survival' },
-      { scenario: 'PvE Mission' },
-    ])
-      expect(buildMatchTimeline({ ...match(), ...mode })).toMatchObject({
-        reason: 'unsupported-mode',
-      });
-  });
-
-  it.each([100, -1, 2, null, NaN, Infinity, [], {}, 'Spectators', 'invalid'])(
-    'does not assign invalid or spectator teams to Alpha (%s)',
-    (side) => {
-      const raw = match();
-      expect(
-        buildMatchTimeline({ ...raw, Data: { 1: { ...raw.Data[1], TeamId: side } } }),
-      ).toMatchObject({
-        status: 'unavailable',
-        reason: 'missing-unit-data',
-      });
-    },
-  );
-
-  it('keeps omitted protobuf Alpha and explicit Bravo while excluding spectators', () => {
-    const raw = match();
-    const data = ready({
-      ...raw,
+const oneUnit = () => ({
+  id: 5,
+  details: {
+    FightStatistic: {
+      MapId: 3,
+      StartTime: '1000',
+      EndTime: '1020',
+      TotalPlayTimeInSec: '20',
       Data: {
-        1: raw.Data[1],
-        2: { ...raw.Data[1], Id: 2, TeamId: 1 },
-        3: { ...raw.Data[1], Id: 3, TeamId: 100 },
+        1: {
+          Id: '1',
+          TeamId: '0',
+          Name: 'P',
+          UnitData: {
+            99: { Id: '1', SpawnTime: '1001', DeathTime: '1015', Cost: '100', WasRefunded: false },
+          },
+        },
       },
+    },
+    UnitInfos: [{ UnitId: '1', Cost: '100' }],
+    Units: { 99: { ClientId: '1', NetId: '99', InfoIndex: '0' } },
+    UnitDeaths: [{ Time: '1015', VictimNetId: '99', KillerNetId: '404' }],
+  },
+});
+describe('defensive replay validation', () => {
+  it('keeps an unattributed victim instead of fabricating a killer', () => {
+    const result = buildReplayTimeline(oneUnit());
+    expect(result.data?.replayDeaths[0]).toMatchObject({
+      second: 15,
+      killerId: null,
+      friendly: false,
     });
-    expect(data.players.map((player) => player.team)).toEqual([0, 1]);
-    expect(data.sorties.map((unit) => unit.team)).toEqual([0, 1]);
+    expect(result.data?.frames[15]!.alpha).toBe(0);
   });
-
-  it.each([{}, [], null, undefined])('rejects missing unit records (%j)', (units) => {
-    const raw = match();
-    expect(
-      buildMatchTimeline({ ...raw, Data: { 1: { ...raw.Data[1], UnitData: units } } }),
-    ).toMatchObject({
-      reason: 'missing-unit-data',
-      data: null,
-    });
-  });
-
-  it('rejects all-absent unit data even when official totals are omitted', () => {
-    expect(
-      buildMatchTimeline({ ...match(), Data: { 1: { Id: 1, Name: 'Player' } } }),
-    ).toMatchObject({ reason: 'missing-unit-data', data: null });
-  });
-
-  it.each([
-    {},
-    { SpawnTime: NaN },
-    { SpawnTime: Infinity },
-    { SpawnTime: 999 },
-    { SpawnTime: 1121 },
-    { SpawnTime: 1001, DeathTime: 1000 },
-    { SpawnTime: 1001, DeathTime: NaN },
-    { SpawnTime: 1001, DeathTime: 1121 },
-    { SpawnTime: 1001, DeathTime: null },
-  ])('does not invent an interval for incomplete or invalid timestamps (%j)', (times) => {
-    expect(buildMatchTimeline(match({ first: { Id: 99999, ...times } }))).toMatchObject({
-      status: 'unavailable',
-      reason: 'invalid-time',
-      data: null,
-    });
-  });
-
-  it.each([
-    { KilledCount: NaN },
-    { KilledCount: Infinity },
-    { KilledCount: -1 },
-    { KilledCount: 1.5 },
-    { TotalDamageDealt: null },
-    { TotalDamageDealt: -1 },
-    { TotalDamageDealt: Infinity },
-    { WasRefunded: 'true' },
-    { Id: {} },
-  ])('rejects malformed unit values (%j)', (values) => {
-    expect(
-      buildMatchTimeline(match({ first: { Id: 99999, SpawnTime: 1001, ...values } })),
-    ).toMatchObject({ status: 'unavailable', data: null });
-  });
-
-  it.each([NaN, Infinity, -1, '600', null, 1e100])(
-    'does not coerce invalid official totals (%s)',
-    (score) => {
-      const raw = match();
-      expect(
-        buildMatchTimeline({
-          ...raw,
-          Data: { 1: { ...raw.Data[1], TotalSpawnedUnitScore: score } },
-        }),
-      ).toMatchObject({ reason: 'missing-unit-data', data: null });
+  it.each([NaN, Infinity, null, undefined, -1, '', false, 0, 86401, '3e8', [], {}])(
+    'rejects malformed durations %j',
+    (duration) => {
+      const raw = oneUnit();
+      Object.assign(raw.details.FightStatistic, { TotalPlayTimeInSec: duration });
+      expect(buildReplayTimeline(raw).reason).toBe('invalid-time');
     },
   );
-
-  it('keeps valid sorties without clamping invalid spawns onto the match start', () => {
-    const data = ready(
-      match({ good: { Id: 99999, SpawnTime: 1001 }, bad: { Id: 99999, SpawnTime: 999 } }),
-    );
-    expect(data.sorties).toHaveLength(1);
-    expect(data.sorties[0]).toMatchObject({ unit: 'Unit #99999', role: null, spawn: 1, cost: 300 });
-    expect(data.frames[0]!.alpha).toBe(0);
-    expect(data.frames[1]!.alpha).toBe(300);
-  });
-
-  it('excludes refunds from field values, loss buckets, and inferred kill intervals', () => {
-    const data = ready(
-      match({
-        first: { Id: 99999, SpawnTime: 1001, DeathTime: 1010, WasRefunded: true, KilledCount: 10 },
-      }),
-    );
-    expect(data.sorties[0]).toMatchObject({ refunded: true, death: null });
-    expect(data.frames.every((point) => point.alpha === 0 && point.bravo === 0)).toBe(true);
-    expect(data.points.every((point) => point.alphaLoss === 0)).toBe(true);
-    expect(data.moments).toEqual([]);
-  });
-
-  it('uses inclusive bucket ends without duplicating losses at a boundary', () => {
-    const data = ready(match({ first: { Id: 99999, SpawnTime: 1001, DeathTime: 1060 } }));
-    expect(data.points.map((point) => point.alphaLoss)).toEqual([0, 300, 0]);
-    expect(data.frames[59]!.alpha).toBe(600);
-    expect(data.frames[60]!.alpha).toBe(300);
-  });
-
-  it('handles fractional times, rolling baselines, and the exact fractional final sample', () => {
-    const data = ready({
-      ...match({ first: { Id: 99999, SpawnTime: 1060.4, DeathTime: 1120.25 } }),
-      TotalPlayTimeInSec: 120.5,
-    });
-    expect(data.frames).toHaveLength(122);
-    expect(data.frames[60]!.alpha).toBe(0);
-    expect(data.frames[61]!.alpha).toBe(600);
-    expect(data.frames.at(-1)).toMatchObject({ second: 120.5, alpha: 300, alphaChange: -300 });
-    expect(data.points.map((point) => point.second)).toEqual([0, 60, 120, 120.5]);
-    expect(data.points.map((point) => point.alphaLoss)).toEqual([0, 0, 0, 300]);
-  });
-
-  it('handles subsecond matches without duplicate zero boundaries or nonfinite values', () => {
-    const data = ready({
-      ...match({ first: { Id: 99999, SpawnTime: 1000 } }),
-      TotalPlayTimeInSec: 0.5,
-    });
-    expect(data.points.map((point) => point.second)).toEqual([0, 0.5]);
-    expect(data.frames.every((point) => Object.values(point).every(Number.isFinite))).toBe(true);
-  });
-
-  it('finds the maximum inclusive 60-second burst with a sliding window', () => {
-    const units = Object.fromEntries(
-      [10, 20, 60, 70, 400].map((death, index) => [
-        String(index),
-        {
-          Id: 99999,
-          SpawnTime: 1001,
-          DeathTime: 1000 + death,
-          KilledCount: 1,
-        },
-      ]),
-    );
-    const raw = match(units);
-    const data = ready({
-      ...raw,
-      TotalPlayTimeInSec: 600,
-      Data: { 1: { ...raw.Data[1], LossesScore: 5000 } },
-    });
-    expect(data.moments.find((moment) => moment.eventType === 'loss-burst')).toMatchObject({
-      start: 10,
-      end: 70,
-      value: 4000,
-      unit: '',
-    });
-    expect(data.moments.some((moment) => moment.eventType === 'loss-peak')).toBe(false);
+  it.each(['999', '1021', '-1', '', null, NaN, false])(
+    'does not clamp invalid spawns %j',
+    (time) => {
+      const raw = oneUnit();
+      Object.assign(raw.details.FightStatistic.Data[1].UnitData[99], { SpawnTime: time });
+      expect(buildReplayTimeline(raw).reason).toBe('invalid-time');
+    },
+  );
+  it.each(['-20', 'free', '', NaN, Infinity, null, undefined, {}, true, 1e12])(
+    'never substitutes a catalog price for invalid cost %j',
+    (cost) => {
+      const raw = oneUnit();
+      Object.assign(raw.details.UnitInfos[0]!, { Cost: cost });
+      expect(buildReplayTimeline(raw).reason).toBe('missing-unit-data');
+    },
+  );
+  it('rejects team, event, time and network identity mismatches', () => {
+    const cases: Array<(input: ReturnType<typeof oneUnit>['details']) => void> = [
+      (d) => {
+        d.FightStatistic.Data[1].TeamId = '4';
+      },
+      (d) => {
+        d.Units[99].ClientId = '2';
+      },
+      (d) => {
+        d.UnitInfos[0]!.UnitId = '2';
+      },
+      (d) => {
+        d.UnitDeaths[0]!.Time = '1017';
+      },
+      (d) => {
+        d.UnitDeaths[0]!.VictimNetId = '1';
+      },
+      (d) => {
+        d.UnitDeaths.push(d.UnitDeaths[0]!);
+      },
+      (d) => {
+        d.UnitDeaths = [];
+      },
+      (d) => {
+        d.Units[99].InfoIndex = '2';
+      },
+      (d) => {
+        d.FightStatistic.Data[1].UnitData[99].WasRefunded = true;
+      },
+    ];
+    for (const mutate of cases) {
+      const raw = oneUnit();
+      mutate(raw.details);
+      expect(buildReplayTimeline(raw).status).toBe('unavailable');
+    }
   });
 });

@@ -1,47 +1,30 @@
 import type {
   MatchTimelineResult,
+  ReplayStream,
+  StreamAvailability,
   TimelineData,
-  TimelineMoment,
+  TimelineDeath,
   TimelinePlayer,
-  TimelinePoint,
   TimelineSortie,
 } from '@ba/contracts';
-import model from '../titles/model.json';
-import { modeFromScenario } from '../matches';
-import { object } from '../values';
-import { TIMELINE_UNIT_NAMES } from './unit-names';
+import { catalogUnit, resolveLoadout } from '../units';
+import { mapName, modeFromScenario } from '../matches';
+import { object, team, text } from '../values';
+import { buildMoments, buildSeries } from './insights';
 
+export { buildSeries };
 export type TimelineBuildResult =
   | Pick<Extract<MatchTimelineResult, { status: 'ready' }>, 'status' | 'reason' | 'data'>
   | Pick<Extract<MatchTimelineResult, { status: 'unavailable' }>, 'status' | 'reason' | 'data'>;
 
 const MAX_DURATION = 24 * 60 * 60;
-const MAX_PLAYERS = 100;
 const MAX_SORTIES = 100_000;
-const MAX_METRIC = 1_000_000_000_000;
-const catalog: Record<string, (string | number | null)[]> = model.units;
-const lifeLimits: Record<string, number> = {
-  armor: 112,
-  inf: 138,
-  recon: 68,
-  arty: 147,
-  aa: 108,
-  heli: 52,
-  jet: 19,
-};
-
 function unavailable(reason: Extract<TimelineBuildResult, { status: 'unavailable' }>['reason']) {
   return { status: 'unavailable', reason, data: null } as const;
 }
-function finite(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
-}
-function timestamp(value: unknown): value is number {
-  return finite(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER - MAX_DURATION;
-}
-function metric(value: unknown): number | null {
-  if (value === undefined) return 0;
-  return finite(value) && value >= 0 && value <= MAX_METRIC ? value : null;
+function numeric(value: unknown, max = Number.MAX_SAFE_INTEGER) {
+  const n = typeof value === 'string' && /^\d{1,16}(\.\d+)?$/.test(value) ? Number(value) : value;
+  return typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= max ? n : null;
 }
 function identifier(value: unknown): string | null {
   if (typeof value === 'string' && /^\d{1,32}$/.test(value)) return value;
@@ -50,318 +33,256 @@ function identifier(value: unknown): string | null {
     : null;
 }
 
-export function buildMatchTimeline(raw: unknown): TimelineBuildResult {
-  const wrapper = object(raw);
-  const match = object('matchInfo' in wrapper ? wrapper.matchInfo : raw);
+export function buildReplayTimeline(
+  raw: unknown,
+  stream?: ReplayStream,
+  unitNames: ReadonlyMap<string, string> = new Map(),
+  streamStatus: StreamAvailability = 'unavailable',
+  ground: ReadonlySet<string> = new Set(),
+): TimelineBuildResult {
+  const records = readReplayRecords(raw, stream, unitNames, streamStatus, ground);
+  if (records.status !== 'ready') return records;
+  const { sorties, replayDeaths, duration } = records.data;
+  const { frames, points } = buildSeries(sorties, duration);
+  return {
+    status: 'ready',
+    reason: null,
+    data: {
+      ...records.data,
+      frames,
+      points,
+      moments: buildMoments(sorties, replayDeaths, frames),
+    },
+  };
+}
+
+export function validReplayPayload(raw: unknown) {
+  return readReplayRecords(raw).status === 'ready';
+}
+
+function readReplayRecords(
+  raw: unknown,
+  stream?: ReplayStream,
+  unitNames: ReadonlyMap<string, string> = new Map(),
+  streamStatus: StreamAvailability = 'unavailable',
+  ground: ReadonlySet<string> = new Set(),
+):
+  | Extract<TimelineBuildResult, { status: 'unavailable' }>
+  | {
+      status: 'ready';
+      data: Omit<TimelineData, 'frames' | 'points' | 'moments'>;
+    } {
+  const replay = object(raw);
+  const fid = identifier(replay.id ?? replay.Id);
+  const details = object(replay.details ?? replay.Details);
+  const stats = object(details.FightStatistic);
+  const roster = Object.entries(object(stats.Data));
+  const deaths = details.UnitDeaths;
+  const infos = details.UnitInfos;
+  const units = object(details.Units);
   if (
-    match.mode === 'pve' ||
-    modeFromScenario(typeof match.scenario === 'string' ? match.scenario : '') === 'pve'
+    stats.mode === 'pve' ||
+    modeFromScenario(text(stats.scenario ?? replay.ScenarioName)) === 'pve'
   )
     return unavailable('unsupported-mode');
-  const roster = Object.entries(object(match.Data));
-  if (!roster.length || roster.length > MAX_PLAYERS) return unavailable('missing-unit-data');
-  const start = match.StartTime;
-  const duration = match.TotalPlayTimeInSec;
   if (
-    !timestamp(start) ||
-    !finite(duration) ||
-    duration <= 0 ||
-    duration > MAX_DURATION ||
-    (match.EndTime !== undefined && (!timestamp(match.EndTime) || match.EndTime < start + duration))
+    !fid ||
+    !Array.isArray(deaths) ||
+    deaths.length > MAX_SORTIES ||
+    !roster.length ||
+    roster.length > 100 ||
+    !Array.isArray(infos) ||
+    infos.length > MAX_SORTIES
+  )
+    return unavailable('missing-unit-data');
+  const start = numeric(stats.StartTime, Number.MAX_SAFE_INTEGER - MAX_DURATION);
+  const elapsed = numeric(stats.TotalPlayTimeInSec, MAX_DURATION);
+  const end = numeric(stats.EndTime);
+  const mapId = numeric(stats.MapId);
+  if (
+    start === null ||
+    elapsed === null ||
+    elapsed <= 0 ||
+    (stats.EndTime !== undefined && (end === null || end < start + elapsed))
   )
     return unavailable('invalid-time');
+  let duration = elapsed;
+  const boundary =
+    end !== null && end - start === elapsed + 1 && elapsed < MAX_DURATION ? elapsed + 1 : elapsed;
+  if (mapId === null || !Number.isSafeInteger(mapId)) return unavailable('missing-unit-data');
+  if (
+    stream &&
+    (stream.fid !== fid ||
+      stream.start !== start ||
+      stream.mapId !== mapId ||
+      !stream.positions ||
+      !stream.refunds)
+  ) {
+    stream = undefined;
+    streamStatus = 'failed';
+  }
 
-  const sorties: TimelineSortie[] = [];
   const players: TimelinePlayer[] = [];
-  const seen = new Set<string>();
-  let recordCount = 0;
-  let invalidTime = false;
+  const optionDetails: NonNullable<TimelineData['optionDetails']> = {};
+  const sorties: TimelineSortie[] = [];
+  const byNetId = new Map<string, TimelineSortie>();
+  const expectedDeaths = new Map<string, number>();
   for (const [key, value] of roster) {
     const player = object(value);
-    const side =
-      player.TeamId === undefined || [0, '0', 'Alpha'].includes(player.TeamId as string | number)
-        ? 0
-        : [1, '1', 'Bravo'].includes(player.TeamId as string | number)
-          ? 1
-          : null;
-    const id = identifier(player.Id === undefined ? key : player.Id);
-    if ((side !== 0 && side !== 1) || id === null || seen.has(id)) continue;
-    seen.add(id);
-    const name = typeof player.Name === 'string' && player.Name ? player.Name : id;
-    const spawned = metric(player.TotalSpawnedUnitScore);
-    const losses = metric(player.LossesScore);
-    if (spawned === null || losses === null) return unavailable('missing-unit-data');
+    const side = team(player.TeamId, true);
+    if (side === 100) continue;
+    const id = identifier(player.Id ?? key);
+    if (!id || id !== key || (side !== 0 && side !== 1)) return unavailable('missing-unit-data');
+    const name = text(player.Name).trim() || id;
     const records = Object.entries(object(player.UnitData));
-    if (!records.length && (spawned > 0 || losses > 0)) return unavailable('missing-unit-data');
-    recordCount += records.length;
-    if (recordCount > MAX_SORTIES) return unavailable('missing-unit-data');
+    if (
+      (!records.length && (numeric(player.TotalSpawnedUnitScore) ?? 0) > 0) ||
+      sorties.length + records.length > MAX_SORTIES
+    )
+      return unavailable('missing-unit-data');
     players.push({ id, name, team: side });
-    const candidates: Array<{ sortie: TimelineSortie; base: number }> = [];
-    let totalBase = 0;
-    let deadBase = 0;
-    for (const [unitKey, value] of records) {
+    for (const [netId, value] of records) {
       const unit = object(value);
-      const unitId = identifier(unit.Id);
-      if (unitId === null) continue;
-      const entry = catalog[unitId];
-      const base = typeof entry?.[1] === 'number' && entry[1] > 0 ? entry[1] : 100;
-      const role = typeof entry?.[0] === 'string' ? entry[0] : null;
-      totalBase += base;
-      if (unit.WasRefunded !== undefined && typeof unit.WasRefunded !== 'boolean') continue;
-      const refunded = unit.WasRefunded === true;
-      const rawDeath = unit.DeathTime === undefined || unit.DeathTime === 0 ? null : unit.DeathTime;
-      if (!refunded && timestamp(rawDeath) && rawDeath >= start && rawDeath <= start + duration)
-        deadBase += base;
+      const link = object(units[netId]);
+      const index = numeric(link.InfoIndex);
       if (
-        !timestamp(unit.SpawnTime) ||
-        unit.SpawnTime < start ||
-        unit.SpawnTime > start + duration ||
-        unit.DeathTime === null ||
-        (rawDeath !== null &&
-          (!timestamp(rawDeath) || rawDeath < unit.SpawnTime || rawDeath > start + duration))
-      ) {
-        invalidTime = true;
-        continue;
-      }
-      const kills = metric(unit.KilledCount);
-      const damage = metric(unit.TotalDamageDealt);
-      if (kills === null || !Number.isInteger(kills) || damage === null) continue;
-      candidates.push({
-        base,
-        sortie: {
-          id: `${id}:${unitKey}`,
-          playerId: id,
-          player: name,
-          team: side,
-          unit: TIMELINE_UNIT_NAMES[unitId] ?? `Unit #${unitId}`,
-          role,
-          spawn: unit.SpawnTime - start,
-          death: !refunded && typeof rawDeath === 'number' ? rawDeath - start : null,
-          refunded,
-          kills,
-          damage,
-          cost: 0,
-          lossCost: 0,
-        },
-      });
-    }
-    for (const { sortie, base } of candidates) {
-      sortie.cost = (base * spawned) / (totalBase || 1);
-      sortie.lossCost = (base * losses) / (deadBase || 1);
+        identifier(netId) === null ||
+        byNetId.has(netId) ||
+        identifier(link.ClientId) !== id ||
+        (link.NetId !== undefined && identifier(link.NetId) !== netId) ||
+        index === null ||
+        !Number.isSafeInteger(index)
+      )
+        return unavailable('missing-unit-data');
+      const info = object(infos[index]);
+      const unitId = identifier(info.UnitId);
+      const cost = numeric(info.Cost, 10_000_000);
+      const damage = numeric(unit.TotalDamageDealt ?? 0, 1e12);
+      if (
+        unitId === null ||
+        cost === null ||
+        damage === null ||
+        (unit.Id !== undefined && identifier(unit.Id) !== unitId) ||
+        (unit.Cost !== undefined && numeric(unit.Cost) !== cost) ||
+        (unit.WasRefunded !== undefined && typeof unit.WasRefunded !== 'boolean')
+      )
+        return unavailable('missing-unit-data');
+      const refunded = unit.WasRefunded === true;
+      const spawnAt = numeric(unit.SpawnTime);
+      const deathAt = unit.DeathTime === undefined ? 0 : numeric(unit.DeathTime);
+      if (
+        spawnAt === null ||
+        spawnAt < start ||
+        spawnAt > start + boundary ||
+        deathAt === null ||
+        (deathAt > 0 && (refunded || deathAt < spawnAt || deathAt > start + boundary))
+      )
+        return unavailable('invalid-time');
+      duration = Math.max(duration, spawnAt - start, deathAt - start);
+      if (deathAt) expectedDeaths.set(netId, deathAt);
+      const returned = refunded ? numeric(stream?.refunds[netId], duration) : null;
+      const options = Array.isArray(info.Options)
+        ? info.Options.map(identifier).filter((x): x is string => x !== null)
+        : [];
+      const loadout = resolveLoadout(unitId, options, optionDetails);
+      const sortie: TimelineSortie = {
+        id: `${id}:${netId}`,
+        netId,
+        unitId,
+        options,
+        playerId: id,
+        player: name,
+        team: side,
+        ...(loadout ?? { unit: unitNames.get(unitId)?.trim() || `Unit #${unitId}`, role: null }),
+        spawn: spawnAt - start,
+        death: null,
+        refunded,
+        returnedAt: returned !== null && returned >= spawnAt - start ? returned : null,
+        kills: 0,
+        killValue: 0,
+        friendlyKills: 0,
+        damage,
+        cost,
+        lossCost: cost,
+      };
+      byNetId.set(netId, sortie);
       sorties.push(sortie);
     }
   }
-  if (!sorties.length) return unavailable(invalidTime ? 'invalid-time' : 'missing-unit-data');
-
-  const { frames, points } = buildSeries(sorties, duration);
-  const data: TimelineData = {
-    duration,
-    frames,
-    points,
-    sorties,
-    players,
-    moments: buildMoments(sorties, points, duration),
-  };
-  return { status: 'ready', reason: null, data };
-}
-
-function buildSeries(sorties: TimelineSortie[], duration: number) {
-  const last = Math.ceil(duration);
-  const deltas = [new Float64Array(last + 1), new Float64Array(last + 1)];
-  const lossBuckets = [
-    new Float64Array(Math.ceil(duration / 60) + 1),
-    new Float64Array(Math.ceil(duration / 60) + 1),
-  ];
-  for (const unit of sorties) {
-    if (!unit.refunded) deltas[unit.team]![Math.ceil(unit.spawn)]! += unit.cost;
-    if (unit.death !== null) {
-      deltas[unit.team]![Math.ceil(unit.death)]! -= unit.lossCost;
-      if (unit.death > 0) lossBuckets[unit.team]![Math.ceil(unit.death / 60)]! += unit.lossCost;
-    }
-  }
-  const frames: TimelinePoint[] = [];
-  const totals = [0, 0];
-  for (let index = 0; index <= last; index++) {
-    const second = Math.min(index, duration);
-    totals[0]! += deltas[0]![index]!;
-    totals[1]! += deltas[1]![index]!;
-    const alpha = Math.max(0, Math.round(totals[0]!));
-    const bravo = Math.max(0, Math.round(totals[1]!));
-    const previous = frames[Math.max(0, Math.floor(second - 60))];
-    frames.push({
-      second,
-      alpha,
-      bravo,
-      difference: alpha - bravo,
-      alphaChange: alpha - (previous?.alpha ?? 0),
-      bravoChange: bravo - (previous?.bravo ?? 0),
-      alphaLoss: 0,
-      bravoLoss: 0,
-    });
-  }
-  if (!Number.isInteger(duration) && duration > 60) {
-    const previous = [0, 0];
-    for (const unit of sorties) {
-      if (!unit.refunded && unit.spawn <= duration - 60) previous[unit.team]! += unit.cost;
-      if (unit.death !== null && unit.death <= duration - 60) previous[unit.team]! -= unit.lossCost;
-    }
-    frames[last]!.alphaChange = frames[last]!.alpha - Math.max(0, Math.round(previous[0]!));
-    frames[last]!.bravoChange = frames[last]!.bravo - Math.max(0, Math.round(previous[1]!));
-  }
-  const boundaries = [0];
-  for (let second = 60; second < duration; second += 60) boundaries.push(second);
-  boundaries.push(duration);
-  const points: TimelinePoint[] = [];
-  for (const [index, second] of boundaries.entries()) {
-    const frame = frames[Math.ceil(second)]!;
-    points.push({
-      ...frame,
-      alphaChange: frame.alpha - (points[index - 1]?.alpha ?? 0),
-      bravoChange: frame.bravo - (points[index - 1]?.bravo ?? 0),
-      alphaLoss: Math.round(lossBuckets[0]![index]!),
-      bravoLoss: Math.round(lossBuckets[1]![index]!),
-    });
-  }
-  return { frames, points };
-}
-
-function buildMoments(sorties: TimelineSortie[], points: TimelinePoint[], duration: number) {
-  const moments: TimelineMoment[] = [];
-  for (const unit of sorties) {
-    const end = unit.death ?? duration;
-    const interval = {
-      team: unit.team,
-      playerId: unit.playerId,
-      player: unit.player,
-      start: unit.spawn,
-      end,
-      unit: unit.unit,
-      sorties: [unit],
-    };
-    if (!unit.refunded && unit.kills >= 5 && end - unit.spawn <= 120)
-      moments.push({
-        ...interval,
-        id: `highlight:${unit.id}`,
-        kind: 'highlight',
-        eventType: 'short-multikill',
-        value: unit.kills,
-        weight: unit.kills * (1 + 60 / Math.max(20, end - unit.spawn)),
-      });
+  if (!sorties.length) return unavailable('missing-unit-data');
+  const replayDeaths: TimelineDeath[] = [];
+  for (const value of deaths) {
+    const event = object(value);
+    const victim = byNetId.get(identifier(event.VictimNetId) ?? '');
+    const killer = byNetId.get(identifier(event.KillerNetId) ?? '');
+    const at = numeric(event.Time);
+    if (!victim || victim.death !== null || victim.refunded)
+      return unavailable('missing-unit-data');
     if (
-      unit.death !== null &&
-      unit.kills === 0 &&
-      unit.damage === 0 &&
-      unit.cost >= 220 &&
-      end - unit.spawn <= (lifeLimits[unit.role ?? ''] ?? 41)
+      at === null ||
+      at < start + victim.spawn ||
+      at > start + boundary ||
+      (expectedDeaths.has(victim.netId) && expectedDeaths.get(victim.netId) !== at)
     )
-      moments.push({
-        ...interval,
-        id: `loss:${unit.id}`,
-        kind: 'loss',
-        eventType: 'rapid-death',
-        value: Math.round(unit.lossCost),
-        weight: unit.cost / 50,
-      });
-  }
-  for (const side of [0, 1]) {
-    const dead = sorties
-      .filter((unit) => unit.team === side && unit.death !== null)
-      .sort((a, b) => a.death! - b.death!);
-    let bestStart = 0;
-    let bestEnd = 0;
-    let bestValue = 0;
-    let end = 0;
-    let value = 0;
-    for (let start = 0; start < dead.length; start++) {
-      while (end < dead.length && dead[end]!.death! <= dead[start]!.death! + 60) {
-        value += dead[end]!.lossCost;
-        end++;
+      return unavailable('invalid-time');
+    expectedDeaths.delete(victim.netId);
+    victim.death = at - start;
+    duration = Math.max(duration, victim.death);
+    const friendly = killer?.team === victim.team;
+    if (killer) {
+      if (friendly) killer.friendlyKills++;
+      else {
+        killer.kills++;
+        killer.killValue += victim.cost;
       }
-      if (value > bestValue) {
-        bestValue = value;
-        bestStart = start;
-        bestEnd = end;
-      }
-      value -= dead[start]!.lossCost;
     }
-    const mean = dead.reduce((sum, unit) => sum + unit.lossCost, 0) / (duration / 60);
-    if (bestValue >= 1800 && bestValue >= mean * 3 && bestEnd > bestStart) {
-      const best = dead.slice(bestStart, bestEnd);
-      moments.push({
-        id: `burst:${side}`,
-        kind: 'loss',
-        eventType: 'loss-burst',
-        team: side,
-        playerId: null,
-        player: side === 0 ? 'Alpha' : 'Bravo',
-        start: best[0]!.death!,
-        end: best.at(-1)!.death!,
-        value: Math.round(bestValue),
-        unit: '',
-        sorties: best,
-        weight: bestValue / 100,
-      });
-    } else {
-      const key = side === 0 ? 'alphaLoss' : 'bravoLoss';
-      let peakIndex = 1;
-      for (let index = 2; index < points.length; index++)
-        if (points[index]![key] > points[peakIndex]![key]) peakIndex = index;
-      const peak = points[peakIndex]!;
-      const start = points[peakIndex - 1]!.second;
-      const units = dead.filter((unit) => unit.death! > start && unit.death! <= peak.second);
-      if (units.length)
-        moments.push({
-          id: `peak:${side}`,
-          kind: 'loss',
-          eventType: 'loss-peak',
-          team: side,
-          playerId: null,
-          player: side === 0 ? 'Alpha' : 'Bravo',
-          start,
-          end: peak.second,
-          value: peak[key],
-          unit: '',
-          sorties: units,
-          weight: 100,
-        });
-    }
-    let drone: TimelineSortie | undefined;
-    for (const unit of sorties)
-      if (
-        unit.team === side &&
-        unit.role === 'recon' &&
-        /Orion|RQ-|MQ-|Global Hawk|Forpost|Korsar|Shadow/i.test(unit.unit) &&
-        (!drone || unit.spawn < drone.spawn)
-      )
-        drone = unit;
-    if (drone)
-      moments.push({
-        id: `recon:${side}`,
-        kind: 'recon',
-        eventType: 'recon-deployment',
-        team: side,
-        playerId: drone.playerId,
-        player: drone.player,
-        start: drone.spawn,
-        end: drone.spawn,
-        value: 1,
-        unit: drone.unit,
-        sorties: [drone],
-        weight: 1,
-      });
+    const point = stream?.positions[victim.netId];
+    const position =
+      point &&
+      Number.isFinite(point.x) &&
+      Number.isFinite(point.z) &&
+      Math.abs(point.x) <= 100_000 &&
+      Math.abs(point.z) <= 100_000 &&
+      Number.isFinite(point.ageSeconds) &&
+      point.ageSeconds >= 0 &&
+      point.ageSeconds <= 5
+        ? point
+        : null;
+    const type = catalogUnit(victim.unitId)?.type;
+    const track =
+      position && (type === 4 || type === 2 || (!type && ground.has(victim.unitId)))
+        ? stream?.tracks?.[victim.netId]
+        : undefined;
+    replayDeaths.push({
+      second: victim.death,
+      victimId: victim.id,
+      killerId: killer?.id ?? null,
+      friendly,
+      position,
+      ...(track &&
+        track.length <= 1800 &&
+        track.length % 3 === 0 &&
+        track.every(Number.isFinite) && { track }),
+    });
   }
-  const chosen = moments.filter((moment) => moment.kind === 'recon');
-  for (const kind of ['highlight', 'loss'] as const) {
-    const seen = new Set<string>();
-    for (const moment of moments
-      .filter((moment) => moment.kind === kind)
-      .sort((a, b) => b.weight - a.weight)) {
-      const key = moment.playerId ?? `team:${moment.team}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      chosen.push(moment);
-      if (seen.size === (kind === 'highlight' ? 3 : 4)) break;
-    }
-  }
-  return chosen.sort((a, b) => a.start - b.start);
+  if (expectedDeaths.size) return unavailable('missing-unit-data');
+  replayDeaths.sort((a, b) => a.second - b.second);
+  sorties.sort((a, b) => a.spawn - b.spawn);
+  players.sort((a, b) => a.team - b.team);
+  return {
+    status: 'ready',
+    data: {
+      fid,
+      mapId,
+      optionDetails,
+      mapName: mapName(mapId),
+      ranked: numeric(stats.Type) === 0,
+      objectiveCount: numeric(stats.TotalObjectiveZonesCount),
+      duration,
+      sorties,
+      players,
+      replayDeaths,
+      streamStatus: stream ? 'ready' : streamStatus,
+    },
+  };
 }

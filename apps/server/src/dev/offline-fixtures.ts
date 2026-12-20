@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { object } from '@ba/shared';
 import type { Database } from '../storage/database';
+import type { RealDataManifest } from './real-data';
 
 export type OfflineFixtureKind = 'match' | 'amatch' | 'info' | 'analysis' | 'myMatches';
 export interface OfflineFixtureRecord {
@@ -60,8 +61,12 @@ export async function loadOfflineFixtureManifest(
     readFile(resolve(directory, '../history/manifest.json'), 'utf8'),
     readFile(resolve(directory, '../history/medal-manifest.json'), 'utf8'),
   ]);
+  const local = JSON.parse(real) as RealDataManifest;
   if (
-    JSON.parse(real).sha256 !== manifest.source.realSha256 ||
+    (local.sha256 !== manifest.source.realSha256 &&
+      !local.retainedSnapshots?.some(
+        (snapshot) => snapshot.sha256 === manifest.source.realSha256,
+      )) ||
     JSON.parse(history).sha256 !== manifest.source.historySha256 ||
     JSON.parse(medals).sha256 !== manifest.source.medalSha256
   )

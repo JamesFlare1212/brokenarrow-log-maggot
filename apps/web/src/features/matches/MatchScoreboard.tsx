@@ -1,5 +1,6 @@
 import {
   Fragment,
+  memo,
   useId,
   useLayoutEffect,
   useRef,
@@ -8,7 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { ChevronRight, Shield, Trophy, UserRound } from 'lucide-react';
-import type { Match, MatchPlayer, MatchTitle } from '@ba/contracts';
+import type { Match, MatchPlayer, MatchTitle, MatchScoreLabel } from '@ba/contracts';
 import { formatMetric, teamLabel } from '@ba/shared';
 import { Badge } from '@/components/ui/badge';
 import { Tooltip } from '@/components/Tooltip';
@@ -28,13 +29,14 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  tableFrameClasses,
+  tableViewportClasses,
 } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TableSkeletonRows } from '../../components/LoadingState';
 import { OverflowHint } from '../../components/OverflowHint';
 import { useApp } from '../../app/state';
 import { useI18n } from '../../hooks/useI18n';
-import { panelShapeClasses } from '@/lib/surfaces';
 import { cn } from '@/lib/utils';
 import { eloChangeClass } from '@/lib/elo';
 import { MatchAwards } from './MatchAwards';
@@ -48,7 +50,10 @@ import {
   type MatchMetricGroup,
 } from './detail-model';
 
-function PlayerDisclosure({
+const emptyTitles: MatchTitle[] = [];
+const emptyLabels: MatchScoreLabel[] = [];
+
+const PlayerDisclosure = memo(function PlayerDisclosure({
   player,
   expanded,
   controls,
@@ -62,56 +67,32 @@ function PlayerDisclosure({
   const { t } = useI18n();
   const { openModal } = useApp();
   const trigger = useRef<HTMLButtonElement>(null);
-  const openingProfile = useRef(false);
+
   return (
-    <ContextMenu
-      modal={false}
-      onOpenChange={(open) => {
-        if (open) openingProfile.current = false;
-      }}
-    >
-      <ContextMenuTrigger asChild>
-        <Button
-          ref={trigger}
-          type="button"
-          variant="overlay"
-          size="sm"
-          aria-label={player.name || '#' + player.id}
-          aria-haspopup="menu"
-          aria-keyshortcuts="Shift+F10"
-          aria-expanded={expanded}
-          aria-controls={expanded ? controls : undefined}
-          className="match-player-toggle absolute inset-0 size-full rounded-none focus-visible:inset-ring-2 focus-visible:inset-ring-ring active:not-aria-[haspopup]:translate-y-0"
-          onClick={() => onToggle(player.id)}
-          onContextMenu={(event) => event.currentTarget.focus({ preventScroll: true })}
-          onKeyDown={(event) => {
-            if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return;
-            event.preventDefault();
-            const node = event.currentTarget,
-              rect = node.getBoundingClientRect();
-            node.dispatchEvent(
-              new MouseEvent('contextmenu', {
-                bubbles: true,
-                cancelable: true,
-                button: 2,
-                clientX: rect.left + 16,
-                clientY: rect.bottom,
-              }),
-            );
-          }}
-        />
-      </ContextMenuTrigger>
-      <ContextMenuContent
-        className="min-w-40"
-        onCloseAutoFocus={(event) => {
-          if (openingProfile.current) event.preventDefault();
-        }}
-      >
-        <ContextMenuLabel>#{player.id}</ContextMenuLabel>
+    <ContextMenu modal={false}>
+      <ContextMenuTrigger
+        render={
+          <Button
+            ref={trigger}
+            type="button"
+            variant="overlay"
+            size="sm"
+            aria-label={player.name || '#' + player.id}
+            aria-haspopup="menu"
+            aria-keyshortcuts="Shift+F10"
+            aria-expanded={expanded}
+            aria-controls={expanded ? controls : undefined}
+            className="match-player-toggle absolute inset-0 size-full rounded-none focus-visible:inset-ring-2 focus-visible:inset-ring-ring active:not-aria-[haspopup]:translate-y-0"
+            onClick={() => onToggle(player.id)}
+            onContextMenu={(event) => event.currentTarget.focus({ preventScroll: true })}
+          />
+        }
+      />
+      <ContextMenuContent className="min-w-40" finalFocus={() => trigger.current}>
         <ContextMenuGroup>
+          <ContextMenuLabel>#{player.id}</ContextMenuLabel>
           <ContextMenuItem
             onSelect={() => {
-              openingProfile.current = true;
               trigger.current?.focus({ preventScroll: true });
               openModal({ type: 'profile', id: player.id, name: player.name });
             }}
@@ -123,7 +104,7 @@ function PlayerDisclosure({
       </ContextMenuContent>
     </ContextMenu>
   );
-}
+});
 
 function PlayerDetails({ player }: { player: MatchPlayer }) {
   const { t } = useI18n();
@@ -239,8 +220,8 @@ export function MatchScoreboard({
         return (
           <section
             className={cn(
-              panelShapeClasses,
-              'match-team flex min-w-0 grow basis-[min(100%,var(--match-team-width,36rem))] flex-col overflow-hidden border border-border',
+              tableFrameClasses,
+              'match-team flex grow basis-[min(100%,var(--match-team-width,36rem))] flex-col',
             )}
             key={String(team.id)}
             data-match-team={String(team.id)}
@@ -328,14 +309,18 @@ export function MatchScoreboard({
                   </TableRow>
                 </TableHeader>
                 <TableBody className="[&_tr:last-child]:border-b [&_tr:last-child]:border-b-transparent">
-                  {skeleton && <TableSkeletonRows columns={['player', ...columns]} />}
+                  {skeleton && (
+                    <TableSkeletonRows columns={['player', ...columns]} alignRight={columns} />
+                  )}
                   {team.players.map((player) => {
                     const isOpen = expanded.has(player.id);
                     const id = `${regionId}-${player.id}`;
                     const playerName = player.name || `#${player.id}`;
-                    const playerTitles = titles[player.id] ?? [];
+                    const playerTitles = titles[player.id] ?? emptyTitles;
                     const scoreLabels =
-                      match?.endedAt != null ? (match.scoreLabels?.[player.id] ?? []) : [];
+                      match?.endedAt != null
+                        ? (match.scoreLabels?.[player.id] ?? emptyLabels)
+                        : emptyLabels;
                     const hasLabels = playerTitles.length > 0 || scoreLabels.length > 0;
                     return (
                       <Fragment key={player.id}>
@@ -410,7 +395,10 @@ function MatchTeamTable({ label, children }: { label: string; children: ReactNod
     <div className="match-team-data min-w-0">
       <div
         ref={viewport}
-        className="match-team-table rounded-(--radius-panel) [corner-shape:squircle] [--player-name-inset:--spacing(9)] overflow-x-auto [&>[data-slot='table-container']]:overflow-visible [&_table]:min-w-[var(--match-table-width,35rem)] [&_table]:table-auto [&_th]:px-2.5 [&_th]:text-right [&_th]:tabular-nums [&_th]:h-9 [&_th]:text-[0.75rem] [&_th]:font-normal [&_th]:text-muted-foreground [&_td]:px-2.5 [&_td]:text-right [&_td]:tabular-nums [&_td]:py-1 [&_td]:text-[0.8125rem] [&_th:first-child]:text-left [&_th:first-child]:ps-(--player-name-inset) [&_td:first-child]:text-left [&_tbody_tr]:h-11 [&_[data-self]]:bg-accent/50 [&_[data-self]>.match-player-cell]:before:pointer-events-none [&_[data-self]>.match-player-cell]:before:absolute [&_[data-self]>.match-player-cell]:before:inset-y-0 [&_[data-self]>.match-player-cell]:before:start-0 [&_[data-self]>.match-player-cell]:before:z-10 [&_[data-self]>.match-player-cell]:before:w-[3px] [&_[data-self]>.match-player-cell]:before:bg-ring [&:focus-visible]:outline-2 [&:focus-visible]:outline-solid [&:focus-visible]:outline-ring [&:focus-visible]:outline-offset-[-2px]"
+        className={cn(
+          tableViewportClasses,
+          'match-team-table rounded-t-none [--player-name-inset:--spacing(9)] overflow-x-auto [&_table]:min-w-[var(--match-table-width,35rem)] [&_table]:table-auto [&_th]:px-2.5 [&_th]:text-right [&_th]:tabular-nums [&_th]:h-9 [&_th]:text-[0.75rem] [&_th]:font-normal [&_th]:text-muted-foreground [&_td]:px-2.5 [&_td]:text-right [&_td]:tabular-nums [&_td]:py-1 [&_td]:text-[0.8125rem] [&_th:first-child]:text-left [&_th:first-child]:ps-(--player-name-inset) [&_td[data-column=player]]:ps-(--player-name-inset) [&_td:first-child]:text-left [&_tbody_tr]:h-11 [&_[data-self]]:bg-accent/50 [&_[data-self]>.match-player-cell]:before:pointer-events-none [&_[data-self]>.match-player-cell]:before:absolute [&_[data-self]>.match-player-cell]:before:inset-y-0 [&_[data-self]>.match-player-cell]:before:start-0 [&_[data-self]>.match-player-cell]:before:z-10 [&_[data-self]>.match-player-cell]:before:w-[3px] [&_[data-self]>.match-player-cell]:before:bg-ring',
+        )}
         tabIndex={0}
         role="region"
         aria-label={label}

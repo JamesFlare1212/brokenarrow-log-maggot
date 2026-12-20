@@ -1,10 +1,10 @@
-import { createHash } from 'node:crypto';
 import { unlinkSync } from 'node:fs';
-import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { gunzipSync, gzipSync } from 'node:zlib';
+import { gzipSync } from 'node:zlib';
+import { atomic, publishCaptureArchive, unpack } from './capture-archive.ts';
 
 const { BatraceClient, Database, LogParser, loadRealData, readOfflineFixtureRecords } =
   createRequire(import.meta.url)('../apps/server/dist/index.cjs');
@@ -17,17 +17,6 @@ const workerCount = workerOption < 0 ? 4 : Number(process.argv[workerOption + 1]
 const requestTimeout = process.argv.includes('--retry-transient') ? 60000 : 15000;
 if (!Number.isInteger(workerCount) || workerCount < 1 || workerCount > 8)
   throw new Error('--workers must be between 1 and 8');
-const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const unpack = async (file, expectedHash) => {
-  const bytes = await readFile(file);
-  if (expectedHash && hash(bytes) !== expectedHash)
-    throw new Error('Capture source checksum is invalid: ' + file);
-  return JSON.parse(gunzipSync(bytes).toString('utf8'));
-};
-const atomic = async (file, bytes) => {
-  await writeFile(file + '.tmp', bytes);
-  await rename(file + '.tmp', file);
-};
 await mkdir(recordsDirectory, { recursive: true });
 await mkdir(output, { recursive: true });
 const lock = join(checkpoint, 'capture.lock');
@@ -418,67 +407,19 @@ if (stopped) {
   console.log('Capture interrupted; rerun to resume the recorded endpoints.');
   process.exitCode = 130;
 } else {
-  const files = [];
-  const counts = {};
-  const archivedKeys = new Set();
-  const countRecords = (records) => {
-    for (const record of records) {
-      const count = (counts[record.kind] ??= {
-        recorded: 0,
-        available: 0,
-        unavailable: 0,
-        requests: 0,
-      });
-      count.recorded++;
-      count[record.error ? 'unavailable' : 'available']++;
-      count.requests += record.requests.length;
-    }
-  };
-  for (const file of previousArchive?.files ?? []) {
-    const previous = await unpack(join(output, file.path), file.sha256);
-    const records = await Promise.all(
-      previous.map((record) =>
-        unpack(join(recordsDirectory, record.kind + '-' + record.id + '.json.gz')),
-      ),
-    );
-    for (const record of records) archivedKeys.add(record.key);
-    countRecords(records);
-    if (JSON.stringify(previous) === JSON.stringify(records)) files.push(file);
-    else {
-      const bytes = gzipSync(JSON.stringify(records), { level: 9 });
-      await atomic(join(output, file.path), bytes);
-      files.push({ ...file, sha256: hash(bytes) });
-    }
-  }
-  const added = tasks.filter((task) => !archivedKeys.has(task.key));
-  for (let offset = 0; offset < added.length; offset += 256) {
-    const records = await Promise.all(
-      added
-        .slice(offset, offset + 256)
-        .map((task) => unpack(join(recordsDirectory, filename(task) + '.json.gz'))),
-    );
-    countRecords(records);
-    const bytes = gzipSync(JSON.stringify(records), { level: 9 });
-    const path = 'responses-' + String(files.length).padStart(3, '0') + '.json.gz';
-    await atomic(join(output, path), bytes);
-    files.push({
-      path,
-      sha256: hash(bytes),
-      records: records.length,
-      keys: records.map((record) => record.key),
-    });
-  }
-  const manifest = {
-    version: 1,
-    capturedAt: startedAt,
-    completedAt: Date.now(),
-    source,
-    matches: [...matches],
-    players: [...players].map(([id, name]) => ({ id, name })),
-    counts,
-    files,
-  };
-  await atomic(join(output, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+  const { files, counts } = await publishCaptureArchive(
+    output,
+    recordsDirectory,
+    previousArchive?.files ?? [],
+    tasks,
+    {
+      version: 1,
+      capturedAt: startedAt,
+      source,
+      matches: [...matches],
+      players: [...players].map(([id, name]) => ({ id, name })),
+    },
+  );
   console.log(
     JSON.stringify(
       { output, matches: matches.size, players: players.size, counts, files: files.length },

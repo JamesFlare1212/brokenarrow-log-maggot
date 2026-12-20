@@ -114,8 +114,8 @@ function MapPerformanceCard({ map }: { map: MapPerformance | null }) {
             <dt>{t('averageDestruction')}</dt>
             <dd>
               {map ? (
-                <Tooltip content={formatMetric(destruction, 0)}>
-                  <span tabIndex={0}>
+                <Tooltip type="label" content={formatMetric(destruction, 0)}>
+                  <span role="group" tabIndex={0}>
                     {destruction != null && destruction >= 1000
                       ? `${formatMetric(destruction / 1000, 1)}k`
                       : formatMetric(destruction, 0)}

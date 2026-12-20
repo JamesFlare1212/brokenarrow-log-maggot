@@ -3,11 +3,16 @@ import { array, object, number, text, team, timestamp, boolean } from './values'
 import { mergePlayers } from './merge';
 import { matchTitles } from './titles';
 export const MAP_NAMES: Record<number, string> = {
+  1: 'Test_map',
   3: 'Baltiisk',
   4: 'Coast',
   6: 'River',
   7: 'Dam',
-  9: 'Airport',
+  5: 'Airport',
+  8: 'Tallinn Harbour',
+  9: 'Airbase',
+  14: 'Jelgava',
+  15: 'Narva',
   10: 'Frontiers',
   11: 'Central Village',
   12: 'Oil refinery',
@@ -17,6 +22,12 @@ export const MAP_NAMES: Record<number, string> = {
   20: 'Parnu',
   21: 'Chernyakhovsk',
   22: 'Ignalina Powerplant',
+  23: 'Kaliningrad',
+  25: 'Kadaga Military Base',
+  26: 'NuclearLenin',
+  27: 'Daugavpils',
+  28: 'Coal Mountain',
+  30: 'Tallinn Fortress',
 };
 export function mapName(id: number | null): string {
   return id == null ? '' : MAP_NAMES[id] || `map:${id}`;
@@ -225,7 +236,9 @@ export function normalizeMatch(
     map: map || base.map,
     mapId: number(p.mapId ?? p.MapId) ?? mapId(map) ?? base.mapId,
     scenario,
-    startedAt: legacy ? (number(p.startedAt ?? p.startTime) ?? base.startedAt) : base.startedAt,
+    startedAt: legacy
+      ? (number(p.startedAt ?? p.startTime) ?? base.startedAt)
+      : (base.startedAt ?? timestamp(p.StartTime)),
     endedAt: legacy
       ? (number(p.endedAt ?? p.endTime ?? p.archivedAt) ?? base.endedAt)
       : (timestamp(p.EndTime) ?? base.endedAt),

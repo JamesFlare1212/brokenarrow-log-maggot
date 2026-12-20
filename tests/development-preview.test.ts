@@ -371,7 +371,16 @@ describe('fixture-backed development scenes', () => {
     const events: AppEvent[] = [];
     runtime.api.subscribe((e) => events.push(e));
     const before = await runtime.api.invoke('replays.list', null);
+    const from = 'C:/Development/A',
+      to = 'C:/Development/B';
+    await runtime.api.invoke('config.update', { replaySaveDir: from });
     runtime.controls.setRecording('recording');
+    await expect(runtime.api.invoke('replays.move', { from, to })).rejects.toThrow(
+      /recording is already active/i,
+    );
+    await expect(runtime.api.invoke('config.update', { replaySaveDir: to })).rejects.toThrow(
+      /recording is already active/i,
+    );
     vi.advanceTimersByTime(2000);
     expect((await runtime.api.invoke('app.bootstrap', null)).recording).toMatchObject({
       seconds: 2,
@@ -382,6 +391,14 @@ describe('fixture-backed development scenes', () => {
     runtime.controls.setRecording('idle');
     const replays = await runtime.api.invoke('replays.list', null);
     expect(replays).toHaveLength(before.length + 1);
+    expect(await runtime.api.invoke('replays.move', { from, to })).toEqual({
+      moved: replays.length,
+      failed: [],
+    });
+    expect(await runtime.api.invoke('replays.directory', null)).toEqual({
+      dir: to,
+      count: replays.length,
+    });
     const name = replays[0]!.id;
     expect(await runtime.api.invoke('replays.play', { name })).toEqual({
       url: 'blob:development-preview',

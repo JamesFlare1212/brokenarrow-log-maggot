@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { ChevronDown, ExternalLink, FileText, RefreshCw, Trash2 } from 'lucide-react';
 import { BATRACE_ORIGIN, type Match } from '@ba/contracts';
 import { formatTime } from '@ba/shared';
 import { useApp } from '../../app/state';
 import { useConfirmation } from '../../components/Confirmation';
-import { Button } from '../../components/ui';
+import { Button } from '@/components/ui/button';
+import { TooltipTrigger } from '@/components/ui/tooltip';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,11 +31,13 @@ export function MatchArchiveActions({
   const confirm = useConfirmation();
   const [refreshing, setRefreshing] = useState(false);
   const refreshInFlight = useRef(false);
-  const openingDetails = useRef(false);
+  const id = useId();
   const context = {
     map: match.map || (match.fid ? '#' + match.fid : t('matchUnrecorded')),
     time: formatTime(match.endedAt ?? match.startedAt, locale),
   };
+  const primaryLabel = t(match.fid ? 'matchRefresh' : 'matchOpenDetail', context);
+  const menuLabel = t('matchActions', context);
 
   const refresh = async () => {
     if (!match.fid || refreshInFlight.current) return;
@@ -76,59 +79,65 @@ export function MatchArchiveActions({
       aria-label={`${t('actions')}: ${match.fid ? '#' + match.fid : context.map + ' · ' + context.time}`}
       onClick={(event) => event.stopPropagation()}
     >
-      <Button
-        size="sm"
-        className="rounded-r-none!"
-        disabled={refreshing}
-        aria-busy={refreshing}
-        aria-label={t(match.fid ? 'matchRefresh' : 'matchOpenDetail', context)}
-        data-match-open={!match.fid ? match.id : undefined}
-        onClick={() => (match.fid ? void refresh() : onOpen())}
-      >
-        {match.fid ? (
-          <RefreshCw
-            data-icon="inline-start"
-            className={cn(refreshing && 'animate-spin')}
-            aria-hidden="true"
+      <TooltipTrigger
+        payload={primaryLabel}
+        render={
+          <span
+            className="inline-flex"
+            role="group"
+            tabIndex={refreshing ? 0 : undefined}
+            aria-labelledby={id}
           />
-        ) : (
-          <FileText data-icon="inline-start" aria-hidden="true" />
-        )}
-        {t(match.fid ? 'refresh' : 'matchViewLocalDetails')}
-      </Button>
-      <DropdownMenu
-        modal={false}
-        onOpenChange={(open) => {
-          if (open) openingDetails.current = false;
-        }}
+        }
       >
-        <DropdownMenuTrigger asChild>
-          <Button
-            size="icon-sm"
-            className="rounded-l-none! border-l-0"
-            data-menu-trigger
-            data-match-open={match.id}
-            aria-label={t('matchActions', context)}
-          >
-            <ChevronDown aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="end"
-          sideOffset={6}
-          className="min-w-48"
-          onCloseAutoFocus={(event) => {
-            if (openingDetails.current || document.querySelector('[role="alertdialog"]'))
-              event.preventDefault();
-          }}
+        <Button
+          type="button"
+          id={id}
+          variant="outline"
+          size="sm"
+          className="rounded-r-none!"
+          disabled={refreshing}
+          aria-busy={refreshing}
+          aria-label={primaryLabel}
+          data-match-open={!match.fid ? match.id : undefined}
+          onClick={() => (match.fid ? void refresh() : onOpen())}
         >
+          {match.fid ? (
+            <RefreshCw
+              data-icon="inline-start"
+              className={cn(refreshing && 'animate-spin')}
+              aria-hidden="true"
+            />
+          ) : (
+            <FileText data-icon="inline-start" aria-hidden="true" />
+          )}
+          {t(match.fid ? 'refresh' : 'matchViewLocalDetails')}
+        </Button>
+      </TooltipTrigger>
+      <DropdownMenu modal={false}>
+        <TooltipTrigger
+          payload={menuLabel}
+          render={
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-sm"
+                  className="rounded-l-none! border-l-0"
+                  data-menu-trigger
+                  data-match-open={match.id}
+                  aria-label={menuLabel}
+                />
+              }
+            />
+          }
+        >
+          <ChevronDown aria-hidden="true" />
+        </TooltipTrigger>
+        <DropdownMenuContent align="end" sideOffset={6} className="min-w-48">
           <DropdownMenuGroup>
-            <DropdownMenuItem
-              onSelect={() => {
-                openingDetails.current = true;
-                onOpen();
-              }}
-            >
+            <DropdownMenuItem onSelect={onOpen}>
               <FileText aria-hidden="true" />
               {t('matchViewDetails')}
             </DropdownMenuItem>

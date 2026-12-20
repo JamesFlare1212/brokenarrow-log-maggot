@@ -64,6 +64,9 @@ export class LogParser {
     this.session.recovering = false;
     this.emit({ type: 'session', session: this.snapshot() });
   }
+  isRecovering(): boolean {
+    return this.session.recovering;
+  }
   isRecoveredMatch(): boolean {
     return this.currentRecovered;
   }

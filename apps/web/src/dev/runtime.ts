@@ -1,4 +1,9 @@
-import { browserFixtureAccess, rpcSchemas } from '@ba/contracts';
+import {
+  browserFixtureAccess,
+  isRecordingActive,
+  isRecordingRetired,
+  rpcSchemas,
+} from '@ba/contracts';
 import type {
   AppEvent,
   Bridge,
@@ -22,6 +27,7 @@ export interface DevelopmentSnapshot {
   generation: number;
   pending: boolean;
   recording: DevelopmentRecording;
+  recordingRetired: boolean;
   lobbyPlayerCount: DevelopmentLobbyPlayerCount | null;
   hasLobbyRoster: boolean;
   cacheExpiryEnabled: boolean;
@@ -43,6 +49,7 @@ export function createDevelopmentRuntime(
     generation: 0,
     pending: false,
     recording: 'idle',
+    recordingRetired: false,
     lobbyPlayerCount: null,
     hasLobbyRoster: false,
     cacheExpiryEnabled: false,
@@ -74,6 +81,11 @@ export function createDevelopmentRuntime(
   const data = () => {
     if (!local) throw new Error('Development scene is not initialized.');
     return local;
+  };
+  const requireRecordingIdle = () => {
+    if (snapshot.recordingRetired) throw new Error('Recording is retired');
+    if (isRecordingActive(data().bootstrap.recording.phase))
+      throw new Error('A recording is already active; wait until it finishes saving');
   };
   const publish = (patch: Partial<DevelopmentSnapshot>) => {
     snapshot = { ...snapshot, ...patch };
@@ -143,7 +155,7 @@ export function createDevelopmentRuntime(
     }, 1000);
   };
   const setRecording = (phase: DevelopmentRecording) => {
-    if (snapshot.mode === 'captured') return;
+    if (snapshot.mode === 'captured' || snapshot.recordingRetired) return;
     if (phase === 'idle') {
       finishRecording();
       ensureClock();
@@ -253,6 +265,15 @@ export function createDevelopmentRuntime(
     },
     'config.update': (patch) => {
       const state = data().bootstrap;
+      if (snapshot.recordingRetired) {
+        patch = Object.fromEntries(
+          Object.entries(patch).filter(([key]) => !key.startsWith('replay')),
+        );
+      } else if (
+        patch.replaySaveDir !== undefined &&
+        patch.replaySaveDir !== state.config.replaySaveDir
+      )
+        requireRecordingIdle();
       state.config = { ...state.config, ...patch };
       if (patch.replayEnabled === false) finishRecording();
       emit({ type: 'config', config: state.config });
@@ -343,6 +364,11 @@ export function createDevelopmentRuntime(
     },
     'bans.list': (input) => data().bans.filter((ban) => !input.metOnly || ban.encountered),
     'bans.sync': () => data().bans,
+    'bans.traces': (input) =>
+      snapshot.mode === 'empty'
+        ? { players: [], checked: 0, failed: 0 }
+        : base.invoke('bans.traces', input),
+    'players.statistics': (input) => base.invoke('players.statistics', input),
     'replays.list': () => data().replays,
     'replays.directory': () => ({
       dir: data().bootstrap.config.replaySaveDir,
@@ -374,10 +400,20 @@ export function createDevelopmentRuntime(
       return { url: await video };
     },
     'replays.test': () => {
+      requireRecordingIdle();
       setRecording('recording');
       return null;
     },
-    'replays.move': () => ({ moved: data().replays.length, failed: [] }),
+    'replays.move': ({ from, to }) => {
+      requireRecordingIdle();
+      const state = data().bootstrap;
+      if (from !== state.config.replaySaveDir)
+        throw new Error('Recording source directory changed; reopen settings');
+      state.config = { ...state.config, replaySaveDir: to };
+      emit({ type: 'config', config: state.config });
+      emit({ type: 'replays' });
+      return { moved: data().replays.length, failed: [] };
+    },
     'displays.list': () => [
       {
         id: 'development-display',
@@ -386,8 +422,10 @@ export function createDevelopmentRuntime(
       },
     ],
     'displays.thumbnail': () => (snapshot.mode === 'empty' ? null : developmentPreview),
-    'directory.select': (input) =>
-      `C:/Development/${input.kind === 'logs' ? 'GameLogs' : input.kind === 'decks' ? 'Decks' : 'Recordings'}`,
+    'directory.select': ({ kind }) => {
+      if (kind === 'replays') requireRecordingIdle();
+      return `C:/Development/${kind === 'logs' ? 'GameLogs' : kind === 'decks' ? 'Decks' : 'Recordings'}`;
+    },
     'directory.detect': () => 'C:/Development/GameLogs',
     'decks.list': () => data().decks,
     'cache.stats': async () => previewCacheStats(await cacheUsage(), snapshot.cacheExpiryEnabled),
@@ -432,7 +470,9 @@ export function createDevelopmentRuntime(
           if (mode === 'captured')
             capturedRevision = Math.max(capturedRevision, bootstrap.revision);
           const locale = bootstrap.config.lang;
-          if (locale !== snapshot.locale) publish({ locale });
+          const recordingRetired = isRecordingRetired(bootstrap.version.current);
+          if (locale !== snapshot.locale || recordingRetired !== snapshot.recordingRetired)
+            publish({ locale, recordingRetired });
         } else if (method === 'config.update') {
           const locale = (result as RpcOutputs['config.update']).lang;
           if (locale !== snapshot.locale) publish({ locale });
@@ -520,6 +560,7 @@ export function createDevelopmentRuntime(
             generation: snapshot.generation + 1,
             pending: false,
             recording: 'idle',
+            recordingRetired: isRecordingRetired(baseState.version.current),
             lobbyPlayerCount: null,
             hasLobbyRoster: !!demoSession?.current,
           };

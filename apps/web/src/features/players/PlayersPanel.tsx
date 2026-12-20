@@ -1,6 +1,7 @@
+import { panelShapeClasses } from '@/lib/surfaces';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { usePageBreadcrumb } from '../../hooks/usePageBreadcrumb';
-import { ArrowLeft, Search, Users, X } from 'lucide-react';
+import { ArrowLeft, Search, Users } from 'lucide-react';
 import type { PlayerReport, RpcOutputs } from '@ba/contracts';
 import { formatMetric } from '@ba/shared';
 import { cn } from '@/lib/utils';
@@ -24,12 +25,13 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/c
 import {
   InputGroup,
   InputGroupAddon,
-  InputGroupButton,
+  InputGroupClear,
   InputGroupInput,
 } from '@/components/ui/input-group';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Item, ItemActions, ItemContent, ItemGroup } from '@/components/ui/item';
 import { Spinner } from '@/components/ui/spinner';
+import { GameStatisticsButton } from './GameStatistics';
 import { ReportView } from './Reports';
 import { PlayerActions } from './PlayerActions';
 
@@ -42,7 +44,7 @@ export function PlayersPanel() {
   const searchInput = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLElement>(null);
   const reportPanel = useRef<HTMLDivElement>(null);
-  const selectionTrigger = useRef<HTMLButtonElement | null>(null);
+  const selectionTrigger = useRef<HTMLElement | null>(null);
   const returningToPlayers = useRef(false);
   const results = useRequest<RpcOutputs['players.search']>();
   const report = useRequest<PlayerReport>();
@@ -68,7 +70,7 @@ export function PlayersPanel() {
   useEffect(() => {
     if (selectedId) void loadReport(() => api.invoke('players.report', { id: selectedId }));
   }, [api, selectedId, loadReport]);
-  const selectPlayer = (id: string, trigger?: HTMLButtonElement) => {
+  const selectPlayer = (id: string, trigger?: HTMLElement) => {
     if (trigger) selectionTrigger.current = trigger;
     if (selectedId === id) void loadReport(() => api.invoke('players.report', { id }));
     else setSelectedId(id);
@@ -140,15 +142,7 @@ export function PlayersPanel() {
                   aria-describedby={results.error ? 'player-search-error' : 'player-search-hint'}
                 />
                 {(query || results.data || results.pending) && (
-                  <InputGroupAddon align="inline-end">
-                    <InputGroupButton
-                      size="icon-xs"
-                      aria-label={t('clearSearch')}
-                      onClick={clearSearch}
-                    >
-                      <X aria-hidden="true" />
-                    </InputGroupButton>
-                  </InputGroupAddon>
+                  <InputGroupClear label={t('clearSearch')} onClear={clearSearch} />
                 )}
               </InputGroup>
               <Button
@@ -164,6 +158,13 @@ export function PlayersPanel() {
                 )}
                 {t('search')}
               </Button>
+              <GameStatisticsButton
+                onSelect={(id) => {
+                  setQuery(id);
+                  results.invalidate();
+                  selectPlayer(id);
+                }}
+              />
             </div>
             {results.error ? (
               <FieldError id="player-search-error">{results.error}</FieldError>
@@ -288,7 +289,11 @@ export function PlayersPanel() {
         )}
         <div
           ref={reportPanel}
-          className="player-report-panel flex min-w-0 flex-col gap-(--content-gap) [scroll-margin-block:1rem] rounded-lg [&:focus-visible]:outline-2 [&:focus-visible]:outline-solid [&:focus-visible]:outline-ring [&:focus-visible]:outline-offset-[4px]"
+          className={cn(
+            panelShapeClasses,
+            selectedId && 'rounded-t-(--control-compact-radius)',
+            'player-report-panel flex min-w-0 flex-col gap-(--content-gap) [scroll-margin-block:1rem] [&:focus-visible]:outline-2 [&:focus-visible]:outline-solid [&:focus-visible]:outline-ring [&:focus-visible]:outline-offset-[4px]',
+          )}
           hidden={noResults}
           tabIndex={-1}
           role="region"
@@ -312,11 +317,17 @@ export function PlayersPanel() {
           {report.data || (report.pending && selectedId) ? (
             <ReportView
               report={report.data}
+              rating={
+                (results.data ?? results.previewData)?.players.find(
+                  (player) => player.id === selectedId,
+                )?.rating
+              }
               pending={report.pending && !report.data}
               id={selectedId ?? undefined}
               name={
-                results.data?.players.find((player) => player.id === selectedId)?.name ??
-                roster.find((player) => player.id === selectedId)?.name
+                (results.data ?? results.previewData)?.players.find(
+                  (player) => player.id === selectedId,
+                )?.name ?? roster.find((player) => player.id === selectedId)?.name
               }
             />
           ) : (
@@ -347,12 +358,11 @@ export function PlayersPanel() {
                       {roster.map((player) => (
                         <Button
                           variant="outline"
-                          className="rounded-[calc(var(--radius-md)+var(--spacing)*1.5)] py-[calc(--spacing(1.5)-1px)] ps-[calc(--spacing(1.5)-1px)]"
                           key={player.id}
                           data-player-select={player.id}
                           onClick={(event) => selectPlayer(player.id, event.currentTarget)}
                         >
-                          <Avatar size="sm" className="self-start rounded-md" aria-hidden="true">
+                          <Avatar size="sm" square className="self-start" aria-hidden="true">
                             <AvatarFallback>{player.name.slice(0, 1).toUpperCase()}</AvatarFallback>
                           </Avatar>
                           <span className="suggestion-name min-w-0 wrap-anywhere">

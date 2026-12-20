@@ -35,14 +35,20 @@ for (const [width, height] of [
     }
     const composerSelector = '[data-slot=preview-composer]';
     const composer = cards.nth(1).locator(composerSelector);
-    await expectCorners(composer.locator(':scope > span').first(), composerSelector, [
-      'TopLeft',
-      'BottomLeft',
-    ]);
-    await expectCorners(composer.locator(':scope > span').last(), composerSelector, [
-      'TopRight',
-      'BottomRight',
-    ]);
+    await expectCorners(
+      composer.locator(':scope > span').first(),
+      composerSelector,
+      ['TopLeft', 'BottomLeft'],
+      0.05,
+      'round',
+    );
+    await expectCorners(
+      composer.locator(':scope > span').last(),
+      composerSelector,
+      ['TopRight', 'BottomRight'],
+      0.05,
+      'round',
+    );
     await expect(
       page
         .locator('[aria-labelledby=appearance-elo-heading] [data-slot=toggle-group-item]')
@@ -52,7 +58,7 @@ for (const [width, height] of [
     await page.goto('/#settings/general');
     await page.locator('#settings-language').press('Enter');
     const options = page.getByRole('option');
-    await expect(page.getByRole('listbox')).toHaveCSS('border-top-left-radius', '12px');
+    await expect(page.getByRole('listbox')).toHaveCSS('border-top-left-radius', '18px');
     await expectCorners(options.first(), '[role=listbox]', ['TopLeft', 'TopRight']);
     await expectCorners(options.last(), '[role=listbox]', ['BottomLeft', 'BottomRight']);
   });

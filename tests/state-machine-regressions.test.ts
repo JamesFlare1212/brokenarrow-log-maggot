@@ -89,7 +89,7 @@ function database() {
   cleanups.push(() => db.close());
   return db;
 }
-function platform(): Platform {
+function platform() {
   const recording: RecordingState = {
     phase: 'idle',
     sessionId: null,
@@ -118,7 +118,7 @@ function platform(): Platform {
       thumbnail: async () => null,
       playback: async () => '',
     },
-  };
+  } satisfies Platform;
 }
 async function application(p = platform(), events: AppEvent[] = []) {
   const dir = await directory();
@@ -668,6 +668,56 @@ describe('state-machine ownership regressions', () => {
       reopened.close();
     }
   });
+
+  it.each(['moved', 'failed', 'match ended'])(
+    'resumes only a still-live recording after a folder move (%s)',
+    async (outcome) => {
+      const p = platform();
+      const start = vi.spyOn(p.recordings, 'start');
+      const app = await application(p),
+        from = await directory(),
+        to = await directory();
+      app.db.updateConfig({ replayEnabled: true, replaySaveDir: from });
+      await writeFile(join(from, 'clip.mp4'), 'clip');
+      const gate = deferred<void>(),
+        entered = deferred<void>();
+      const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+      releases.push(() => gate.resolve());
+      vi.mocked(rename).mockImplementationOnce(async (source, dest) => {
+        entered.resolve();
+        await gate.promise;
+        if (outcome === 'failed') throw new Error('File in use');
+        await actual.rename(source, dest);
+      });
+      const moving = app.invoke('replays.move', { from, to });
+      await entered.promise;
+      await expect(app.invoke('config.update', { replaySaveDir: '' })).rejects.toThrow(
+        /folder move/,
+      );
+      await expect(app.invoke('replays.test', null)).rejects.toThrow(/folder move/);
+      app.parser.feed(['Log: Start loading battle... map: Dam, scenario: Test']);
+      if (outcome === 'match ended') app.parser.feed(['Log: GameController dispose called']);
+      expect(start).not.toHaveBeenCalled();
+      gate.resolve();
+      const failed = outcome === 'failed';
+      expect(await moving).toEqual(
+        failed ? { moved: 0, failed: ['clip.mp4'] } : { moved: 1, failed: [] },
+      );
+      if (outcome === 'match ended') expect(start).not.toHaveBeenCalled();
+      else
+        await vi.waitFor(() =>
+          expect(start).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ map: 'Dam' }),
+            expect.objectContaining({ replaySaveDir: failed ? from : to }),
+            false,
+          ),
+        );
+      expect(await app.invoke('replays.directory', null)).toEqual({
+        dir: failed ? from : to,
+        count: 1,
+      });
+    },
+  );
 
   it('validates a queued migration against the directory selected by its predecessor', async () => {
     const app = await application(),

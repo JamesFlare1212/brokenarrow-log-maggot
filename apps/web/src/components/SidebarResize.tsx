@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils';
 import { clampSidebarWidth, maximumSidebarWidth } from '@/lib/sidebar-width';
 import { useI18n } from '../hooks/useI18n';
 import { SidebarProvider as PrimitiveProvider, SidebarRail, useSidebar } from './ui/sidebar';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
 
 type Drag = {
   pointerId: number;
@@ -207,6 +207,7 @@ export function SidebarResizeHandle({ controls }: { controls?: string }) {
   const { open, isMobile } = useSidebar();
   const { t } = useI18n();
   const hint = useId();
+  const rail = useRef<HTMLDivElement>(null);
   const [tooltip, setTooltip] = useState(false);
   const [pointerOffset, setPointerOffset] = useState<{ x: number; y: number } | null>(null);
   const cancel = resize?.cancel;
@@ -238,11 +239,21 @@ export function SidebarResizeHandle({ controls }: { controls?: string }) {
 
   return (
     <>
-      <TooltipProvider delayDuration={400}>
-        <Tooltip open={resize.resizing ? false : tooltip} onOpenChange={setTooltip}>
-          <TooltipTrigger asChild>
+      <Tooltip
+        delay={400}
+        open={!resize.resizing && tooltip}
+        onOpenChange={(next, details) => {
+          if (next && details.reason === 'trigger-hover' && !rail.current?.matches(':hover')) {
+            details.cancel();
+            return;
+          }
+          setTooltip(next);
+        }}
+      >
+        <TooltipTrigger
+          render={
             <SidebarRail
-              asChild
+              render={<div ref={rail} role="separator" data-slot="sidebar-rail" />}
               title={undefined}
               tabIndex={0}
               aria-label={t('resizeSidebar')}
@@ -269,6 +280,10 @@ export function SidebarResizeHandle({ controls }: { controls?: string }) {
                   y: event.clientY - bounds.top + 12,
                 });
               }}
+              onPointerLeave={(event) => {
+                setPointerOffset(null);
+                if (!event.currentTarget.matches(':focus-visible')) setTooltip(false);
+              }}
               onPointerUp={resize.end}
               onPointerCancel={resize.cancelPointer}
               onLostPointerCapture={resize.cancelPointer}
@@ -279,21 +294,19 @@ export function SidebarResizeHandle({ controls }: { controls?: string }) {
                 resize.setWidth(SIDEBAR_WIDTH_LIMITS.default);
               }}
               className="touch-none select-none outline-none [-webkit-app-region:no-drag] in-data-[side=left]:cursor-col-resize in-data-[side=right]:cursor-col-resize after:w-px after:bg-sidebar-border/60 hover:after:bg-sidebar-border focus-visible:after:w-0.5 focus-visible:after:bg-sidebar-ring data-[resizing=true]:after:w-0.5 data-[resizing=true]:after:bg-sidebar-foreground/25"
-            >
-              <div role="separator" />
-            </SidebarRail>
-          </TooltipTrigger>
-          <TooltipContent
-            side="right"
-            align={pointerOffset ? 'start' : 'center'}
-            sideOffset={pointerOffset?.x}
-            alignOffset={pointerOffset?.y}
-            collisionPadding={12}
-          >
-            {t('resizeSidebar')}
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
+            />
+          }
+        />
+        <TooltipContent
+          side="right"
+          align={pointerOffset ? 'start' : 'center'}
+          sideOffset={pointerOffset?.x}
+          alignOffset={pointerOffset?.y}
+          collisionPadding={12}
+        >
+          {t('resizeSidebar')}
+        </TooltipContent>
+      </Tooltip>
       <span id={hint} className="sr-only">
         {t('resizeSidebarHint')}
       </span>

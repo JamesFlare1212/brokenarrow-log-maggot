@@ -1,5 +1,6 @@
 '@vitest-environment jsdom';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it } from 'vitest';
 import type { PlayerReport } from '@ba/contracts';
 import { MapPerformanceGrid } from '../apps/web/src/features/players/MapPerformanceGrid';
@@ -7,7 +8,7 @@ import { LocaleContext } from '../apps/web/src/hooks/useI18n';
 
 afterEach(cleanup);
 
-it('orders maps by sample size without mutating the report and labels map averages', () => {
+it('orders maps by sample size without mutating the report and labels map averages', async () => {
   const maps: PlayerReport['mapStats'] = [
     { mapId: 1, name: 'Dam', matchCount: 1, winRate: 100, avgKd: 0, avgDestructionScore: 0 },
     {
@@ -46,8 +47,9 @@ it('orders maps by sample size without mutating the report and labels map averag
   expect(within(map).getByText('Avg. destruction').nextElementSibling?.textContent).toBe('5.3k');
   const destruction = within(map).getByText('5.3k');
   expect(destruction.hasAttribute('title')).toBe(false);
-  fireEvent.focus(destruction);
-  expect(screen.getByRole('tooltip', { hidden: true }).textContent).toBe('5,347');
+  await userEvent.tab();
+  expect(document.activeElement).toBe(destruction);
+  expect(screen.getByRole('tooltip').textContent).toBe('5,347');
   expect(within(map).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('72.7');
   const dam = within(grid).getByRole('listitem', { name: 'Dam' });
   expect(within(dam).getByText('1 match')).toBeTruthy();

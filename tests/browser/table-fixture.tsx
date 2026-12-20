@@ -16,7 +16,7 @@ function TableFixture() {
   const [pending, setPending] = useState(false);
   const [opened, setOpened] = useState(0);
   return (
-    <main className="flex w-104 max-w-full flex-col gap-4 p-4">
+    <main style={{ width: 416 }} className="flex max-w-full flex-col gap-4 p-4">
       <Button onClick={() => setPending((value) => !value)}>Toggle loading</Button>
       <Card>
         <CardContent>
@@ -26,7 +26,7 @@ function TableFixture() {
             tabIndex={0}
             className="h-48 overflow-auto [&>[data-slot=table-container]]:overflow-visible"
           >
-            <Table stickyHeader stickyFirstColumn className="w-192 table-fixed">
+            <Table stickyHeader stickyFirstColumn style={{ width: 768 }} className="table-fixed">
               <TableHeader>
                 <TableRow>
                   <TableHead>Match ID</TableHead>

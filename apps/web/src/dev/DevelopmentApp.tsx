@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { createPortal } from 'react-dom';
 import { FlaskConical, GripVertical, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { glassOverlaySurfaceClasses } from '@/lib/surfaces';
+import { glassOverlaySurfaceClasses, actionFrameClasses } from '@/lib/surfaces';
 import toolStyles from './tools.css?inline';
 import { useDevelopmentLayer, useDevelopmentTheme, useToolPosition } from './layer';
 import { errorMessage } from '@ba/shared';
@@ -25,7 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Popover, PopoverContent, PopoverAnchor, PopoverTrigger } from '@/components/ui/popover';
+import { Popover, PopoverContent, PopoverTrigger, PopoverHeader } from '@/components/ui/popover';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
   createDevelopmentRuntime,
@@ -34,7 +34,6 @@ import {
   type DevelopmentRuntime,
   type DevelopmentSnapshot,
   type DevelopmentMode,
-  type DevelopmentRecording,
 } from './runtime';
 
 import { LoadingPreviewContext } from '../hooks/useLoadingPreview';
@@ -52,6 +51,23 @@ function DevelopmentTools({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    const toggle = (event: KeyboardEvent) => {
+      if (
+        !(event.ctrlKey || event.metaKey) ||
+        !event.shiftKey ||
+        event.code !== 'Period' ||
+        event.repeat
+      )
+        return;
+      event.preventDefault();
+      setOpen(false);
+      setHidden((value) => !value);
+    };
+    window.addEventListener('keydown', toggle, true);
+    return () => window.removeEventListener('keydown', toggle, true);
+  }, []);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const escape = useCallback(() => {
@@ -63,10 +79,15 @@ function DevelopmentTools({
   const { dock, position, handle } = useToolPosition(layer?.root ?? null);
   const t = (key: string) => translate(snapshot.locale, key);
   const changeMode = (mode: DevelopmentMode) => {
+    if (snapshot.pending) return;
     setError(null);
     void runtime.controls.setMode(mode).catch((value) => setError(errorMessage(value)));
   };
   const local = snapshot.mode !== 'captured';
+  const recordingOptions = (['idle', 'recording', 'error'] as const).map((value) => ({
+    value,
+    label: t('devRecording.' + value),
+  }));
   if (!layer) return null;
   return createPortal(
     <>
@@ -84,37 +105,44 @@ function DevelopmentTools({
           className="development-tools fixed w-max pointer-events-auto"
           style={{ left: position.x, top: position.y }}
           data-dev-tools
+          hidden={hidden}
         >
           <Popover open={open} onOpenChange={setOpen}>
-            <PopoverAnchor asChild>
-              <div
-                className={cn(
-                  glassOverlaySurfaceClasses,
-                  'development-tools-launcher flex items-center gap-1 [--launcher-action-radius:calc(var(--radius-sm)+(var(--control-standard)-var(--spacing)*5)/2)] rounded-[calc(var(--launcher-action-radius)+var(--spacing)+1px)] p-1 border border-transparent',
-                )}
+            <div
+              className={cn(
+                glassOverlaySurfaceClasses,
+                actionFrameClasses,
+                'development-tools-launcher flex items-center gap-1 border border-transparent',
+              )}
+            >
+              <Button
+                variant="ghost"
+                size="icon"
+                className="development-tools-handle touch-none cursor-grab [&:active]:cursor-grabbing"
+                aria-label={t('devMoveTools')}
+                aria-describedby="development-move-hint"
+                {...handle}
               >
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="development-tools-handle rounded-(--launcher-action-radius) touch-none cursor-grab [&:active]:cursor-grabbing"
-                  aria-label={t('devMoveTools')}
-                  aria-describedby="development-move-hint"
-                  {...handle}
-                >
-                  <GripVertical aria-hidden="true" />
-                </Button>
-                <span className="sr-only" id="development-move-hint">
-                  {t('devMoveToolsHint')}
-                </span>
-                <PopoverTrigger asChild>
-                  <Button ref={trigger} variant="ghost" aria-label={t('devTools')}>
-                    <FlaskConical data-icon="inline-start" aria-hidden="true" />
-                    <span>{t('devTools')}</span>
-                    <Badge variant="secondary">DEV</Badge>
-                  </Button>
-                </PopoverTrigger>
-              </div>
-            </PopoverAnchor>
+                <GripVertical aria-hidden="true" />
+              </Button>
+              <span className="sr-only" id="development-move-hint">
+                {t('devMoveToolsHint')}
+              </span>
+              <Button
+                render={<PopoverTrigger />}
+                ref={trigger}
+                variant="ghost"
+                aria-label={t('devTools')}
+                title={t('devTools')}
+                className="max-sm:size-8 max-sm:px-0"
+              >
+                <FlaskConical data-icon="inline-start" aria-hidden="true" />
+                <span className="max-sm:hidden">{t('devTools')}</span>
+                <Badge className="max-sm:hidden" variant="secondary">
+                  DEV
+                </Badge>
+              </Button>
+            </div>
             <PopoverContent
               align={
                 position.x + (dock.current?.offsetWidth ?? 0) / 2 < innerWidth / 2 ? 'start' : 'end'
@@ -123,64 +151,74 @@ function DevelopmentTools({
               sideOffset={8}
               collisionPadding={8}
               container={container}
-              updatePositionStrategy="always"
+              anchor={dock.current}
               aria-label={t('devTools')}
-              className="development-tools-panel pointer-events-auto w-80 max-w-[calc(100dvw-1rem)] max-h-(--radix-popover-content-available-height) gap-4 overflow-x-hidden overflow-y-auto overscroll-contain p-4"
+              className="development-tools-panel pointer-events-auto w-80 max-w-[calc(100dvw-1rem)] max-h-(--available-height) gap-4 overflow-x-hidden overflow-y-auto overscroll-contain [--popover-inset:--spacing(4)]"
             >
               <FieldGroup className="gap-4">
                 <Field>
-                  <div className="flex items-center justify-between gap-2">
+                  <PopoverHeader className="flex-row items-center justify-between gap-2">
                     <FieldLabel id="development-scene-label">{t('devScene')}</FieldLabel>
                     <Button
                       variant="ghost"
                       size="sm"
                       aria-label={t('devReset')}
-                      disabled={snapshot.pending}
+                      className="aria-disabled:opacity-50"
+                      aria-disabled={snapshot.pending}
                       aria-busy={snapshot.pending}
                       onClick={() => changeMode(snapshot.mode)}
                     >
                       <RefreshCw data-icon="inline-start" aria-hidden="true" />
                       {t('devResetShort')}
                     </Button>
-                  </div>
+                  </PopoverHeader>
                   <ToggleGroup
-                    type="single"
+                    deselectable={false}
                     variant="filter"
                     className="grid w-full grid-cols-3"
                     aria-labelledby="development-scene-label"
-                    value={snapshot.mode}
-                    disabled={snapshot.pending}
-                    onValueChange={(value) => {
+                    value={[snapshot.mode]}
+                    onValueChange={([value]) => {
                       if (value) changeMode(value as DevelopmentMode);
                     }}
                   >
                     {(['captured', 'empty', 'demo'] as const).map((mode) => (
-                      <ToggleGroupItem value={mode} key={mode}>
+                      <ToggleGroupItem
+                        value={mode}
+                        key={mode}
+                        aria-disabled={snapshot.pending}
+                        className="aria-disabled:opacity-50"
+                      >
                         {t('devMode.' + mode)}
                       </ToggleGroupItem>
                     ))}
                   </ToggleGroup>
                   <FieldDescription role="status">
-                    {t(snapshot.pending ? 'loading' : 'devModeHint.' + snapshot.mode)}
+                    {t(
+                      snapshot.pending
+                        ? 'loading'
+                        : (snapshot.recordingRetired ? 'devSceneHint.' : 'devModeHint.') +
+                            snapshot.mode,
+                    )}
                   </FieldDescription>
                 </Field>
                 <Field data-disabled={!snapshot.hasLobbyRoster || snapshot.pending}>
                   <FieldLabel id="development-lobby-label">{t('devLobbyPlayers')}</FieldLabel>
                   <ToggleGroup
-                    type="single"
+                    deselectable={false}
                     variant="outline"
                     size="sm"
                     className="grid w-full grid-cols-6"
                     spacing={1}
                     aria-labelledby="development-lobby-label"
                     aria-description={t('devLobbyPlayersHint')}
-                    value={
+                    value={[
                       snapshot.lobbyPlayerCount === null
                         ? 'match'
-                        : String(snapshot.lobbyPlayerCount)
-                    }
+                        : String(snapshot.lobbyPlayerCount),
+                    ]}
                     disabled={!snapshot.hasLobbyRoster || snapshot.pending}
-                    onValueChange={(value) => {
+                    onValueChange={([value]) => {
                       if (value)
                         runtime.controls.setLobbyPlayerCount(
                           value === 'match' ? null : (Number(value) as DevelopmentLobbyPlayerCount),
@@ -196,29 +234,30 @@ function DevelopmentTools({
                   </ToggleGroup>
                 </Field>
                 <Separator />
-                <Field orientation="horizontal" data-disabled={!local || snapshot.pending}>
-                  <FieldLabel htmlFor="development-recording">{t('devRecording')}</FieldLabel>
-                  <Select
-                    value={snapshot.recording}
-                    disabled={!local || snapshot.pending}
-                    onValueChange={(value) =>
-                      runtime.controls.setRecording(value as DevelopmentRecording)
-                    }
-                  >
-                    <SelectTrigger id="development-recording" className="max-w-[60%]">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent container={layer.selectPortal}>
-                      <SelectGroup>
-                        {(['idle', 'recording', 'error'] as const).map((value) => (
-                          <SelectItem key={value} value={value}>
-                            {t('devRecording.' + value)}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                </Field>
+                {!snapshot.recordingRetired && (
+                  <Field orientation="horizontal" data-disabled={!local || snapshot.pending}>
+                    <FieldLabel htmlFor="development-recording">{t('devRecording')}</FieldLabel>
+                    <Select
+                      items={recordingOptions}
+                      value={snapshot.recording}
+                      disabled={!local || snapshot.pending}
+                      onValueChange={(value) => value && runtime.controls.setRecording(value)}
+                    >
+                      <SelectTrigger id="development-recording" className="max-w-[60%]">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent container={layer.selectPortal} className="pointer-events-auto">
+                        <SelectGroup>
+                          {recordingOptions.map(({ value, label }) => (
+                            <SelectItem key={value} value={value}>
+                              {label}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                )}
                 <Field orientation="horizontal">
                   <FieldLabel htmlFor="development-cache-expired">{t('devCacheExpiry')}</FieldLabel>
                   <Switch
@@ -235,6 +274,19 @@ function DevelopmentTools({
                     checked={loadingPreview}
                     onCheckedChange={setLoadingPreview}
                   />
+                </Field>
+                <Field>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setOpen(false);
+                      setHidden(true);
+                    }}
+                  >
+                    {t('devHideLauncher')}
+                  </Button>
+                  <FieldDescription>{t('devLauncherHint')}</FieldDescription>
                 </Field>
                 {error && (
                   <Alert variant="destructive">

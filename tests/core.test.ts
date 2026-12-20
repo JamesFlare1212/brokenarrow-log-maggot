@@ -531,7 +531,13 @@ describe('player reports and Maggot Index', () => {
       endTime: Date.parse('2023-11-15T00:00:00.000Z'),
     });
     expect(report.recentMatches[1]?.endTime).toBe(1_700_000_000_000);
-    expect(report.favUnits[0]).toEqual({ name: 'Tank', value: 0, spawn: 0, roi: 0 });
+    expect(report.favUnits[0]).toEqual({
+      name: 'BTR-82',
+      icon: 'RuBtr82Icon',
+      value: 0,
+      spawn: 0,
+      roi: 0,
+    });
     expect(report.categories).toEqual([{ key: 'tanks', pct: 42, totalCost: null }]);
     expect(report.mapStats).toEqual([
       {
@@ -583,7 +589,13 @@ describe('player reports and Maggot Index', () => {
       spawn: null,
       roi: null,
     });
-    expect(report.favUnits.at(-1)).toEqual({ name: 'Unit 16', value: 1600, spawn: 16, roi: 0.16 });
+    expect(report.favUnits.at(-1)).toEqual({
+      name: 'M2A3 Bradley',
+      icon: 'UsBradleyA3Icon',
+      value: 1600,
+      spawn: 16,
+      roi: 0.16,
+    });
     expect(report.categories).toHaveLength(8);
     expect(report.categories.slice(-2)).toEqual([
       { key: 'logistic', pct: 0.1, totalCost: 300 },

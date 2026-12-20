@@ -13,9 +13,12 @@ export async function createBrowserFixtures(
   developmentRoot: string,
   version: string | (() => string),
   broadcast: (event: AppEvent) => void,
+  templateDirectory?: string,
+  gameReplayDirectory?: string,
 ) {
-  const directory = await prepareRealData(fixtureDirectory, developmentRoot);
+  const directory = await prepareRealData(fixtureDirectory, developmentRoot, templateDirectory);
   const platform: Platform = {
+    gameReplayDirectory,
     get version() {
       return typeof version === 'function' ? version() : version;
     },

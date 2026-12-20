@@ -7,16 +7,19 @@ adds match details and analyses, player information, analysis, and recent games.
 Desktop development, browser development, and service-backed UI tests use the same
 recorded sources.
 
-- 272 original logs totaling 448,035,631 bytes, covering 2025 through October 30, 2026.
-- 496 identifiable matches: 167 with a FID and 329 without one.
+- 293 original logs totaling 465,493,559 bytes, from June 2025 through December 4, 2026.
+- 544 parser sessions yield 543 archive matches: 214 distinct FIDs and 329 without a FID.
 - The original database snapshot retains 13 API match archives, 600 players, account
-  views, name histories, bans, map names, player snapshots, and 28 API cache entries.
-- All 13 database matches also occur in the logs; the merged archive has 496 matches.
+  views, name histories, bans, map names, player snapshots, and its 28 API cache entries.
+  The December increment adds 73 match responses and 239 player responses from the local cache (340 rows in total).
+- All 13 database matches and the separate replay FID also occur in the logs; the merged archive has 543 matches.
 
 The October 31 expansion added 14 logs and 42 matches. The previous 258 logs,
 database tables, preferences, and active account were preserved exactly. It also
 covers startup-only logs, two- and four-player rosters, a short match without
 points, and estimated durations where no authoritative network duration exists.
+
+The December local-only expansion adds 21 log files and 47 distinct FIDs. Match `9780938` spans two logs. The latest recorded game is [Oil refinery #10006836](http://localhost:5174/#archive/match/10006836) in the December 1 log; neither December 4 log contains a match. Of the 47 FIDs, 32 have a local `match` response and 41 a local `amatch` response. The 21 logs identify 307 distinct human participants. The fixed October archive already covers 42; local responses add 206 analyses and 23 basic-info responses for 209 more players (20 have both), plus 10 recent-match responses. A quick lookup can show a recorded analysis or basic info for 251/307, including all ten in both `10006426` and `10006836`. The remaining 56 have neither endpoint; a missing local response is not an upstream failure. No external endpoints were contacted.
 
 `snapshot.json.gz` stores portable database rows and extracted match events.
 `manifest.json` records the capture timestamp, compressed SHA-256, original file
@@ -58,11 +61,18 @@ error. Background queries, synchronization, and recording are disabled by defaul
 Deck and recording paths point to the isolated copy. Changes affect only that
 profile; restarting creates a new one.
 
+The `real-data`, `browser-dev`, and `offline-ui` Vitest suites share a closed,
+pre-scan template only within a test run and fixture source. Archive tests read
+the extracted logs into fresh databases. Each writable profile gets its own
+SQLite file and private log, deck, and recording directories.
+
 `pnpm dev` starts Vite and Electron on port 5173. `pnpm dev:web` serves the same
 real data through the browser development interface on port 5174, with hot updates.
 Native directory selection, recording, update installation, and path changes are
 unavailable in browser mode. UI unit tests select the needed records through
 `tests/fixtures/ui.ts`; unconfigured RPC calls fail explicitly.
+
+Development and real-data smoke profiles also seed the [official API and community flag capture](../game-api/README.md). The normal archive entry for #10006426 uses the official report, metadata and a separately verified download projection with 534 positions. The #10006836 entry uses the real time and player of each of its 379 losses when no matching replay download exists. The isolated profile adds #10205642 and #10205196 with the same simulated JamesFlare seat, for a total of 545 games after scanning. Original log and snapshot counts stay unchanged. The [local replay fixture](../replay/README.md) serves only as an independent test oracle.
 
 The sibling historical match and analysis captures are also checksum-verified and
 loaded into development and real-data smoke profiles. They supply title and
@@ -71,17 +81,20 @@ score-label evidence without inserting additional archive rows. See the
 
 ## Update the corpus
 
-To update logs while retaining the existing database fixture:
+For a **local-only, append-only** update, first save both fixture files outside the source tree, then run `pnpm data:import --append-local`. This mode uses the configured GameLogs directory and verifies the entire previous prefix (including parser facts) before reading any response. It considers only standard timestamp-named game logs after the fixed offline archive's source prefix: `match:<fid>`/`amatch:<fid>` for newly witnessed FIDs and `analysis:<id>`/`info:<id>`/`myMatches:<id>:10` for their log rosters, excluding bots and spectators. Recent matches are capped at ten and never expand the target inventory. Existing snapshot keys and all fixed-archive results, including errors, take precedence; the importer reads only missing keys by exact match in the read-only local database. It revisits gaps even if no logs were added and leaves both files byte-identical if nothing was found. It never synthesizes requests, responses or HTTP evidence. Skip both `data:capture` and `data:capture:game` for a local-only refresh.
+
+For a separate network-authorized update of the BATrace and official API archives, run the following commands.
 
 ```sh
 pnpm data:import --logs-only
 pnpm data:capture
+pnpm data:capture:game
 ```
 
 `--logs-only` requires an existing checksum-valid snapshot. It preserves its
 database tables, preferences, and active account, then extracts all current logs.
 The default source is the GameLogs directory configured in the local application.
-The capture command fills missing BATrace endpoints, retaining existing responses
+The BATrace capture command fills missing BATrace endpoints, retaining existing responses
 and unchanged response shards. Review current API structure before deciding
 whether older captures need replacement; the latest audit is recorded in
 [`compatibility.json`](../batrace/offline/compatibility.json).
@@ -91,6 +104,7 @@ To replace both the database snapshot and logs from the current application:
 ```sh
 pnpm data:import
 pnpm data:capture
+pnpm data:capture:game
 ```
 
 The default database is `%APPDATA%/broken-arrow-log-assistant/assistant.sqlite`.
@@ -104,7 +118,7 @@ With `--logs-only` and an explicit `--logs` path, no local application database 
 required; only the existing fixture and selected logs are read.
 
 Import uses a read-only SQLite transaction, including committed WAL data, and
-never changes the application database or original logs. After updating both
+never changes the application database or original logs. After updating the
 corpora, review the fixture diff and run `pnpm check`, `pnpm format:check`,
 `pnpm smoke`, and `pnpm smoke:real`. CI uses the committed compact data and requires
 neither a game installation nor network access.

@@ -15,6 +15,9 @@ import type {
 } from '@ba/contracts';
 import {
   rpcSchemas,
+  idleRecordingState,
+  isRecordingActive,
+  isRecordingRetired,
   initialUpdateState,
   UPDATE_RELEASES_URL,
   hasAnalyticsChoice,
@@ -22,9 +25,12 @@ import {
 import { array, object, text, number, errorMessage, MAP_NAMES } from '@ba/shared';
 import { Database } from './storage/database';
 import { migrateLegacy } from './storage/migrate';
-import { BatraceClient } from './network/client';
+import { BatraceClient, OfflineCacheMiss } from './network/client';
+import { GameApi, searchEntry, mapLimited } from './network/game-api';
+import { gameStatistics } from './network/statistics';
 import { StatusService } from './network/status';
 import { Analyzer } from './players/analyzer';
+import { searchPlayers } from './players/search';
 import { TrackerService } from './players/tracker';
 import { LogParser, type LogEvent } from './logs/parser';
 import { LogWatcher } from './logs/watcher';
@@ -50,6 +56,7 @@ export class Application {
   readonly watcher: LogWatcher;
   private archive: LogArchive;
   readonly client: BatraceClient;
+  private game: GameApi;
   private analyzer: Analyzer;
   private tracker: TrackerService;
   private decks: DeckService;
@@ -77,6 +84,9 @@ export class Application {
   private handlers: Handlers;
   private analytics: AnalyticsService;
   private analyticsRecordingActive = false;
+  private replayMove: Promise<RpcOutputs['replays.move']> | null = null;
+  private recordingTransitions = 0;
+  private recordingGeneration = 0;
   constructor(
     private dir: string,
     private platform: Platform,
@@ -97,7 +107,7 @@ export class Application {
       },
       sampleRuntime: platform.analytics?.sampleRuntime,
     });
-    this.files = new ReplayFiles(this.db, dir);
+    this.files = new ReplayFiles(this.db, dir, () => this.requireRecordings());
     const http = {
       ...platform.http,
       fetch: ((input, options = {}) =>
@@ -110,8 +120,14 @@ export class Application {
         })) as typeof fetch,
     };
     this.client = new BatraceClient(this.db, http, platform.version);
+    this.game = new GameApi(this.client);
     this.analyzer = new Analyzer(this.client, this.db);
-    this.tracker = new TrackerService(this.db, this.client, this.analyzer);
+    this.tracker = new TrackerService(
+      this.db,
+      this.client,
+      this.analyzer,
+      platform.gameReplayDirectory,
+    );
     this.decks = new DeckService(this.db);
     this.statuses = new StatusService(this.db, this.client, !platform.http.offline, (health) =>
       this.event({ type: 'health', health }),
@@ -161,15 +177,24 @@ export class Application {
             .catch(() => false))
         )
           throw new Error('Decks directory does not exist');
-        const before = this.db.config(),
-          next = this.db.updateConfig({
-            ...patch,
-            ...(typeof patch.analyticsEnabled === 'boolean'
-              ? {
-                  analyticsChoiceSaved: true,
-                }
-              : {}),
-          });
+        const recordings = this.recordings;
+        if (!recordings) {
+          patch = Object.fromEntries(
+            Object.entries(patch).filter(([key]) => !key.startsWith('replay')),
+          );
+          patch.replayEnabled = false;
+        }
+        const before = this.db.config();
+        if (patch.replaySaveDir !== undefined && patch.replaySaveDir !== before.replaySaveDir)
+          this.requireAvailableRecordingFolder();
+        const next = this.db.updateConfig({
+          ...patch,
+          ...(typeof patch.analyticsEnabled === 'boolean'
+            ? {
+                analyticsChoiceSaved: true,
+              }
+            : {}),
+        });
         this.analytics.configure(next.analyticsEnabled && hasAnalyticsChoice(next), next.lang);
         if (platform.updates) this.analytics.observeUpdate(platform.updates.status());
         this.event({ type: 'config', config: next });
@@ -179,17 +204,32 @@ export class Application {
           this.scanArchive(next.logDir);
         }
         if (before.replayEnabled && !next.replayEnabled)
-          await this.platform.recordings.stop(this.parser.snapshot().current || undefined);
+          await this.changeRecording((r) => r.stop(this.parser.snapshot().current || undefined));
         if (!before.replayEnabled && next.replayEnabled) {
           const session = this.parser.snapshot();
           if (session.current && !session.recovering && this.watcher.status().live)
-            await this.platform.recordings.start(session.current, next);
+            await this.startRecording(session.current);
         }
         return next;
       },
-      'directory.select': ({ kind }) => platform.selectDirectory(kind),
+      'directory.select': async ({ kind }) => {
+        if (kind !== 'replays') return platform.selectDirectory(kind);
+        this.requireAvailableRecordingFolder();
+        const generation = this.recordingGeneration;
+        const original = this.files.dir();
+        const dir = await platform.selectDirectory(kind);
+        return generation === this.recordingGeneration &&
+          original === this.files.dir() &&
+          !this.replayMove &&
+          !isRecordingActive(this.requireRecordings().status().phase)
+          ? dir
+          : null;
+      },
       'directory.detect': () => platform.detectLogDirectory(),
+      'players.statistics': ({ force }) => gameStatistics(this.game, force),
       'players.search': async ({ query }) => {
+        const official = await this.game.lookup(query);
+        if (official) return { players: [searchEntry(official.value)], source: official.source };
         try {
           const r = await this.client.get(
             `/api/players/search?q=${encodeURIComponent(query)}&limit=20`,
@@ -197,17 +237,7 @@ export class Application {
             projectConfig.cache.ttlMs.search,
             { allowStale: true },
           );
-          const players = array(object(r.value).players)
-            .map(object)
-            .map((p) => ({
-              id: text(p.id),
-              name: text(p.name),
-              level: number(p.level),
-              rating: number(p.rating),
-            }))
-            .filter((p) => /^\d+$/.test(p.id));
-          if (!this.client.fixtureCache) this.db.observe(players);
-          return { players, source: r.source };
+          return { players: searchPlayers(r.value), source: r.source };
         } catch {
           return {
             players: this.db.localSearch(query, this.client.offline),
@@ -224,7 +254,8 @@ export class Application {
       'session.query': (input) => this.query(input),
       'matches.list': ({ accountId }) => this.tracker.list(accountId),
       'matches.local': ({ id }) => this.tracker.localDetail(id),
-      'matches.timeline': ({ fid, force }) => this.tracker.timeline(fid, force),
+      'matches.timeline': ({ fid, force, includeStream }) =>
+        this.tracker.timeline(fid, force, includeStream),
       'matches.scan': async () => {
         await this.archive.scan(this.db.config().logDir);
         return null;
@@ -235,7 +266,7 @@ export class Application {
         return match;
       },
       'matches.add': async ({ fid }) => {
-        const match = await this.tracker.detail(fid, true);
+        const match = await this.tracker.detail(fid, true, 'restore');
         this.event({ type: 'matches' });
         return match;
       },
@@ -246,6 +277,7 @@ export class Application {
       },
       'bans.list': ({ metOnly }) => this.db.bans(metOnly),
       'bans.sync': () => this.syncBans(),
+      'bans.traces': (input) => this.tracker.traces.query(input),
       'accounts.list': () => this.db.accounts(),
       'accounts.delete': ({ id }) => {
         const result = this.db.deleteAccount(id);
@@ -298,38 +330,82 @@ export class Application {
         return null;
       },
       'replays.play': async ({ name }) => ({
-        url: await platform.recordings.playback(await this.files.path(name)),
+        url: await this.requireRecordings().playback(await this.files.path(name)),
       }),
-      'replays.move': async ({ from, to }) => {
-        const result = await this.files.move(from, to, () => {
-          if (resolve(from) !== resolve(this.files.dir()))
-            throw new Error('Recording source directory changed; reopen settings');
-        });
-        if (!result.failed.length) {
-          const config = this.db.updateConfig({ replaySaveDir: to });
-          this.event({ type: 'config', config });
-        }
-        this.event({ type: 'replays' });
-        return result;
-      },
+      'replays.move': ({ from, to }) => this.moveReplays(from, to),
       'replays.test': async () => {
-        if (
-          platform.recordings.status().phase !== 'idle' &&
-          platform.recordings.status().phase !== 'error'
-        )
-          throw new Error('A recording is already active');
-        const match = this.parser.snapshot().current || { ...this.blankTestMatch() };
-        await platform.recordings.start(match, this.db.config(), true);
+        this.requireAvailableRecordingFolder();
+        await this.startRecording(this.parser.snapshot().current || this.blankTestMatch(), true);
         return null;
       },
-      'displays.list': () => platform.recordings.displays(),
-      'displays.thumbnail': ({ id }) => platform.recordings.thumbnail(id),
+      'displays.list': () => this.requireRecordings().displays(),
+      'displays.thumbnail': ({ id }) => this.requireRecordings().thumbnail(id),
       'api.health': ({ force }) => (force ? this.probeHealth() : this.statuses.health()),
       'external.open': async ({ url }) => {
         await platform.openExternal(url);
         return null;
       },
     };
+  }
+  private get recordings() {
+    return isRecordingRetired(this.platform.version) ? undefined : this.platform.recordings;
+  }
+  private requireRecordings() {
+    const recordings = this.recordings;
+    if (!recordings) throw new Error('Recording is retired');
+    return recordings;
+  }
+  private requireIdleRecording(): void {
+    const recorder = this.requireRecordings();
+    if (this.recordingTransitions || isRecordingActive(recorder.status().phase))
+      throw new Error('A recording is already active; wait until it finishes saving');
+  }
+  private requireAvailableRecordingFolder(): void {
+    this.requireIdleRecording();
+    if (this.replayMove) throw new Error('Wait for the recording folder move to finish');
+  }
+  private async moveReplays(from: string, to: string) {
+    this.requireIdleRecording();
+    const move = async () => {
+      if (resolve(from) !== resolve(this.files.dir()))
+        throw new Error('Recording source directory changed; reopen settings');
+      const result = await this.files.move(from, to);
+      if (!result.failed.length) {
+        const config = this.db.updateConfig({ replaySaveDir: to });
+        this.event({ type: 'config', config });
+      }
+      this.event({ type: 'replays' });
+      return result;
+    };
+    const task = this.replayMove ? this.replayMove.then(move, move) : move();
+    this.replayMove = task;
+    try {
+      return await task;
+    } finally {
+      if (this.replayMove === task) this.replayMove = null;
+    }
+  }
+  private async changeRecording(
+    run: (recorder: NonNullable<Platform['recordings']>) => Promise<void>,
+  ) {
+    const recorder = this.recordings;
+    if (!recorder) return;
+    const generation = ++this.recordingGeneration;
+    while (this.replayMove) {
+      await this.replayMove.catch(() => {});
+      if (generation !== this.recordingGeneration) return;
+    }
+    this.recordingTransitions++;
+    try {
+      await run(recorder);
+    } finally {
+      this.recordingTransitions--;
+    }
+  }
+  private startRecording(match: Match, test = false) {
+    return this.changeRecording(async (recorder) => {
+      if (!this.closing) await recorder.start(match, this.db.config(), test);
+    });
   }
   private blankTestMatch(): Match {
     return {
@@ -400,15 +476,18 @@ export class Application {
   }
   snapshot(): Bootstrap {
     const session = this.parser.snapshot();
+    const config = this.db.config();
+    const recordings = this.recordings;
+    if (!recordings) config.replayEnabled = false;
     return {
       updates: this.platform.updates?.status() ?? initialUpdateState(this.platform.version),
       revision: this.revision,
-      config: this.db.config(),
+      config,
       session,
       activeAccountId:
         session.localPlayerId ?? this.db.state<string | null>('activeAccountId', null),
       watcher: this.watcher.status(),
-      recording: this.platform.recordings.status(),
+      recording: recordings?.status() ?? idleRecordingState(),
       health: this.statuses.health(),
       version: { current: this.platform.version },
       migration: this.migration,
@@ -469,10 +548,11 @@ export class Application {
       } catch {}
     }
     const config = this.db.config();
+    if (config.replayEnabled && !this.recordings) this.db.updateConfig({ replayEnabled: false });
     this.analytics.configure(config.analyticsEnabled && hasAnalyticsChoice(config), config.lang);
     if (this.platform.updates) this.analytics.observeUpdate(this.platform.updates.status());
     for (const row of this.db.sql.prepare('SELECT id,name FROM map_names').all())
-      MAP_NAMES[Number(row.id)] = String(row.name);
+      MAP_NAMES[Number(row.id)] ??= String(row.name);
     this.watcher.start(this.db.config().logDir);
     this.scanArchive(this.db.config().logDir);
     this.timers.push(
@@ -492,12 +572,13 @@ export class Application {
         if (this.network) this.fire(this.probeHealth());
       }, projectConfig.background.healthProbeIntervalMs),
     );
-    this.timers.push(
-      setInterval(() => {
-        const recording = this.platform.recordings.status();
-        if (recording.phase === 'recording') this.event({ type: 'recording', recording });
-      }, 1000),
-    );
+    if (this.recordings)
+      this.timers.push(
+        setInterval(() => {
+          const recording = this.recordings?.status();
+          if (recording?.phase === 'recording') this.event({ type: 'recording', recording });
+        }, 1000),
+      );
     if (this.network) {
       this.fire(this.probeHealth());
       this.fire(this.syncBackground());
@@ -534,10 +615,11 @@ export class Application {
         this.deckAlert = null;
         this.event({ type: 'decks', alert: null });
       }
-      if (this.platform.recordings.status().phase !== 'stopping')
-        void this.platform.recordings
-          .abort()
-          .catch((e) => this.event({ type: 'error', message: errorMessage(e) }, e));
+      const recordings = this.recordings;
+      if (recordings && recordings.status().phase !== 'stopping')
+        void this.changeRecording((r) => r.abort()).catch((e) =>
+          this.event({ type: 'error', message: errorMessage(e) }, e),
+        );
     }
     if (event.type === 'started' && !event.recovering) {
       this.analytics.matchStarted(event.match.sessionId);
@@ -559,18 +641,18 @@ export class Application {
           .catch((e) => this.event({ type: 'error', message: errorMessage(e) }, e)),
       );
       if (config.replayEnabled)
-        void this.platform.recordings
-          .start(event.match, config)
-          .catch((e) => this.event({ type: 'error', message: errorMessage(e) }, e));
+        void this.startRecording(event.match).catch((e) =>
+          this.event({ type: 'error', message: errorMessage(e) }, e),
+        );
     }
     if (event.type === 'ended' || event.type === 'metadata') {
       if (event.recovering) this.db.observe(event.match.players, 0);
       this.db.saveMatch(event.match, !event.recovering);
       this.event({ type: 'matches' });
       if (event.type === 'ended' && !event.recovering) {
-        void this.platform.recordings
-          .stop(event.match)
-          .catch((e) => this.event({ type: 'error', message: errorMessage(e) }, e));
+        void this.changeRecording((r) => r.stop(event.match)).catch((e) =>
+          this.event({ type: 'error', message: errorMessage(e) }, e),
+        );
       }
     }
   }
@@ -596,10 +678,11 @@ export class Application {
       this.restoredSession !== session.current.sessionId
     ) {
       this.restoredSession = session.current.sessionId;
-      if (this.db.config().replayEnabled && this.platform.recordings.status().phase === 'idle')
-        void this.platform.recordings
-          .start(session.current, this.db.config())
-          .catch((e) => this.event({ type: 'error', message: errorMessage(e) }, e));
+      const recordings = this.recordings;
+      if (this.db.config().replayEnabled && recordings?.status().phase === 'idle')
+        void this.startRecording(session.current).catch((e) =>
+          this.event({ type: 'error', message: errorMessage(e) }, e),
+        );
     }
     const isCurrentSession = () => {
       if (this.disposed || this.closing) return false;
@@ -676,14 +759,18 @@ export class Application {
             current.current?.sessionId === session.current?.sessionId))
       );
     };
+    if (active() && input.context === 'current' && this.network && this.db.config().banPollEnabled)
+      this.fire(mapLimited(unique, 3, (p) => this.tracker.traces.check(p.id)));
     await Promise.all(
       unique.map(async (player) => {
         let info = null,
-          error: string | null = null;
+          error: string | null = null,
+          cacheMiss: true | undefined;
         try {
-          info = this.analyzer.mini(await this.analyzer.report(player.id));
+          info = await this.analyzer.rosterInfo(player.id);
         } catch (e) {
-          error = errorMessage(e);
+          if (e instanceof OfflineCacheMiss) cacheMiss = true;
+          else error = errorMessage(e);
         }
         if (!active()) {
           cancelled = true;
@@ -698,6 +785,7 @@ export class Application {
           player,
           info,
           error,
+          ...(cacheMiss && { cacheMiss }),
         });
       }),
     );
@@ -712,13 +800,14 @@ export class Application {
     if (this.banPending) return this.banPending;
     this.banPending = (async () => {
       const result = await this.client.get(
-          '/api/leaderboard/ban?limit=500&offset=0',
-          'ban:500:0',
+          '/api/leaderboard/ban?limit=100000&offset=0',
+          'ban:100000:0',
           projectConfig.cache.ttlMs.bans,
           { force: true },
         ),
+        page = object(result.value),
         now = Date.now(),
-        list: Ban[] = array(object(result.value).leaderboard)
+        list: Ban[] = array(page.leaderboard)
           .map(object)
           .map((p) => ({
             id: text(p.id),
@@ -728,8 +817,15 @@ export class Application {
             firstSeenAt: now,
             lastSeenAt: now,
             encountered: false,
-          }))
-          .filter((b) => /^\d+$/.test(b.id));
+          }));
+      if (
+        page.offset !== 0 ||
+        !list.length ||
+        page.total !== list.length ||
+        list.some(({ id }) => !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) ||
+        new Set(list.map(({ id }) => id)).size !== list.length
+      )
+        throw new Error('Invalid or incomplete BATrace ban leaderboard');
       const newly = this.db.saveBans(list);
       this.db.setState('lastBanSync', now);
       const all = this.db.bans();
@@ -743,13 +839,28 @@ export class Application {
     if (this.syncPending || this.disposed || this.closing) return;
     this.syncPending = true;
     try {
-      if (this.db.config().banPollEnabled) await this.syncBans();
-      if (this.db.config().matchSyncEnabled) {
-        await this.tracker.sync();
-        this.event({ type: 'matches' });
+      if (this.db.config().banPollEnabled) {
+        try {
+          await this.syncBans();
+        } catch (error) {
+          this.event({ type: 'error', message: `Ban sync: ${errorMessage(error)}` }, error);
+        }
+        if (!this.closing) {
+          try {
+            await this.tracker.traces.query({ sync: true });
+          } catch (error) {
+            this.event({ type: 'error', message: `BATrace flags: ${errorMessage(error)}` }, error);
+          }
+        }
       }
-    } catch (e) {
-      this.event({ type: 'error', message: errorMessage(e) }, e);
+      if (!this.closing && this.db.config().matchSyncEnabled) {
+        try {
+          await this.tracker.sync();
+          this.event({ type: 'matches' });
+        } catch (error) {
+          this.event({ type: 'error', message: `Match sync: ${errorMessage(error)}` }, error);
+        }
+      }
     } finally {
       this.syncPending = false;
     }
@@ -781,9 +892,7 @@ export class Application {
     this.queryIds.clear();
     this.watcher.stop();
     this.archive.cancel();
-    const recording = Promise.resolve().then(() =>
-      this.platform.recordings.stop(match || undefined),
-    );
+    const recording = this.changeRecording((r) => r.stop(match || undefined));
     this.lifetime.abort();
     const results = await Promise.allSettled([
       recording,

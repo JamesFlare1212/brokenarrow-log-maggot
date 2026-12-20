@@ -68,11 +68,28 @@ export function useDevelopmentLayer(onEscape: () => void) {
     };
     window.addEventListener('keydown', escape, true);
     document.body.append(host);
-    if (typeof host.showPopover === 'function') host.showPopover();
-    else host.style.zIndex = '2147483647';
+    const raise = (event: ToggleEvent) => {
+      if (
+        event.newState !== 'open' ||
+        !(event.target instanceof Element) ||
+        !event.target.matches('[role="dialog"], [role="alertdialog"], [data-slot$="-backdrop"]') ||
+        event.composedPath().includes(host)
+      )
+        return;
+      queueMicrotask(() => {
+        if (!host.isConnected) return;
+        host.hidePopover();
+        host.showPopover();
+      });
+    };
+    if (typeof host.showPopover === 'function') {
+      host.showPopover();
+      document.addEventListener('beforetoggle', raise, true);
+    } else host.style.zIndex = '2147483647';
     setLayer({ root, selectPortal });
     return () => {
       window.removeEventListener('keydown', escape, true);
+      document.removeEventListener('beforetoggle', raise, true);
       host.remove();
     };
   }, [onEscape]);
@@ -97,7 +114,7 @@ export function useToolPosition(layer: ShadowRoot | null) {
   const [position, setPosition] = useState(initial.position);
   const dock = useRef<HTMLDivElement>(null),
     current = useRef(position),
-    initialized = useRef(false);
+    pinned = useRef(initial.saved);
   const drag = useRef<{
     id: number;
     clientX: number;
@@ -118,29 +135,59 @@ export function useToolPosition(layer: ShadowRoot | null) {
   }, []);
   const reset = useCallback(() => {
     const rect = dock.current?.getBoundingClientRect();
-    move({ x: innerWidth - (rect?.width ?? 220) - 16, y: innerHeight - (rect?.height ?? 40) - 16 });
+    if (!rect?.width) return;
+    const target = { x: innerWidth - rect.width - 16, y: innerHeight - rect.height - 16 };
+    for (const footer of document.querySelectorAll('.results-pagination')) {
+      const pager = footer.querySelector('[data-slot="pagination"]');
+      const range = pager?.firstElementChild?.getBoundingClientRect();
+      const links = pager?.lastElementChild?.getBoundingClientRect();
+      if (
+        !links?.height ||
+        !range ||
+        links.bottom <= target.y ||
+        links.left >= target.x + rect.width
+      )
+        continue;
+      const left = links.left - rect.width - 8;
+      if (left >= range.right + 8) target.x = left;
+      else target.y = Math.min(target.y, footer.getBoundingClientRect().top - rect.height - 8);
+    }
+    move(target);
   }, [move]);
   const save = () => {
+    pinned.current = true;
     try {
       sessionStorage.setItem(positionKey, JSON.stringify(current.current));
     } catch {}
   };
   useLayoutEffect(() => {
     if (!layer) return;
-    if (!initialized.current) {
-      initialized.current = true;
-      if (initial.saved) move(current.current);
+    const resize = () => {
+      if (drag.current) return;
+      if (pinned.current) move(current.current);
       else reset();
-    }
-    const resize = () => move(current.current);
+    };
+    resize();
     const observer = new ResizeObserver(resize);
     if (dock.current) observer.observe(dock.current);
+    const watch = (node: Element) => {
+      const items = '.results-pagination [data-slot="pagination"] > *';
+      if (node.matches(items)) observer.observe(node);
+      else for (const item of node.querySelectorAll(items)) observer.observe(item);
+    };
+    watch(document.body);
+    const mounts = new MutationObserver((records) => {
+      for (const record of records)
+        for (const node of record.addedNodes) if (node instanceof HTMLElement) watch(node);
+    });
+    mounts.observe(document.body, { childList: true, subtree: true });
     window.addEventListener('resize', resize);
     return () => {
       observer.disconnect();
+      mounts.disconnect();
       window.removeEventListener('resize', resize);
     };
-  }, [layer, initial.saved, move, reset]);
+  }, [layer, move, reset]);
   const finish = (event: PointerEvent<HTMLButtonElement>) => {
     if (drag.current?.id !== event.pointerId) return;
     drag.current = null;
@@ -183,8 +230,11 @@ export function useToolPosition(layer: ShadowRoot | null) {
         }[event.key];
         if (event.key === 'Home') {
           event.preventDefault();
+          pinned.current = false;
+          try {
+            sessionStorage.removeItem(positionKey);
+          } catch {}
           reset();
-          save();
         } else if (delta) {
           event.preventDefault();
           move({ x: current.current.x + delta[0]!, y: current.current.y + delta[1]! });

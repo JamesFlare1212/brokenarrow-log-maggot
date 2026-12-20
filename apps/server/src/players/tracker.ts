@@ -4,6 +4,7 @@ import {
   object,
   text,
   normalizeMatch,
+  playersFromData,
   winnerFromAnalysis,
   determineOutcome,
   matchTitles,
@@ -11,22 +12,31 @@ import {
   withScoreLabelEvidence,
   SCORE_LABEL_RULE,
   MAX_SCORE_LABELS,
-  buildMatchTimeline,
 } from '@ba/shared';
 import type { Database } from '../storage/database';
 import type { BatraceClient } from '../network/client';
+import { TraceService } from './traces';
+import { GameApi } from '../network/game-api';
+import { ReplayTimelineService } from '../replays/timeline';
 import type { Analyzer } from './analyzer';
 export class TrackerService {
+  readonly traces: TraceService;
+  private game: GameApi;
+  private replays: ReplayTimelineService;
   constructor(
     private db: Database,
     private client: BatraceClient,
     private analyzer: Analyzer,
-  ) {}
+    replayDirectory?: string,
+  ) {
+    this.game = new GameApi(client);
+    this.traces = new TraceService(db, client);
+    this.replays = new ReplayTimelineService(this.game, db, replayDirectory);
+  }
   list(accountId?: string): Match[] {
-    const recorded = this.client.offline && this.db.state('offlineBatraceFixture', null);
-    return this.db.matches(accountId).map((match) => {
-      const raw =
-        recorded && match.fid ? this.db.cache(`match:${match.fid}`, true)?.value : undefined;
+    const recorded = this.client.offline && !!this.db.state('offlineBatraceFixture', null);
+    return this.db.projectedMatches(accountId, recorded, (match) => {
+      const raw = recorded && match.fid ? this.cachedReport(match.fid) : undefined;
       const complete = raw
         ? normalizeMatch(raw, {
             id: match.id,
@@ -38,9 +48,12 @@ export class TrackerService {
       return this.withAwards(complete, raw);
     });
   }
+  private cachedReport(fid: string) {
+    const official = this.db.cache('official:fight:' + fid, true);
+    return official ? { matchInfo: official.value } : this.db.cache('match:' + fid, true)?.value;
+  }
   private withAwards(match: Match, raw?: unknown, analysis?: unknown): Match {
-    const cached =
-      raw ?? (match.fid ? this.db.cache(`match:${match.fid}`, true)?.value : undefined);
+    const cached = raw ?? (match.fid ? this.cachedReport(match.fid) : undefined);
     const scores =
       analysis ?? (match.fid ? this.db.cache(`amatch:${match.fid}`, true)?.value : undefined);
     return {
@@ -72,41 +85,19 @@ export class TrackerService {
     if (!match) throw new Error('Local match not found');
     return this.withAwards(match);
   }
-  async timeline(fid: string, force = false): Promise<MatchTimelineResult> {
-    const previous = this.db.match(fid);
-    if (previous?.mode === 'pve')
-      return {
-        status: 'unavailable',
-        reason: 'unsupported-mode',
-        data: null,
-        source: 'local',
-        updatedAt: previous.updatedAt,
-      };
-    let result;
-    try {
-      result = await this.client.match(fid, force);
-    } catch (error) {
-      if (!this.client.offline) throw error;
-      return {
-        status: 'unavailable',
-        reason: 'missing-unit-data',
-        data: null,
-        source: 'local',
-        updatedAt: previous?.updatedAt ?? null,
-      };
-    }
-    return {
-      ...buildMatchTimeline(result.value),
-      source: result.source,
-      updatedAt: result.at,
-    };
+  timeline(fid: string, force = false, includeStream = false): Promise<MatchTimelineResult> {
+    return this.replays.timeline(fid, force, includeStream);
   }
-  async detail(fid: string, force = false): Promise<Match> {
+  async detail(
+    fid: string,
+    force = false,
+    intent: 'lookup' | 'restore' = 'lookup',
+  ): Promise<Match> {
     const previous = this.db.match(fid);
     if (previous?.mode === 'pve') return this.withAwards(previous);
     let result;
     try {
-      result = await this.client.match(fid, force);
+      result = await this.game.match(fid, force);
     } catch (error) {
       if (!force && previous)
         return {
@@ -118,19 +109,30 @@ export class TrackerService {
     const raw = object(result.value),
       data = object(raw.matchInfo);
     if (!raw.matchInfo || data.Data == null)
-      throw new Error('Match not found or incomplete BATrace response');
+      throw new Error('Match not found or incomplete match response');
     if (
       typeof data.Data === 'string'
         ? !/\d+\s*=/.test(data.Data)
         : Object.keys(object(data.Data)).length === 0
     )
       throw new Error('Match has no valid roster');
-    let match = normalizeMatch(result.value, {
-      id: fid,
-      previous: previous || undefined,
-      localId: previous?.localPlayerId ?? this.db.state<string | null>('activeAccountId', null),
-      now: result.at,
-    });
+    const active = this.db.state<string | null>('activeAccountId', null);
+    const owner =
+      previous?.localPlayerId ??
+      (active &&
+      (previous?.players.some((p) => p.id === active) ||
+        playersFromData(data.Data).some((p) => p.id === active))
+        ? active
+        : null);
+    let match = normalizeMatch(
+      { ...data, localPlayerId: owner },
+      {
+        id: fid,
+        previous: previous || undefined,
+        localId: owner,
+        now: result.at,
+      },
+    );
     let analysis: unknown;
     if (
       !this.client.offline &&
@@ -150,11 +152,14 @@ export class TrackerService {
     match = this.withAwards(match, result.value, analysis);
     if (result.source === 'stale')
       return { ...match, warning: 'Cached match data; BATrace is unavailable' };
-    if (!this.client.offline) this.db.saveMatch(match);
+    if (!this.client.offline) {
+      if (intent === 'restore') this.db.restoreMatch(match);
+      else this.db.saveMatch(match);
+    }
     return match;
   }
   async recent(id: string, force = false): Promise<{ matches: Match[]; stale: boolean }> {
-    const result = await this.client.playerMatches(id, force),
+    const result = await this.game.recent(id, force),
       list = array(object(result.value).matches);
     const matches = list
       .map((v) => {
@@ -189,7 +194,7 @@ export class TrackerService {
       snapshot = this.db.snapshot(id),
       profile: PlayerProfile = {
         id,
-        name: local?.name || snapshot?.name || id,
+        name: local?.name || snapshot?.name || this.db.cachedSearchName(id) || id,
         names: local?.names || [],
         firstSeen: local?.firstSeen ?? null,
         lastSeen: local?.lastSeen ?? null,
@@ -203,7 +208,9 @@ export class TrackerService {
     const results = await Promise.allSettled([
       this.recent(id, force),
       this.analyzer.report(id, force),
+      this.traces.check(id, force),
     ]);
+    if (results[2].status === 'fulfilled') profile.trace = this.traces.list(id)[0] ?? null;
     if (results[0].status === 'fulfilled') {
       profile.recentMatches = results[0].value.matches;
       profile.latestElo =
@@ -215,6 +222,8 @@ export class TrackerService {
         results[0].reason instanceof Error ? results[0].reason.message : String(results[0].reason);
     if (results[1].status === 'fulfilled') {
       profile.info = this.analyzer.mini(results[1].value);
+      if (results[1].value.official && profile.info.elo !== null)
+        profile.latestElo = profile.info.elo;
       profile.name = results[1].value.name || profile.name;
     }
     return profile;
@@ -224,7 +233,7 @@ export class TrackerService {
     const id = this.db.state<string | null>('activeAccountId', null);
     if (!id) return;
     const result = await this.recent(id);
-    if (result.stale) return;
+    if (result.stale || this.db.state<string | null>('activeAccountId', null) !== id) return;
     const pending = this.db
       .matches()
       .filter((m) => m.fid && m.mode !== 'pve' && m.outcome === 'unknown')

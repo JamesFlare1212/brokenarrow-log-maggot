@@ -6,9 +6,9 @@ test('toggling expiry refreshes the selected player without leaving a live party
   await page.goto('/#players');
   const tools = page.getByRole('button', { name: '开发工具', exact: true });
   await tools.click();
-  const simulation = page.getByRole('radio', { name: '状态模拟', exact: true });
+  const simulation = page.getByRole('button', { name: '状态模拟', exact: true });
   await simulation.click();
-  await page.getByRole('radio', { name: '3', exact: true }).click();
+  await page.getByRole('button', { name: '3', exact: true }).click();
   await page.keyboard.press('Escape');
   await page.locator('[data-player-select="75402"]').click();
   const report = page.locator('.player-report-panel');
@@ -23,7 +23,10 @@ test('toggling expiry refreshes the selected player without leaving a live party
   await expired.click();
   await expect(identity).toBeVisible();
   await expect(stale).toHaveCount(0);
-  await expect(page.getByRole('radio', { name: '3', exact: true })).toBeChecked();
+  await expect(page.getByRole('button', { name: '3', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
 });
 
 test('the open player dialog shows the selected expiry state even for a fresh report', async ({
@@ -123,16 +126,16 @@ test('loading preview masks and restores a calculated Maggot Index in the open p
 test('previews loading in place and restores the active scene', async ({ page }) => {
   await page.goto('/#current');
   const recent = page.locator('.recent-matches');
-  await expect(recent.getByRole('button', { name: 'River' })).toBeVisible();
+  await expect(recent.getByRole('button').first()).toBeVisible();
   await page.getByRole('button', { name: '开发工具', exact: true }).click();
   const toggle = page.getByRole('switch', { name: '加载状态' });
   await expect(toggle).not.toBeChecked();
   await toggle.click();
   await expect(recent.locator('[data-slot="skeleton"]').first()).toBeVisible();
   await expect(page.locator('.session-actions [aria-busy="true"] .animate-spin')).toBeVisible();
-  await page.getByRole('radio', { name: '空数据', exact: true }).click();
-  await expect(page.getByRole('radio', { name: '空数据', exact: true })).toHaveAttribute(
-    'aria-checked',
+  await page.getByRole('button', { name: '空数据', exact: true }).click();
+  await expect(page.getByRole('button', { name: '空数据', exact: true })).toHaveAttribute(
+    'aria-pressed',
     'true',
   );
   await expect(toggle).toBeChecked();
@@ -156,6 +159,12 @@ for (const { width, height, x, y, side, edge, theme } of [
         sessionStorage.setItem('brokenarrow:development-tool-position', JSON.stringify({ x, y })),
       { x, y },
     );
+    let releaseBootstrap!: () => void;
+    const bootstrap = new Promise<void>((resolve) => (releaseBootstrap = resolve));
+    await page.route('**/__fixtures/rpc', async (route) => {
+      if (route.request().postDataJSON().method === 'app.bootstrap') await bootstrap;
+      await route.continue();
+    });
     await page.goto('/#archive/match/9485138');
     const tools = page.getByRole('button', { name: '开发工具', exact: true });
     await tools.click();
@@ -188,10 +197,12 @@ for (const { width, height, x, y, side, edge, theme } of [
     await expect(expired).not.toBeChecked();
     const stale = page
       .locator('.match-detail-page')
-      .getByText('BATrace 暂不可用，正在显示缓存的对局数据。');
+      .getByText('对局数据暂时无法更新，正在显示缓存。');
     await expired.click();
     await expect(expired).toBeChecked();
+    releaseBootstrap();
     await expect(stale).toBeVisible();
+    await expect(expired).toBeFocused();
     await expired.click();
     await expect(stale).toHaveCount(0);
     await page.keyboard.press('Escape');
@@ -199,3 +210,47 @@ for (const { width, height, x, y, side, edge, theme } of [
     await expect(tools).toBeFocused();
   });
 }
+
+test('automatic dev tools avoid pagination and respect manual placement', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto('/#archive');
+  const dock = page.locator('.development-tools-launcher');
+  const handle = dock.locator('.development-tools-handle');
+  const pager = page.locator('.results-pagination [data-slot=pagination]');
+  const next = pager.getByRole('link', { name: '下一页' });
+  await expect(next).toHaveAttribute('aria-disabled', 'false');
+  const clear = async () => {
+    const bounds = await dock.boundingBox();
+    if (!bounds) return false;
+    return pager.evaluate(
+      (p, d) =>
+        [...p.children].every((child) => {
+          const a = child.getBoundingClientRect();
+          return (
+            a.bottom <= d.y || a.top >= d.y + d.height || a.right <= d.x || a.left >= d.x + d.width
+          );
+        }),
+      bounds,
+    );
+  };
+  for (const width of [390, 320, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(clear).toBe(true);
+    await next.click();
+    await expect(pager.getByRole('status')).toContainText(
+      width === 390 ? '51' : width === 320 ? '101' : '151',
+    );
+  }
+  await handle.press('Shift+ArrowUp');
+  const pinned = await dock.boundingBox();
+  await page.reload();
+  await expect(next).toBeVisible();
+  await expect.poll(() => dock.boundingBox()).toEqual(pinned);
+  await handle.press('Home');
+  await expect.poll(clear).toBe(true);
+  await expect
+    .poll(() =>
+      page.evaluate(() => sessionStorage.getItem('brokenarrow:development-tool-position')),
+    )
+    .toBeNull();
+});

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -30,9 +30,11 @@ import { LoadingStatus } from '../../components/LoadingState';
 import { useApp } from '../../app/state';
 import { useRequest } from '../../hooks/useRequest';
 import { useI18n } from '../../hooks/useI18n';
+import { useCopyText } from '../../hooks/useCopyText';
 import { cn } from '@/lib/utils';
 import { eloChangeClass } from '@/lib/elo';
 import { MatchScoreboard } from './MatchScoreboard';
+import { archiveMatchHash } from './routes';
 import { MatchTimeline } from './MatchTimeline';
 import { matchMetricGroups, type MatchMetricGroup } from './detail-model';
 
@@ -55,20 +57,38 @@ export function MatchDetails({
   total?: number;
   renderDialog?: (content: ReactNode, actions: ReactNode) => ReactNode;
 }) {
-  const { api, access, state, openModal, notify } = useApp();
+  const { api, access, state, openModal, notify, recordingRetired } = useApp();
   const { t, locale } = useI18n();
+  const copyText = useCopyText();
   const request = useRequest<Match>();
   const replayRequest = useRequest<Replay[]>();
-  const [view, setView] = useState<MatchMetricGroup | 'timeline'>('core');
+  const [view, setView] = useState<MatchMetricGroup | 'timeline'>(() =>
+    !renderDialog &&
+    typeof location !== 'undefined' &&
+    location.hash === archiveMatchHash(matchId, true)
+      ? 'timeline'
+      : 'core',
+  );
+  useEffect(() => {
+    if (renderDialog) return;
+    const navigate = () => {
+      if (location.hash === archiveMatchHash(matchId, true)) setView('timeline');
+    };
+    window.addEventListener('hashchange', navigate);
+    return () => window.removeEventListener('hashchange', navigate);
+  }, [renderDialog, matchId]);
   const [timelineRefresh, setTimelineRefresh] = useState(0);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
-  const togglePlayer = (id: string) =>
-    setExpanded((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const togglePlayer = useCallback(
+    (id: string) =>
+      setExpanded((current) => {
+        const next = new Set(current);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      }),
+    [],
+  );
   const heading = useRef<HTMLHeadingElement>(null);
   const localRequest = !/^\d+$/.test(matchId);
   useEffect(() => {
@@ -79,6 +99,7 @@ export function MatchDetails({
     );
   }, [api, matchId, localRequest, request.load]);
   useEffect(() => {
+    if (recordingRetired) return;
     void replayRequest.load(
       async () =>
         localRequest
@@ -86,12 +107,13 @@ export function MatchDetails({
           : (await api.invoke('replays.list', null)).filter((replay) => replay.fid === matchId),
       true,
     );
-  }, [api, matchId, localRequest, state.replaysRevision, replayRequest.load]);
+  }, [api, matchId, localRequest, recordingRetired, state.replaysRevision, replayRequest.load]);
   const archivePage = !renderDialog;
   useEffect(() => {
-    if (archivePage) heading.current?.focus({ preventScroll: true });
+    if (archivePage && !document.activeElement?.closest('[data-development-layer]'))
+      heading.current?.focus({ preventScroll: true });
   }, [archivePage, matchId]);
-  const match = request.data ?? summary ?? null;
+  const match = request.data ?? summary ?? request.previewData ?? null;
   const localOnly = match ? !match.fid : localRequest;
   const remoteFid = match?.fid || (!localRequest ? matchId : null);
   const canOpenBatrace = !localOnly && !!remoteFid && match?.mode !== 'pve';
@@ -105,20 +127,12 @@ export function MatchDetails({
     if (localOnly) return;
     setTimelineRefresh((version) => version + 1);
     void request.load(() => api.invoke('matches.detail', { fid: remoteFid!, force: true }), true);
+    if (recordingRetired) return;
     void replayRequest.load(
       async () =>
         (await api.invoke('replays.list', null)).filter((replay) => replay.fid === remoteFid),
       true,
     );
-  };
-  const copyId = async () => {
-    try {
-      if (!remoteFid) return;
-      await navigator.clipboard.writeText(remoteFid);
-      notify(t('copied'));
-    } catch (error) {
-      notify(errorMessage(error), true);
-    }
   };
   const batraceAction = (
     <Button
@@ -172,14 +186,18 @@ export function MatchDetails({
       )}
       {localOnly && <Notice>{t('matchLocalOnlyHint')}</Notice>}
       <div className="match-overview flex justify-between items-start gap-4">
-        <div className="match-identity min-w-0 ps-2">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="match-identity min-w-0 flex-1 ps-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 @max-[26rem]/match-detail:flex-col @max-[26rem]/match-detail:items-start">
             <h2
               ref={heading}
               tabIndex={-1}
-              className="min-w-0 text-[1.75rem] font-semibold leading-tight wrap-anywhere match-detail-max-36:text-[1.375rem]"
+              className="min-w-0 max-w-full text-[1.75rem] font-semibold leading-tight wrap-anywhere match-detail-max-36:text-[1.375rem]"
             >
-              {!match && loading ? <Skeleton className="h-8 w-48 max-w-full" /> : match?.map || '—'}
+              {!match && loading ? (
+                <Skeleton className="h-[1.25em] w-36 max-w-full" />
+              ) : (
+                match?.map || '—'
+              )}
             </h2>
             <div className="flex items-center gap-1 text-muted-foreground text-xs">
               {localOnly ? (
@@ -191,7 +209,7 @@ export function MatchDetails({
                     variant="ghost"
                     size="icon-xs"
                     aria-label={t('matchCopyId')}
-                    onClick={() => void copyId()}
+                    onClick={() => remoteFid && void copyText(remoteFid)}
                   >
                     <Copy aria-hidden="true" />
                   </TooltipButton>
@@ -237,16 +255,24 @@ export function MatchDetails({
             </span>
           </div>
         </div>
-        <div className="match-outcome flex min-w-0 max-w-[45%] flex-col text-right wrap-anywhere items-end gap-1.5 [&>strong]:flex [&>strong]:items-baseline [&>strong]:gap-1.5 [&>strong]:text-[1.875rem] [&>strong]:font-semibold [&>strong]:tabular-nums [&_strong>span]:text-[0.75rem] [&_strong>span]:text-muted-foreground [&_strong>span]:font-normal">
+        <div className="match-outcome flex shrink-0 flex-col items-end gap-1.5 text-right whitespace-nowrap @max-[34rem]/match-detail:[&>strong]:text-[1.375rem] @max-[24rem]/match-detail:[&>strong]:flex-col @max-[24rem]/match-detail:[&>strong]:items-end @max-[24rem]/match-detail:[&>strong]:gap-0 [&>strong]:flex [&>strong]:items-baseline [&>strong]:gap-1.5 [&>strong]:text-[1.875rem] [&>strong]:font-semibold [&>strong]:tabular-nums [&_strong>span]:text-[0.75rem] [&_strong>span]:text-muted-foreground [&_strong>span]:font-normal">
           <strong className={eloChangeClass(delta)}>
-            {delta === null && loading ? <Skeleton className="h-9 w-24" /> : formatDelta(delta)}
+            {!match && loading ? <Skeleton className="h-[1em] w-[3.2em]" /> : formatDelta(delta)}
             <span>ELO</span>
           </strong>
         </div>
       </div>
       <Tabs
         value={view}
-        onValueChange={(value) => setView(value as typeof view)}
+        onValueChange={(value) => {
+          setView(value as typeof view);
+          if (
+            !renderDialog &&
+            value !== 'timeline' &&
+            location.hash === archiveMatchHash(matchId, true)
+          )
+            history.replaceState(history.state, '', archiveMatchHash(matchId));
+        }}
         className="min-w-0 gap-3"
       >
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
@@ -286,7 +312,6 @@ export function MatchDetails({
                   ` · ${replay.uploaderName || teamLabel(replay.teamId)}`}
               </Button>
             ))}
-            {!replayRequest.data && replayRequest.pending && <Skeleton className="h-8 w-28" />}
             {archivePage && batraceAction}
           </div>
         </div>
@@ -295,29 +320,28 @@ export function MatchDetails({
             {t('matchReplayError')}: {replayRequest.error}
           </Notice>
         )}
-        {(Object.keys(matchMetricGroups) as MatchMetricGroup[]).map((value) => (
-          <TabsContent key={value} value={value} className="min-w-0">
-            <section className="match-players" aria-label={t('matchScoreboard')}>
-              {match?.players.length || loading ? (
-                <MatchScoreboard
-                  match={match}
-                  titles={titles}
-                  group={value}
-                  loading={loading}
-                  expanded={expanded}
-                  onTogglePlayer={togglePlayer}
-                />
-              ) : (
-                <Empty>{t('noMatchStatistics')}</Empty>
-              )}
-            </section>
-          </TabsContent>
-        ))}
+        <TabsContent value={view === 'timeline' ? 'core' : view} className="min-w-0">
+          <section className="match-players" aria-label={t('matchScoreboard')}>
+            {match?.players.length || loading ? (
+              <MatchScoreboard
+                match={match}
+                titles={titles}
+                group={view === 'timeline' ? 'core' : view}
+                loading={loading}
+                expanded={expanded}
+                onTogglePlayer={togglePlayer}
+              />
+            ) : (
+              <Empty>{t('noMatchStatistics')}</Empty>
+            )}
+          </section>
+        </TabsContent>
         <TabsContent value="timeline" className="min-w-0">
           <MatchTimeline
             key={matchId}
             fid={localRequest ? null : matchId}
             mode={match?.fid === matchId ? match.mode : undefined}
+            duration={match?.durationSec}
             refreshVersion={timelineRefresh}
           />
         </TabsContent>
@@ -343,7 +367,7 @@ export function MatchDetails({
               className="match-detail-navigation flex shrink-0 items-center gap-1 @max-[24rem]/topbar:gap-0"
             >
               {position !== undefined && total !== undefined && (
-                <span className="mr-1 text-xs text-muted-foreground tabular-nums whitespace-nowrap @max-[23rem]/topbar:sr-only">
+                <span className="mr-1 text-xs text-muted-foreground tabular-nums whitespace-nowrap @max-[24rem]/topbar:sr-only">
                   {position > 0 ? `${position} / ${total}` : '—'}
                 </span>
               )}

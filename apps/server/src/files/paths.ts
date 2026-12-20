@@ -1,12 +1,12 @@
-import { resolve, sep, join } from 'node:path';
+import { dirname, resolve, join } from 'node:path';
 import { constants } from 'node:fs';
 import { writeFile, rename, unlink, mkdir, link, copyFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { filename, object } from '@ba/shared';
 export function childPath(root: string, name: string, extension?: string): string {
-  const full = resolve(root, filename(name, extension)),
-    base = resolve(root) + sep;
-  if (!full.startsWith(base)) throw new Error('Path escapes its directory');
+  const base = resolve(root);
+  const full = resolve(base, filename(name, extension));
+  if (dirname(full) !== base) throw new Error('Path escapes its directory');
   return full;
 }
 export async function atomicWrite(

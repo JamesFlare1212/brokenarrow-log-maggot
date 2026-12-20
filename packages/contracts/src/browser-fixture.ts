@@ -21,6 +21,8 @@ const methods = new Set<RpcMethod>([
   'matches.delete',
   'bans.list',
   'bans.sync',
+  'bans.traces',
+  'players.statistics',
   'accounts.list',
   'accounts.delete',
   'decks.list',

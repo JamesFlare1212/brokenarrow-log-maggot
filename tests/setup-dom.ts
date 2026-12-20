@@ -1,6 +1,11 @@
 import { vi } from 'vitest';
 
 if (typeof window !== 'undefined') {
+  if (!window.CSS?.escape) {
+    const { default: escape } = await import('css.escape');
+    Object.defineProperty(window, 'CSS', { configurable: true, value: { ...window.CSS, escape } });
+  }
+  window.CSS.supports ??= () => false;
   const getBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
   HTMLElement.prototype.getBoundingClientRect = function () {
     return this.classList.contains('recharts-responsive-container')
@@ -36,6 +41,16 @@ if (typeof window !== 'undefined') {
         }
       },
     });
+  HTMLElement.prototype.showPopover ??= function () {};
+  HTMLElement.prototype.hidePopover ??= function () {};
+  HTMLDialogElement.prototype.showModal ??= function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close ??= function () {
+    this.open = false;
+    this.dispatchEvent(new Event('close'));
+  };
+  Element.prototype.getAnimations ??= () => [];
   HTMLElement.prototype.hasPointerCapture ??= () => false;
   HTMLElement.prototype.setPointerCapture ??= () => {};
   HTMLElement.prototype.releasePointerCapture ??= () => {};

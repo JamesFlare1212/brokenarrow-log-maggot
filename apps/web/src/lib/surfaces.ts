@@ -1,18 +1,35 @@
 import { cn } from './utils';
 
+export const detailShapeClasses = 'rounded-(--radius-detail) [corner-shape:squircle]';
+export const controlShapeClasses = 'rounded-(--radius-control) [corner-shape:squircle]';
+export const contentShapeClasses = 'rounded-(--radius-content) [corner-shape:squircle]';
 export const panelShapeClasses = 'rounded-(--radius-panel) [corner-shape:squircle]';
+export const inheritedShapeClasses = 'rounded-[inherit] [corner-shape:inherit]';
+
+export const segmentedControlClasses =
+  'items-center gap-0.5 border border-border [--segment-padding:--spacing(0.5)] p-(--segment-padding) rounded-[calc(var(--radius-control)+var(--segment-padding)+var(--frame-stroke))] [corner-shape:squircle]';
+
+export const actionFrameClasses =
+  '[--action-padding:--spacing(1)] p-(--action-padding) rounded-[calc(var(--control-standard-radius)+var(--action-padding)+var(--frame-stroke))] [corner-shape:squircle]';
 
 export const glassMaterialClasses =
   'shadow-(--glass-shadow) backdrop-blur-(--glass-blur) backdrop-saturate-(--glass-saturation)';
 
-export const glassOverlaySurfaceClasses = cn(
+const overlayMaterialClasses = cn(
   glassMaterialClasses,
-  'rounded-xl bg-popover text-popover-foreground ring-1 ring-(--glass-border)',
+  'bg-popover text-popover-foreground ring-1 ring-(--glass-border)',
 );
+
+export const glassOverlaySurfaceClasses = cn(overlayMaterialClasses, contentShapeClasses);
 
 export const glassMenuSurfaceClasses = cn(
-  glassOverlaySurfaceClasses,
-  'rounded-[calc(var(--radius-md)+var(--spacing))]',
+  overlayMaterialClasses,
+  '[--menu-padding:--spacing(1)]',
+  'rounded-[calc(var(--control-compact-radius)+var(--menu-padding))] [corner-shape:squircle]',
 );
 
-export const glassTooltipSurfaceClasses = cn(glassOverlaySurfaceClasses, 'bg-(--glass-surface)');
+export const glassTooltipSurfaceClasses = cn(
+  overlayMaterialClasses,
+  controlShapeClasses,
+  'bg-(--glass-surface)',
+);

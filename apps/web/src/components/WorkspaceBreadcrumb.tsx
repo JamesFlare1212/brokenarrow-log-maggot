@@ -27,7 +27,7 @@ export function WorkspaceBreadcrumb() {
     : 'workspace-max-36:hidden';
   return (
     <Breadcrumb className="min-w-0" aria-label={t('breadcrumb')}>
-      <BreadcrumbList className={detail?.compactLabel ? '@max-[24rem]/topbar:gap-0.5' : undefined}>
+      <BreadcrumbList className={detail?.compactLabel ? '@max-[32rem]/topbar:gap-0.5' : undefined}>
         {page !== 'current' && (
           <>
             <BreadcrumbItem className={cn('shrink-0 whitespace-nowrap', homeVisibility)}>
@@ -52,8 +52,8 @@ export function WorkspaceBreadcrumb() {
             >
               {page === 'archive' ? (
                 <>
-                  <span className="@max-[24rem]/topbar:hidden">{t('archive')}</span>
-                  <span className="hidden @max-[24rem]/topbar:inline">{t('archiveShort')}</span>
+                  <span className="@max-[32rem]/topbar:hidden">{t('archive')}</span>
+                  <span className="hidden @max-[32rem]/topbar:inline">{t('archiveShort')}</span>
                 </>
               ) : (
                 t(panelLabelKey(page))
@@ -67,11 +67,11 @@ export function WorkspaceBreadcrumb() {
           <>
             <BreadcrumbSeparator className="shrink-0" />
             <BreadcrumbItem className="min-w-0">
-              <BreadcrumbPage aria-label={detail.label}>
+              <BreadcrumbPage aria-label={detail.label} title={detail.label}>
                 {detail.compactLabel ? (
                   <>
-                    <span className="@max-[38rem]/topbar:hidden">{detail.label}</span>
-                    <span className="hidden @max-[38rem]/topbar:inline">{detail.compactLabel}</span>
+                    <span className="@max-[52rem]/topbar:hidden">{detail.label}</span>
+                    <span className="hidden @max-[52rem]/topbar:inline">{detail.compactLabel}</span>
                   </>
                 ) : (
                   detail.label

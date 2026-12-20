@@ -12,9 +12,11 @@ import { existsSync } from 'node:fs';
 import electronUpdater from 'electron-updater';
 import { join, resolve } from 'node:path';
 import { mkdir } from 'node:fs/promises';
-import { Application, type Platform } from '@ba/server';
+import { Application, gameReplayDirectory, type Platform } from '@ba/server';
 import {
   rpcSchemas,
+  blocksUpdateInstall,
+  isRecordingRetired,
   windowThemeColorsSchema,
   type RpcMethod,
   type RecordingCodec,
@@ -27,12 +29,14 @@ import { UpdateController } from './updates/controller';
 import { readInstallRecord, writeInstallRecord } from './updates/install-record';
 import { sampleAnalyticsRuntime } from './analytics-runtime';
 app.commandLine.appendSwitch('disable-quic');
-protocol.registerSchemesAsPrivileged([
-  {
-    scheme: 'ba-replay',
-    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
-  },
-]);
+const recordingRetired = isRecordingRetired(app.getVersion());
+if (!recordingRetired)
+  protocol.registerSchemesAsPrivileged([
+    {
+      scheme: 'ba-replay',
+      privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
+    },
+  ]);
 if (process.env.BA_USER_DATA) app.setPath('userData', resolve(process.env.BA_USER_DATA));
 let window: BrowserWindow | null = null,
   service: Application | null = null,
@@ -49,12 +53,41 @@ const windowColors = {
   dark: { color: '#0a0a0a', symbolColor: '#fafafa' },
 };
 function canInstallUpdate(): boolean {
-  const match = service?.parser.snapshot().current;
   return (
     !quitting &&
-    !(match && !match.endedAt) &&
-    !['starting', 'recording', 'stopping'].includes(recordings?.status().phase ?? 'idle')
+    !!service &&
+    !blocksUpdateInstall(service.parser.snapshot(), service.watcher.status(), recordings?.status())
   );
+}
+function initializeRecordings(
+  root: string,
+  userDir: string,
+  emit: (event: Parameters<Application['event']>[0]) => void,
+): NonNullable<Platform['recordings']> {
+  const protocol = new ReplayProtocol();
+  protocol.register();
+  replays = protocol;
+  const controller = new RecordingController(
+    join(__dirname, 'recorder-preload.cjs'),
+    join(root, 'apps/web/dist/recorder.html'),
+    () => service?.files.dir() || join(userDir, 'replays'),
+    (recording) => emit({ type: 'recording', recording }),
+    (name, duration, match) => {
+      service?.db.setState('replay:' + name, { duration, map: match.map, fid: match.fid });
+      emit({ type: 'replays' });
+    },
+    (sessionId, dataUrl, hasAudio) => emit({ type: 'preview', sessionId, dataUrl, hasAudio }),
+  );
+  recordings = controller;
+  return {
+    status: () => controller.status(),
+    start: (match, config, test) => controller.start(match, config, test),
+    stop: (match) => controller.stop(match),
+    abort: () => controller.abort(),
+    displays: () => controller.displays(),
+    thumbnail: (id) => controller.thumbnail(id),
+    playback: async (path) => protocol.url(path),
+  };
 }
 async function start(): Promise<void> {
   const root = resolve(__dirname, '../../..'),
@@ -82,6 +115,9 @@ async function start(): Promise<void> {
     emit: (state) => emit({ type: 'updates', updates: state }),
     canInstall: canInstallUpdate,
     prepareInstall: async (targetVersion) => {
+      await service?.watcher.poll();
+      if (!canInstallUpdate())
+        throw new Error('A match or recording started. Install after it finishes.');
       await writeInstallRecord(installRecord, app.getVersion(), targetVersion);
       if (!canInstallUpdate())
         throw new Error('A match or recording started. Install after it finishes.');
@@ -100,21 +136,8 @@ async function start(): Promise<void> {
       app.exit(1);
     },
   });
-  replays = new ReplayProtocol();
-  replays.register();
-  recordings = new RecordingController(
-    join(__dirname, 'recorder-preload.cjs'),
-    join(root, 'apps/web/dist/recorder.html'),
-    () => service?.files.dir() || join(userDir, 'replays'),
-    (recording) => emit({ type: 'recording', recording }),
-    (name, duration, match) => {
-      service?.db.setState('replay:' + name, { duration, map: match.map, fid: match.fid });
-      emit({ type: 'replays' });
-    },
-    (sessionId, dataUrl, hasAudio) => emit({ type: 'preview', sessionId, dataUrl, hasAudio }),
-  );
-  const nativeRecordings = recordings;
   const platform: Platform = {
+    gameReplayDirectory: gameReplayDirectory(app.getPath('home')),
     analytics: {
       enabled:
         app.isPackaged &&
@@ -149,15 +172,7 @@ async function start(): Promise<void> {
     notify: (title, body) => {
       if (!smoke && Notification.isSupported()) new Notification({ title, body }).show();
     },
-    recordings: {
-      status: () => nativeRecordings.status(),
-      start: (match, config, test) => nativeRecordings.start(match, config, test),
-      stop: (match) => nativeRecordings.stop(match),
-      abort: () => nativeRecordings.abort(),
-      displays: () => nativeRecordings.displays(),
-      thumbnail: (id) => nativeRecordings.thumbnail(id),
-      playback: async (path) => replays?.url(path) || '',
-    },
+    recordings: recordingRetired ? undefined : initializeRecordings(root, userDir, emit),
   };
   service = new Application(
     userDir,
@@ -240,11 +255,11 @@ async function start(): Promise<void> {
         };
         document.querySelector('.app-dialog .dialog-footer button')?.click();
         await waitFor(() => !document.querySelector('.app-dialog'));
-        document.querySelector('.nav-item[aria-label="对局录像"], .nav-item[aria-label="Recordings"]').click();
-        const settings = await waitFor(() => Array.from(document.querySelectorAll('button'))
-          .find(button => ['录像设置', 'Recording settings'].includes(button.textContent.trim())));
-        settings.click();
-        const dialog = await waitFor(() => document.querySelector('.recording-settings-dialog'));
+        document.querySelector('.nav-item[aria-label="对局档案"], .nav-item[aria-label="Match archive"]').click();
+        const addMatch = await waitFor(() => Array.from(document.querySelectorAll('button'))
+          .find(button => ['收录对局', 'Add match'].includes(button.textContent.trim())));
+        addMatch.click();
+        const dialog = await waitFor(() => document.querySelector('.app-dialog:has(.add-match-form)'));
         dialog.style.width = 'calc(100% - 3rem)';
         dialog.style.maxWidth = 'none';
         dialog.style.height = '100svh';
@@ -277,13 +292,13 @@ async function start(): Promise<void> {
         const actionsBounds = actions.getBoundingClientRect();
         const toolbarStyle = getComputedStyle(toolbar);
         const separatorWidth = parseFloat(toolbarStyle.borderBottomWidth);
-        const dialog = document.querySelector('.recording-settings-dialog');
+        const dialog = document.querySelector('.app-dialog:has(.add-match-form)');
         const dialogBounds = dialog.getBoundingClientRect();
         const backdrop = document.querySelector('[data-slot="dialog-overlay"]');
         const backdropBounds = backdrop.getBoundingClientRect();
         const headerTarget = document.elementFromPoint(
           toolbarBounds.left + 8, toolbarBounds.top + toolbarBounds.height / 2);
-        const close = dialog.querySelector('[data-slot="dialog-close"]');
+        const close = dialog.querySelector('button[aria-label="关闭"], button[aria-label="Close"]');
         const closeBounds = close.getBoundingClientRect();
         const closeTarget = document.elementFromPoint(
           closeBounds.x + closeBounds.width / 2, closeBounds.y + closeBounds.height / 2);

@@ -6,22 +6,11 @@ import { useI18n } from '@/hooks/useI18n';
 import { useRequest } from '@/hooks/useRequest';
 import { Empty, Notice } from '@/components/ui';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
+import { TimelineLoading } from '../timeline/TimelineLoading';
 import { LoadingStatus } from '@/components/LoadingState';
 
-const TimelineView = lazy(() =>
-  import('../timeline/TimelineView').then((module) => ({ default: module.TimelineView })),
-);
-
-function TimelineLoading() {
-  return (
-    <div className="flex flex-col gap-4" data-testid="timeline-loading">
-      <LoadingStatus />
-      <Skeleton className="h-64 w-full" />
-      <Skeleton className="h-32 w-full" />
-    </div>
-  );
-}
+const loadView = () => import('../timeline/TimelineView');
+const TimelineView = lazy(() => loadView().then((module) => ({ default: module.TimelineView })));
 
 export function timelineScrollContainer(element: HTMLElement): HTMLElement | null {
   let container: HTMLElement | null = element.parentElement;
@@ -35,10 +24,12 @@ export function timelineScrollContainer(element: HTMLElement): HTMLElement | nul
 export function MatchTimeline({
   fid,
   mode,
+  duration,
   refreshVersion = 0,
 }: {
   fid: string | null;
   mode?: Mode;
+  duration?: number | null;
   refreshVersion?: number;
 }) {
   const { api } = useApp();
@@ -58,23 +49,46 @@ export function MatchTimeline({
       request.invalidate();
       return;
     }
-    void request.load(() => api.invoke('matches.timeline', { fid: fid!, force }), force);
+    void loadView().catch(() => {});
+    let current = true;
+    void request
+      .load(
+        () =>
+          api.invoke('matches.timeline', {
+            fid: fid!,
+            force,
+            ...(force && { includeStream: true }),
+          }),
+        force,
+      )
+      .then((result) => {
+        if (current && result?.data?.streamStatus === 'deferred')
+          void request.load(
+            () => api.invoke('matches.timeline', { fid: fid!, force: false, includeStream: true }),
+            true,
+          );
+      });
+    return () => {
+      current = false;
+    };
   }, [api, fid, supported, refreshVersion, request.load, request.invalidate]);
   const reload = () => {
     if (supported)
       void request.load(
-        () => api.invoke('matches.timeline', { fid: fid!, force: true }),
+        () => api.invoke('matches.timeline', { fid: fid!, force: true, includeStream: true }),
         !!request.data,
       );
   };
-  const result = request.data;
+  const result = request.data ?? request.previewData;
   const reason = !fid
     ? 'matchTimelineLocalUnavailable'
     : mode === 'pve' || result?.reason === 'unsupported-mode'
       ? 'matchTimelineUnsupported'
-      : result?.reason === 'invalid-time'
-        ? 'matchTimelineInvalidTime'
-        : 'matchTimelineMissingData';
+      : result?.reason === 'replay-unavailable'
+        ? 'timeline.unavailable'
+        : result?.reason === 'invalid-time'
+          ? 'matchTimelineInvalidTime'
+          : 'matchTimelineMissingData';
   const ready =
     supported &&
     result?.status === 'ready' &&
@@ -99,7 +113,7 @@ export function MatchTimeline({
         </Notice>
       )}
       {supported && !result && !request.error ? (
-        <TimelineLoading />
+        <TimelineLoading duration={duration} />
       ) : !ready && (!supported || !!result) ? (
         <Empty
           description={t(reason)}
@@ -117,11 +131,13 @@ export function MatchTimeline({
       ) : null}
       {ready && result?.data && (
         <>
-          {request.pending && <LoadingStatus />}
+          {request.pending && result.data.streamStatus !== 'deferred' && <LoadingStatus />}
           {result.source === 'stale' && <Notice>{t('matchTimelineCached')}</Notice>}
-          <Suspense fallback={<TimelineLoading />}>
+          <Suspense fallback={<TimelineLoading duration={duration} />}>
             <TimelineView
-              key={`${fid}:${result.updatedAt ?? 'unknown'}`}
+              key={fid}
+              onRetry={reload}
+              pending={request.pending}
               data={result.data}
               scrollContainer={scrollContainer}
             />

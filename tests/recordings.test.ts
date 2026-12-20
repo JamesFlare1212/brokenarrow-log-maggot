@@ -110,7 +110,7 @@ function match(fid: string | null = '123'): Match {
 function bytes(text: string): ArrayBuffer {
   return new TextEncoder().encode(text).buffer as ArrayBuffer;
 }
-async function controller() {
+async function controller(directory?: () => string) {
   const dir = await temp(),
     changed = vi.fn(),
     saved = vi.fn(),
@@ -118,13 +118,47 @@ async function controller() {
   const value = new RecordingController(
     'fixture-preload',
     'fixture-recorder',
-    () => dir,
+    directory ?? (() => dir),
     changed,
     saved,
     previewed,
   );
   controllers.push(value);
   return { value, dir, changed, saved, previewed };
+}
+async function recordingApplication(selected: Promise<string | null> = Promise.resolve(null)) {
+  let app: Application;
+  const capture = await controller(() => app.files.dir());
+  const { dir, value } = capture;
+  app = new Application(
+    dir,
+    {
+      version: '4.6.2',
+      http: {
+        offline: true,
+        fetch: async () => {
+          throw new Error('Unexpected network request');
+        },
+      },
+      selectDirectory: () => selected,
+      detectLogDirectory: async () => '',
+      openPath: async () => {},
+      openExternal: async () => {},
+      notify: () => {},
+      recordings: {
+        status: () => value.status(),
+        start: (match, config, test) => value.start(match, config, test),
+        stop: (match) => value.stop(match),
+        abort: () => value.abort(),
+        displays: () => value.displays(),
+        thumbnail: (id) => value.thumbnail(id),
+        playback: async () => '',
+      },
+    },
+    () => {},
+    false,
+  );
+  return { app, ...capture };
 }
 async function start(value: RecordingController, current = match()) {
   await value.start(current, configSchema.parse({}));
@@ -201,6 +235,26 @@ describe('recording display discovery', () => {
     ]);
   });
 
+  it('previews and captures the screen under the cursor, unless a screen is explicitly selected', async () => {
+    const other = {
+      ...source,
+      id: 'screen:2:0',
+      display_id: '',
+      thumbnail: { toDataURL: () => 'other' },
+    };
+    electron.getSources.mockResolvedValue([other, source]);
+    const { value } = await controller();
+    for (const [id, expected] of [
+      ['', source],
+      [other.id, other],
+    ] as const) {
+      expect(await value.thumbnail(id)).toBe(expected.thumbnail.toDataURL());
+      await value.start(match(), configSchema.parse({ replayDisplayId: id }));
+      expect(value.config(electron.windows.at(-1)!.webContents.id).sourceId).toBe(expected.id);
+      await value.abort();
+    }
+  });
+
   it('retains the capture source name when no monitor metadata is available', async () => {
     electron.getAllDisplays.mockReturnValue([]);
     const { value } = await controller();
@@ -241,37 +295,10 @@ describe('recording lifecycle and IPC ownership', () => {
   it.each([false, true])(
     'disables recording through the application during startup or capture (ready=%s)',
     async (ready) => {
-      const { value, dir } = await controller();
+      const { value, dir, app } = await recordingApplication();
+      app.db.updateConfig({ replaySaveDir: dir });
       const sources = deferred<(typeof source)[]>();
       electron.getSources.mockReturnValueOnce(sources.promise);
-      const app = new Application(
-        dir,
-        {
-          version: '4.5.1',
-          http: {
-            offline: true,
-            fetch: async () => {
-              throw new Error('Recording regression must remain offline');
-            },
-          },
-          selectDirectory: async () => null,
-          detectLogDirectory: async () => '',
-          openPath: async () => {},
-          openExternal: async () => {},
-          notify: () => {},
-          recordings: {
-            status: () => value.status(),
-            start: (match, config, test) => value.start(match, config, test),
-            stop: (match) => value.stop(match),
-            abort: () => value.abort(),
-            displays: () => value.displays(),
-            thumbnail: (id) => value.thumbnail(id),
-            playback: async () => '',
-          },
-        },
-        () => {},
-        false,
-      );
       const starting = value.start(match(), configSchema.parse({}));
       try {
         await vi.waitFor(() => expect(electron.getSources).toHaveBeenCalledTimes(1));
@@ -311,6 +338,75 @@ describe('recording lifecycle and IPC ownership', () => {
       }
     },
   );
+
+  it('keeps a test clip visible through startup, recording and saving; moves it only after finalization', async () => {
+    const selected = deferred<string>();
+    const { value, app, dir } = await recordingApplication(selected.promise);
+    const from = app.files.dir(),
+      to = join(dir, 'new');
+    const picker = app.invoke('directory.select', { kind: 'replays' });
+    const sources = deferred<(typeof source)[]>();
+    electron.getSources.mockReturnValueOnce(sources.promise);
+    const starting = app.invoke('replays.test', null);
+    const blocked = async () => {
+      await expect(app.invoke('replays.move', { from, to })).rejects.toThrow(
+        /recording is already active/i,
+      );
+      await expect(app.invoke('config.update', { replaySaveDir: to })).rejects.toThrow(
+        /recording is already active/i,
+      );
+      expect(app.files.dir()).toBe(from);
+    };
+    try {
+      await vi.waitFor(() => expect(value.status().phase).toBe('starting'));
+      await blocked();
+      selected.resolve(to);
+      expect(await picker).toBeNull();
+      sources.resolve([source]);
+      await starting;
+      const sender = electron.windows.at(-1)!.webContents.id,
+        token = value.config(sender).sessionId;
+      value.ready(sender, token, false, 'h264');
+      await value.chunk(sender, token, 0, bytes('visible clip'));
+      await blocked();
+      expect(await app.invoke('replays.list', null)).toEqual([]);
+      await app.invoke('config.update', { lang: 'en' });
+      const stopping = value.stop();
+      expect(value.status().phase).toBe('stopping');
+      await blocked();
+      await value.finish(sender, token, 12, false);
+      await stopping;
+      const [clip] = await app.invoke('replays.list', null);
+      expect(clip?.test).toBe(true);
+      expect(await readFile(join(from, clip!.id), 'utf8')).toBe('visible clip');
+      expect(await app.invoke('replays.move', { from, to })).toEqual({ moved: 1, failed: [] });
+      expect(await app.invoke('replays.directory', null)).toEqual({ dir: to, count: 1 });
+      expect(await readFile(await app.files.path(clip!.id), 'utf8')).toBe('visible clip');
+    } finally {
+      sources.resolve([source]);
+      selected.resolve(to);
+      await starting.catch(() => {});
+      await value.abort();
+      await app.stop();
+    }
+  });
+
+  it('pins the output folder before asynchronous screen discovery', async () => {
+    const original = await temp(),
+      changed = await temp();
+    let selected = original;
+    const { value } = await controller(() => selected);
+    const starting = value.start(match(), configSchema.parse({}));
+    selected = changed;
+    await starting;
+    const sender = electron.windows.at(-1)!.webContents.id,
+      token = value.config(sender).sessionId;
+    value.ready(sender, token, false, 'h264');
+    await value.chunk(sender, token, 0, bytes('pinned'));
+    await value.finish(sender, token, 1, false);
+    expect(await readdir(original)).toHaveLength(1);
+    expect(await readdir(changed)).toEqual([]);
+  });
 
   it('does not resurrect a capture aborted while display discovery is pending', async () => {
     const { value, dir } = await controller();

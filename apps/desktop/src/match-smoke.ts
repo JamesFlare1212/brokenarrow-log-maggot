@@ -51,6 +51,7 @@ export async function verifyMatchDetails(window: BrowserWindow) {
           mergedTitlebar: pager?.querySelectorAll('button').length === 3 && !page.querySelector('.match-detail-navigation') && id.scrollWidth <= id.clientWidth + 1,
           nativeTitlebarSpace: !navigator.windowControlsOverlay?.visible || (getComputedStyle(dragTarget).webkitAppRegion === 'drag' && right - left >= 8 && actions.getBoundingClientRect().right < caption.right && Array.from(pager.querySelectorAll('button')).every(button => getComputedStyle(button).webkitAppRegion === 'no-drag')),
           route: location.hash.startsWith('#archive/match/'),
+          latestCapturedDetail: location.hash === '#archive/match/10205642' && page.querySelector('.match-scoreboard-grid').textContent.includes('JamesFlare') && page.querySelectorAll('.match-player-toggle').length === 10,
           scoreboard: teams.length >= 2 && Array.from(teams).every(team => team.querySelectorAll('thead th').length === 6),
           responsive: requiredWidths.every(Number.isFinite) && paired === fits &&
             (paired ? teamBounds[0].right + gap <= teamBounds[1].left + 1 :
@@ -80,9 +81,9 @@ export async function verifyMatchDetails(window: BrowserWindow) {
     }
     const interaction = await window.webContents.executeJavaScript(`(async () => {
       const page = document.querySelector('.match-detail-page');
-      const metricTab = page.querySelector('[data-testid="match-detail-views"] [role="tab"][data-state="inactive"]');
+      const metricTab = page.querySelector('[data-testid="match-detail-views"] [role="tab"][aria-selected="false"]');
       metricTab.focus();
-      metricTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      metricTab.click();
       await new Promise(resolve => requestAnimationFrame(resolve));
       const player = page.querySelector('.match-player-toggle');
       player.click();
@@ -107,7 +108,7 @@ export async function verifyMatchDetails(window: BrowserWindow) {
         }
         throw new Error('Archive action smoke did not initialize: ' + label);
       };
-      document.querySelector('.archive-panel [role="radio"][aria-label="列表视图"], .archive-panel [role="radio"][aria-label="List view"]').click();
+      document.querySelector('.archive-panel button[aria-pressed][aria-label="列表视图"], .archive-panel button[aria-pressed][aria-label="List view"]').click();
       const trigger = await waitFor('menu trigger', () => document.querySelector('.archive-table [data-menu-trigger]'));
       const table = document.querySelector('.archive-table table');
       const refresh = trigger.closest('[role="group"]').querySelector('button[aria-busy]');

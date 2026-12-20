@@ -189,11 +189,17 @@ export const rpcSchemas = {
   'matches.scan': empty,
   'matches.local': z.object({ id: z.string().min(1).max(128) }).strict(),
   'matches.detail': z.object({ fid: id, force: z.boolean().default(false) }),
-  'matches.timeline': z.object({ fid: id, force: z.boolean().default(false) }),
+  'matches.timeline': z.object({
+    fid: id,
+    force: z.boolean().default(false),
+    includeStream: z.boolean().optional(),
+  }),
   'matches.add': z.object({ fid: id }),
   'matches.delete': z.object({ id: z.string().min(1).max(128) }),
   'bans.list': z.object({ metOnly: z.boolean().default(false) }),
   'bans.sync': empty,
+  'bans.traces': z.object({ sync: z.boolean().optional(), id: id.optional() }).strict(),
+  'players.statistics': z.object({ force: z.boolean().optional() }).strict(),
   'accounts.list': empty,
   'accounts.delete': z.object({ id }),
   'decks.list': empty,
@@ -246,6 +252,8 @@ export interface RpcOutputs {
   'matches.delete': { removed: boolean };
   'bans.list': Ban[];
   'bans.sync': Ban[];
+  'bans.traces': { players: import('./models').CommunityTrace[]; checked: number; failed: number };
+  'players.statistics': import('./models').GameStatistics;
   'accounts.list': Account[];
   'accounts.delete': { removedMatches: number };
   'decks.list': DeckList;
@@ -280,6 +288,7 @@ export type AppEvent = (
       player: Player;
       info: MiniInfo | null;
       error: string | null;
+      cacheMiss?: true;
     }
   | { type: 'maggot'; requestId: string; id: string; done: number; scanned: number; total: number }
   | { type: 'matches' }

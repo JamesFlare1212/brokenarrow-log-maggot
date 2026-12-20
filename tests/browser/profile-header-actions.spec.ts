@@ -1,5 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Route } from '@playwright/test';
 import { BATRACE_ORIGIN } from '@ba/contracts';
+import { openRecordedProfile } from './recorded-matches';
 
 for (const [lang, width] of [
   ['zh', 1200],
@@ -21,15 +22,20 @@ for (const [lang, width] of [
       });
       await route.fulfill({ response, json: body });
     });
+    let pausePlot!: (route: Route) => void;
+    const blockedPlot = new Promise<Route>((resolve) => (pausePlot = resolve));
+    await page.route(/\/RatingTrendPlot\.tsx(?:\?|$)/, pausePlot);
     await page.goto('/#archive/match/9485138');
     const detail = page.locator('.match-detail-page');
     await detail
       .getByRole('button', { name: 'JamesFlare', exact: true })
       .click({ button: 'right', position: { x: 32, y: 14 } });
-    await page
-      .getByRole('menuitem', { name: lang === 'zh' ? '查看玩家资料' : 'View player profile' })
-      .click();
-    const header = page.locator('.profile-dialog [data-slot="dialog-header"]');
+    const view = page.getByRole('menuitem', {
+      name: lang === 'zh' ? '查看玩家资料' : 'View player profile',
+      exact: true,
+    });
+    const dialog = await openRecordedProfile(page, view, '75402', 'JamesFlare');
+    const header = dialog.locator('[data-slot="dialog-header"]');
     await expect(header).toBeVisible();
     await page.setViewportSize({ width, height: 800 });
     const label = lang === 'zh' ? '在 BATrace 查看玩家资料' : 'Open player profile on BATrace';
@@ -54,8 +60,10 @@ for (const [lang, width] of [
     await page.keyboard.press('Enter');
     const summary = await page.evaluate(() => navigator.clipboard.readText());
     const lines = summary.split(/\r?\n/);
-    expect(lines[0]).toBe('JamesFlare #75402 · ELO 1,995');
+    expect(lines[0]).toBe('JamesFlare #75402 · ELO 2,073');
     expect(summary).toContain(lang === 'zh' ? '最近一场：K/D' : 'Latest match: K/D');
     expect(lines.at(-1)).toBe(`${BATRACE_ORIGIN}/player/75402`);
+    await (await blockedPlot).continue();
+    await expect(page.locator('.profile-dialog .rating-trend-plot')).toBeVisible();
   });
 }

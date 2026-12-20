@@ -4,6 +4,7 @@ import {
   cloneElement,
   isValidElement,
   useId,
+  useLayoutEffect,
   useRef,
   type ComponentProps,
   type ReactElement,
@@ -137,6 +138,26 @@ export function Card({
 }
 
 const dialogOpeners = new WeakMap<Document, HTMLElement>();
+export function DialogActions({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      data-slot="dialog-actions"
+      className={cn(
+        'actions dialog-footer flex flex-wrap items-center justify-end gap-2',
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
 export function Dialog({
   open,
   onClose,
@@ -147,6 +168,7 @@ export function Dialog({
   banner,
   onBack,
   headerActions,
+  initialFocus,
   dismissible = true,
 }: {
   open: boolean;
@@ -158,15 +180,42 @@ export function Dialog({
   banner?: ReactNode;
   onBack?: () => void;
   headerActions?: ReactNode;
+  initialFocus?: ComponentProps<typeof DialogContent>['initialFocus'];
   dismissible?: boolean;
 }) {
   const { t } = useI18n();
-  const returnFocus = useRef<HTMLElement | null>(null);
   const autoFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (!open) return;
+    autoFocus.current = true;
+    queueMicrotask(() => {
+      autoFocus.current = false;
+    });
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement &&
+      active !== document.body &&
+      !active.closest('[role="dialog"]')
+    ) {
+      const trigger = active.closest('[role="menu"]')?.getAttribute('aria-labelledby');
+      dialogOpeners.set(document, (trigger ? document.getElementById(trigger) : null) ?? active);
+    }
+    return () =>
+      queueMicrotask(() => {
+        if (document.querySelector('[role="dialog"][data-open], [role="alertdialog"][data-open]'))
+          return;
+        const opener = dialogOpeners.get(document);
+        (opener?.isConnected ? opener : document.getElementById('main-content'))?.focus({
+          preventScroll: true,
+        });
+        dialogOpeners.delete(document);
+      });
+  }, [open]);
   return (
     <TooltipAutoFocusContext value={autoFocus}>
       <PrimitiveDialog
         open={open}
+        dismissible={dismissible}
         onOpenChange={(value) => {
           if (!value && dismissible) onClose();
         }}
@@ -178,42 +227,8 @@ export function Dialog({
           )}
           showCloseButton={false}
           aria-describedby={undefined}
-          onEscapeKeyDown={(event) => {
-            if (!dismissible) event.preventDefault();
-          }}
-          onPointerDownOutside={(event) => {
-            if (!dismissible) event.preventDefault();
-          }}
-          onOpenAutoFocus={() => {
-            autoFocus.current = true;
-            queueMicrotask(() => {
-              autoFocus.current = false;
-            });
-            returnFocus.current =
-              document.activeElement instanceof HTMLElement ? document.activeElement : null;
-            const active = returnFocus.current;
-            if (active && active !== document.body && !active.closest('[role="dialog"]')) {
-              const triggerId = active.closest('[role="menu"]')?.getAttribute('aria-labelledby');
-              dialogOpeners.set(
-                document,
-                (triggerId ? document.getElementById(triggerId) : null) ?? active,
-              );
-            }
-          }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            queueMicrotask(() => {
-              if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
-              const opener = dialogOpeners.get(document);
-              const target = opener?.isConnected
-                ? opener
-                : returnFocus.current?.isConnected
-                  ? returnFocus.current
-                  : document.getElementById('main-content');
-              target?.focus({ preventScroll: true });
-              dialogOpeners.delete(document);
-            });
-          }}
+          initialFocus={initialFocus}
+          finalFocus="none"
         >
           <DialogHeader className="flex-row items-center gap-2 px-4 py-2 [.panel-dialog>&]:px-[calc(var(--panel-dialog-inset)+var(--spacing))]">
             {onBack && (
@@ -226,21 +241,23 @@ export function Dialog({
             </DialogTitle>
             {headerActions}
             {dismissible && (
-              <DialogClose asChild>
-                <PrimitiveButton
-                  variant="ghost"
-                  size="icon"
-                  className="ml-auto"
-                  aria-label={t('close')}
-                >
-                  <X />
-                </PrimitiveButton>
+              <DialogClose
+                render={
+                  <PrimitiveButton
+                    variant="ghost"
+                    size="icon"
+                    className="ml-auto"
+                    aria-label={t('close')}
+                  />
+                }
+              >
+                <X />
               </DialogClose>
             )}
           </DialogHeader>
           <Separator />
           {banner}
-          <div className="dialog-body overscroll-contain [.profile-dialog>&]:gap-4 [.profile-dialog>&]:[scrollbar-gutter:stable] [.profile-dialog>&]:[padding-inline-end:max(0px,calc(var(--panel-dialog-inset)-var(--profile-scrollbar-gutter,0px)))] [.profile-dialog_&>*]:shrink-0 [.match-dialog>&]:[scrollbar-gutter:stable] [.panel-dialog>&]:p-(--panel-dialog-inset) viewport-max-767:p-4 flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-y-auto p-5">
+          <div className="dialog-body overscroll-contain [.profile-dialog>&]:gap-4 [.profile-dialog>&]:[scrollbar-gutter:stable] [.profile-dialog>&]:[padding-inline-end:max(0px,calc(var(--panel-dialog-inset)-var(--profile-scrollbar-gutter,0px)))] [.profile-dialog_&>*]:shrink-0 [.match-dialog>&]:[scrollbar-gutter:stable] flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-y-auto p-(--panel-dialog-inset)">
             {children}
           </div>
         </DialogContent>
@@ -351,7 +368,9 @@ export function Stats({
               {item.pending ? (
                 <>
                   <span className="sr-only">{t('loading')}</span>
-                  <Skeleton className="h-8 w-20" aria-hidden="true" />
+                  <span className="flex h-lh items-center" aria-hidden="true">
+                    <Skeleton className="h-[.8em] w-[3.5ch] max-w-full" />
+                  </span>
                 </>
               ) : (
                 item.value
@@ -452,9 +471,14 @@ export function Toggle({
   );
 }
 
-function menuItems(children: ReactNode): ReactElement<ComponentProps<typeof Button>>[] {
+type MenuAction = Pick<ComponentProps<typeof Button>, 'disabled' | 'variant'> & {
+  children?: ReactNode;
+  onClick?: () => void;
+};
+
+function menuItems(children: ReactNode): ReactElement<MenuAction>[] {
   return Children.toArray(children).flatMap((child) => {
-    if (!isValidElement<ComponentProps<typeof Button>>(child)) return [];
+    if (!isValidElement<MenuAction>(child)) return [];
     return child.type === Fragment ? menuItems(child.props.children) : [child];
   });
 }
@@ -471,24 +495,26 @@ export function Menu({
   const { t } = useI18n();
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button data-menu-trigger variant="ghost" size={size} aria-label={label || t('actions')}>
-          <Ellipsis />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        onCloseAutoFocus={(event) => {
-          if (document.querySelector('[role="alertdialog"]')) event.preventDefault();
-        }}
+      <DropdownMenuTrigger
+        render={
+          <Button
+            data-menu-trigger
+            variant="ghost"
+            size={size}
+            aria-label={label || t('actions')}
+          />
+        }
       >
+        <Ellipsis />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
         <DropdownMenuGroup>
           {menuItems(children).map((child, index) => (
             <DropdownMenuItem
               key={index}
               disabled={child.props.disabled}
               variant={child.props.variant === 'destructive' ? 'destructive' : 'default'}
-              onClick={child.props.onClick as ComponentProps<typeof DropdownMenuItem>['onClick']}
+              onSelect={() => void child.props.onClick?.()}
             >
               {child.props.children}
             </DropdownMenuItem>

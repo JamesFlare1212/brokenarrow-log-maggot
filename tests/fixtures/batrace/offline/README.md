@@ -1,6 +1,6 @@
 # Complete offline BATrace development archive
 
-This archive covers the people and match IDs referenced by the committed local GameLogs, original database fixture, static player-page fixture, and historical BATrace match corpus. Its target inventory includes 177 match IDs, the complete historical log rosters, and all participants in the recorded root match details and analyses. Each match has detail and analysis records; each player has basic information, analysis, and the ten most recent matches. The manifest accounts for every endpoint result, including recorded failures.
+This archive covers the people and match IDs referenced by the **October 31 capture** of the local GameLogs, original database fixture, static player-page fixture, and historical BATrace match corpus. Its target inventory includes 177 match IDs, the complete historical log rosters, and all participants in the recorded root match details and analyses. Each match has detail and analysis records; each player has basic information, analysis, and the ten most recent matches. The manifest accounts for every endpoint result, including recorded failures.
 
 The target set is fixed before capture. Recent-game summaries returned by player queries remain available for navigation. They do not recursively add their opponents to the target player inventory. The 329 original history records without a FID retain their local log evidence and cannot be looked up as remote matches.
 
@@ -24,7 +24,7 @@ remain unchanged as upstream evidence and are still replayed by raw client tests
 - `responses-*.json.gz` retain complete parsed endpoint results and the recorded request paths, timestamps, HTTP statuses, content types, and response bodies. Records reused from prior captures retain their original provenance and available HTTP evidence.
 - Missing, deleted, and incomplete responses retain their actual errors. An unavailable response is never converted into a successful empty player or match.
 
-Player names, IDs, and public game statistics are preserved. Request headers, cookies, credentials, application settings, and local source paths are excluded. Each shard has a SHA-256 checksum and a bounded decompression size. Its source checksums must agree with the sibling history corpus and the original real-data fixture.
+Player names, IDs, and public game statistics are preserved. Request headers, cookies, credentials, application settings, and local source paths are excluded. Each shard has a SHA-256 checksum and a bounded decompression size. Its source checksums must agree with the sibling history corpus and the real-data fixture or a verified retained prefix of that fixture. The December local-only log expansion did not recapture these endpoints. Its additional local match caches and player responses for newly logged rosters live in [`real/snapshot.json.gz`](../../real/README.md); this archive, including failures, still describes only the original targets.
 
 ## Offline development and tests
 

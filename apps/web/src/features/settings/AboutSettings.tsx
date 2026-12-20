@@ -6,31 +6,30 @@ import { useApp } from '../../app/state';
 import { useI18n } from '../../hooks/useI18n';
 import { Button, Notice } from '../../components/ui';
 import { UpdatePanel } from './UpdatePanel';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
-
+import { detailShapeClasses } from '@/lib/surfaces';
+import { cn } from '@/lib/utils';
+import { SettingsSection } from './SettingsSection';
 export function AboutSettings() {
   const { api, access, state, notify } = useApp(),
     { t } = useI18n();
   return (
-    <Card
-      className="settings-about-card @container/about-settings gap-3"
+    <div
       role="region"
-      aria-labelledby="settings-about-title"
+      aria-label={t('about')}
+      className="@container/about-settings flex flex-col gap-6"
     >
-      <CardHeader>
-        <CardTitle id="settings-about-title">{t('about')}</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <UpdatePanel />
-        <Separator />
-        <div className="settings-about-row flex min-w-0 flex-col gap-3 @min-[32rem]/about-settings:flex-row @min-[32rem]/about-settings:items-center">
+      <SettingsSection id="settings-update" title={t('appUpdates')}>
+        <div className="px-4 py-3.5">
+          <UpdatePanel />
+        </div>
+      </SettingsSection>
+      <SettingsSection id="settings-links" title={t('projectLinks')}>
+        <div className="flex min-w-0 flex-col gap-3 px-4 py-3.5 @min-[32rem]/about-settings:flex-row @min-[32rem]/about-settings:items-center">
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            <BrandLogo size={32} />
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <strong>{t('brand')}</strong>
-              <span className="text-xs text-muted-foreground">{t('projectLinks')}</span>
-            </div>
+            <span className={cn(detailShapeClasses, 'shrink-0 overflow-hidden')}>
+              <BrandLogo size={32} />
+            </span>
+            <span className="font-medium">{t('brand')}</span>
           </div>
           <div className="settings-about-links grid grid-cols-2 gap-2 @min-[32rem]/about-settings:flex @min-[32rem]/about-settings:shrink-0">
             {[
@@ -53,17 +52,17 @@ export function AboutSettings() {
             ))}
           </div>
         </div>
-        {state.migration.warnings.length > 0 && (
-          <Notice error>
-            <strong>{t('migrationWarnings')}</strong>
-            <ul>
-              {state.migration.warnings.map((warning) => (
-                <li key={warning}>{warning}</li>
-              ))}
-            </ul>
-          </Notice>
-        )}
-      </CardContent>
-    </Card>
+      </SettingsSection>
+      {state.migration.warnings.length > 0 && (
+        <Notice error>
+          <strong>{t('migrationWarnings')}</strong>
+          <ul>
+            {state.migration.warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </Notice>
+      )}
+    </div>
   );
 }

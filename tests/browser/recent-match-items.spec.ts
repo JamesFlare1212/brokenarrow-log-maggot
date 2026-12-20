@@ -1,4 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { showRecordedMatches } from './recorded-matches';
+
+test.beforeEach(async ({ page }) => {
+  await showRecordedMatches(page, ['10006426', '9485454', '9485138', '9484902']);
+});
 
 test('recent match items open the dialog from the whole row and restore keyboard focus', async ({
   page,
@@ -6,26 +11,28 @@ test('recent match items open the dialog from the whole row and restore keyboard
   await page.goto('/#current');
   const recent = page.locator('.recent-matches');
   const rows = recent.locator('tbody tr');
-  const first = rows.first().getByRole('button');
+  const row = rows.filter({ hasText: 'River' });
+  const river = row.getByRole('button', { name: 'River', exact: true });
   await expect(recent.getByRole('columnheader')).toHaveText(['模式', '地图', 'ELO 变化']);
   await expect(rows).toHaveCount(3);
-  await expect(rows.first().getByRole('cell')).toHaveText(['排位', 'River', '+35.76']);
-  const modeBadge = rows.first().locator('[data-slot=badge]');
+  await expect(rows.first().getByRole('cell')).toHaveText(['排位', 'Baltiisk', '-40.74']);
+  await expect(row.getByRole('cell')).toHaveText(['排位', 'River', '+35.76']);
+  const modeBadge = row.locator('[data-slot=badge]');
   await expect(modeBadge).toHaveCSS('height', '20px');
-  await expect(modeBadge).toHaveCSS('border-radius', '8px');
+  await expect(modeBadge).toHaveCSS('border-radius', '9px');
   await expect(modeBadge).toHaveCSS('corner-shape', 'superellipse(2)');
   for (const width of [1200, 390]) {
     await page.setViewportSize({ width, height: 850 });
     expect(await recent.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    if (width === 1200) await rows.first().getByRole('cell').last().click();
+    if (width === 1200) await row.getByRole('cell').last().click();
     else {
-      await first.focus();
-      await first.press('Enter');
+      await river.focus();
+      await river.press('Enter');
     }
-    const dialog = page.locator('.match-dialog');
+    const dialog = page.getByRole('dialog', { name: /#9485454$/ });
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: /^(关闭|Close)$/ }).click();
-    if (width === 390) await expect(first).toBeFocused();
+    if (width === 390) await expect(river).toBeFocused();
   }
 });
 

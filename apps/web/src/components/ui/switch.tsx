@@ -2,17 +2,17 @@
 
 import * as React from 'react';
 import { cn } from '@/lib/utils';
-import { Switch as SwitchPrimitive } from 'radix-ui';
+import { Switch as SwitchPrimitive, SwitchThumb } from '@ui-sdk/react/switch';
 
 function Switch({
   className,
   size = 'default',
   ...props
-}: React.ComponentProps<typeof SwitchPrimitive.Root> & {
+}: React.ComponentProps<typeof SwitchPrimitive> & {
   size?: 'sm' | 'default';
 }) {
   return (
-    <SwitchPrimitive.Root
+    <SwitchPrimitive
       data-slot="switch"
       data-size={size}
       className={cn(
@@ -22,14 +22,14 @@ function Switch({
       )}
       {...props}
     >
-      <SwitchPrimitive.Thumb
+      <SwitchThumb
         data-slot="switch-thumb"
         className={cn(
           'pointer-events-none absolute left-1/2 top-1/2 block shrink-0 -translate-y-1/2 rounded-full bg-background ring-0 transition-transform group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3 data-checked:translate-x-[calc(-50%+var(--switch-travel)/2)] data-unchecked:translate-x-[calc(-50%-var(--switch-travel)/2)] dark:data-checked:bg-primary-foreground dark:data-unchecked:bg-foreground',
           'forced-colors:bg-(--switch-thumb-color)! forced-colors:transition-none',
         )}
       />
-    </SwitchPrimitive.Root>
+    </SwitchPrimitive>
   );
 }
 

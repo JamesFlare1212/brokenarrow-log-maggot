@@ -30,12 +30,14 @@ export class StatusService {
   }
   private update(check: ApiHealthCheck): void {
     const path = check.path.split('?')[0]!;
-    const endpoint = path.startsWith('/player/')
-      ? '/api/players/info'
-      : path.startsWith('/match/')
-        ? '/api/match'
-        : path;
-    if (endpoint === path) {
+    const endpoint = /^\/api\/players\/\d+\/trace$/.test(path)
+      ? '/api/players/{id}/trace'
+      : path.startsWith('/player/')
+        ? '/api/players/info'
+        : path.startsWith('/match/')
+          ? '/api/match'
+          : path;
+    if (endpoint === path || endpoint.endsWith('/trace')) {
       this.checks.set(endpoint, check);
     } else {
       const previous = this.checks.get(endpoint);

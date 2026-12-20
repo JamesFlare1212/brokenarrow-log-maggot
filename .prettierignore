@@ -6,5 +6,6 @@ dist/
 apps/*/dist/
 .test-data/
 pnpm-lock.yaml
+/packages/shared/src/units/catalog.json
 /tests/fixtures/batrace/match-9227650.html
 /tests/fixtures/batrace/player-8863.html

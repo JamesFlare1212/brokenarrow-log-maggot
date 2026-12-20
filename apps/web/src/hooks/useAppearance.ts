@@ -34,7 +34,29 @@ export function colorSchemeFor(
     (appearance.theme === 'light' ? 'dark' : appearance.theme)
   );
 }
+function watchFrameStroke() {
+  const root = document.documentElement;
+  let resolution: MediaQueryList | undefined;
+  let ratio = 0;
+  const update = () => {
+    const next = window.devicePixelRatio || 1;
+    if (ratio === next) return;
+    resolution?.removeEventListener('change', update);
+    ratio = next;
+    const pixels = Math.max(1, Math.floor(ratio));
+    root.style.setProperty('--frame-stroke', String(pixels / ratio) + 'px');
+    resolution = window.matchMedia?.('(resolution: ' + ratio + 'dppx)');
+    resolution?.addEventListener('change', update);
+  };
+  update();
+  return () => {
+    resolution?.removeEventListener('change', update);
+    root.style.removeProperty('--frame-stroke');
+  };
+}
+
 export function useAppearance(appearance: Appearance | undefined) {
+  useLayoutEffect(watchFrameStroke, []);
   const theme = appearance?.theme,
     themeMode = appearance?.themeMode,
     lightTheme = appearance?.lightTheme,

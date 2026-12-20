@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { Match } from '@ba/contracts';
 import {
   loadRealData,
@@ -12,6 +12,7 @@ import {
   type RealData,
   type RealDataManifest,
 } from '../apps/server/src/dev/real-data';
+import { realDataTemplate } from './fixtures/real-profile';
 import { LogArchive } from '../apps/server/src/logs/archive';
 import { LogParser } from '../apps/server/src/logs/parser';
 import { Database } from '../apps/server/src/storage/database';
@@ -20,17 +21,14 @@ import { Analyzer } from '../apps/server/src/players/analyzer';
 import { TrackerService } from '../apps/server/src/players/tracker';
 
 const fixtures = resolve('tests/fixtures/real');
-const root = resolve('.test-data/real-tests');
-const directories: string[] = [];
 const databases: Database[] = [];
 const clients: BatraceClient[] = [];
 let data: RealData;
 let manifest: RealDataManifest;
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 async function temporary(): Promise<string> {
-  await mkdir(root, { recursive: true });
-  const directory = await mkdtemp(join(root, 'run-'));
-  directories.push(directory);
+  const directory = await mkdtemp(join(dirname(realDataTemplate(fixtures)), 'real-'));
+  onTestFinished(() => rm(directory, { recursive: true, force: true }));
   return directory;
 }
 function database(file = ':memory:'): Database {
@@ -44,30 +42,57 @@ beforeAll(async () => {
 afterEach(async () => {
   for (const client of clients.splice(0)) await client.close();
   for (const db of databases.splice(0)) db.close();
-  for (const directory of directories.splice(0)) {
-    if (!directory.startsWith(root + (process.platform === 'win32' ? '\\' : '/')))
-      throw new Error('Unsafe test cleanup path');
-    await rm(directory, { recursive: true, force: true });
-  }
 });
 
 describe('captured local real data', () => {
-  it('includes the October 2026 log expansion without replacing the original database snapshot', () => {
+  it('extends the October capture without changing any original rows, log events or parser evidence', () => {
     expect(manifest.source).toEqual({
-      logFiles: 272,
-      logBytes: 448035631,
+      logFiles: 293,
+      logBytes: 465493559,
       databaseMatches: 13,
       databasePlayers: 600,
     });
     expect(manifest.expected).toEqual({
-      sessions: 496,
-      uniqueFids: 167,
+      sessions: 544,
+      uniqueFids: 214,
       withoutFid: 329,
-      logMatches: 496,
-      seededMatches: 496,
+      logMatches: 543,
+      seededMatches: 543,
     });
-    expect(data.tables.api_cache).toHaveLength(28);
-    expect(data.logs.at(-1)?.path).toBe('Gamelog__2026_10_30__21_15.log');
+    expect(data.tables.api_cache).toHaveLength(340);
+    const added = data.tables.api_cache!.slice(101);
+    for (const [prefix, count] of [
+      ['analysis:', 206],
+      ['info:', 23],
+      ['myMatches:', 10],
+    ] as const)
+      expect(added.filter((row) => String(row.key).startsWith(prefix))).toHaveLength(count);
+    expect(
+      hash(
+        JSON.stringify({
+          ...data,
+          capturedAt: 1796516496260,
+          tables: { ...data.tables, api_cache: data.tables.api_cache!.slice(0, 101) },
+        }),
+      ),
+    ).toBe('22a246142e4832b2f79ae1e02a5132026c864f9d851b1f4989ea445b94139298');
+    expect(hash(JSON.stringify(manifest.files))).toBe(
+      '2188db154305d4c230208e19e6dfbc0e527ea35fac34ae5d372b3e150d7078a3',
+    );
+    expect(
+      hash(
+        JSON.stringify({
+          ...data,
+          capturedAt: 1793469013879,
+          tables: { ...data.tables, api_cache: data.tables.api_cache!.slice(0, 28) },
+          logs: data.logs.slice(0, 272),
+        }),
+      ),
+    ).toBe('aee952f0237039964968c168864f4a40d2e80267748788b7d72de4f299690d89');
+    expect(hash(JSON.stringify(manifest.files.slice(0, 272)))).toBe(
+      '3c6ce1ea22510f996e51872d729cc533c9b4da95599576ba423eb381b2f0d265',
+    );
+    expect(data.logs.at(-1)?.path).toBe('Gamelog__2026_12_04__19_20.log');
   });
 
   it('preserves the latest small rosters, game without points, and estimated duration as recorded', () => {
@@ -186,6 +211,9 @@ describe('captured local real data', () => {
         else withoutFid++;
       }
     }
+    expect(manifest.matchFids).toEqual(
+      [...new Set([...fids, ...data.tables.matches!.map((row) => String(row.fid))])].sort(),
+    );
     expect({ sessions, withoutFid, uniqueFids: fids.size }).toEqual({
       sessions: manifest.expected.sessions,
       withoutFid: manifest.expected.withoutFid,
@@ -198,9 +226,12 @@ describe('captured local real data', () => {
       }
       if (value && typeof value === 'object') {
         for (const [key, child] of Object.entries(value)) {
-          expect(key).not.toMatch(
-            /authorization|cookie|password|secret|credential|privateheaders|(?:access|refresh|session|auth)[_-]?token|api[_-]?key/i,
-          );
+          if (
+            /authorization|cookie|password|secret|credential|privateheaders|token|api[_-]?key/i.test(
+              key,
+            )
+          )
+            throw new Error('Private field in the fixture');
           inspect(child);
         }
       }
@@ -209,22 +240,32 @@ describe('captured local real data', () => {
     for (const rows of Object.values(data.tables))
       for (const row of rows) if (typeof row.payload === 'string') inspect(JSON.parse(row.payload));
     expect(JSON.stringify(data)).not.toMatch(/[A-Z]:\\\\/i);
+    for (const row of data.tables.api_cache!.slice(101)) {
+      const payload = String(row.payload);
+      if (
+        /\bBearer\s+[\w.+/=-]+|\beyJ[\w-]+\.[\w-]+\.[\w-]+|-----BEGIN [^-]*PRIVATE KEY|[A-Z]:[\\/]|\\\\\\\\|\/(?:Users|home|root|etc|tmp|mnt|var|opt)\/|https?:\/\/|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{1,3}(?:\.\d{1,3}){3}\b/i.test(
+          payload,
+        )
+      )
+        throw new Error(`Unexpected private or network identifier in ${row.key}`);
+    }
   });
 
   it('scans the entire real corpus and deduplicates repeated recovery', async () => {
-    const dir = await temporary();
-    await writeRealLogs(data, dir);
+    const dir = join(realDataTemplate(fixtures), 'GameLogs');
     const db = database();
     const changed = vi.fn();
     await new LogArchive(db, changed).scan(dir);
-    expect(db.matches()).toHaveLength(manifest.expected.logMatches);
-    expect(db.matches().filter((match) => match.fid)).toHaveLength(manifest.expected.uniqueFids);
-    expect(db.matches().filter((match) => !match.fid)).toHaveLength(manifest.expected.withoutFid);
+    const matches = db.matches();
+    const local = matches.filter((match) => !match.fid);
+    expect(matches).toHaveLength(manifest.expected.logMatches);
+    expect(matches.filter((match) => match.fid)).toHaveLength(manifest.expected.uniqueFids);
+    expect(local).toHaveLength(manifest.expected.withoutFid);
     const fetchImpl = vi.fn<typeof fetch>();
     const client = new BatraceClient(db, { fetch: fetchImpl }, '4.5.4');
     clients.push(client);
     const tracker = new TrackerService(db, client, new Analyzer(client, db));
-    for (const match of db.matches().filter((match) => !match.fid))
+    for (const match of local)
       expect(tracker.localDetail(match.id)).toMatchObject({
         id: match.id,
         fid: null,
@@ -236,15 +277,14 @@ describe('captured local real data', () => {
       });
     expect(() => tracker.localDetail('local:missing')).toThrow('Local match not found');
     expect(fetchImpl).not.toHaveBeenCalled();
-    const ids = db.matches().map((match) => match.id);
+    const ids = matches.map((match) => match.id);
     await new LogArchive(db, changed).scan(dir);
     expect(db.matches().map((match) => match.id)).toEqual(ids);
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
   it('merges real API records and all local logs while preserving scores and account views', async () => {
-    const dir = await temporary();
-    await writeRealLogs(data, dir);
+    const dir = join(realDataTemplate(fixtures), 'GameLogs');
     const db = database();
     seedRealData(db, data, dir);
     const originals = db.matches(data.activeAccountId || undefined);
@@ -305,22 +345,63 @@ describe('captured local real data', () => {
 
   it('prepares independent writable development profiles without modifying the committed snapshot', async () => {
     const dir = await temporary();
-    const one = await prepareRealData(fixtures, dir);
-    const two = await prepareRealData(fixtures, dir);
+    const template = realDataTemplate(fixtures);
+    const one = await prepareRealData(fixtures, dir, template);
+    const two = await prepareRealData(fixtures, dir, template);
     expect(one).not.toBe(two);
     const first = database(join(one, 'assistant.sqlite'));
     const second = database(join(two, 'assistant.sqlite'));
+    for (const [db, profile] of [
+      [first, one],
+      [second, two],
+    ] as const) {
+      expect(db.config()).toMatchObject({
+        logDir: join(profile, 'GameLogs'),
+        decksDir: join(profile, 'Decks'),
+        replaySaveDir: join(profile, 'recordings'),
+      });
+      expect(db.matches()).toHaveLength(manifest.source.databaseMatches + 3);
+      for (const id of ['10205642', '10205196']) {
+        expect(db.match(id, '75402')).toMatchObject({
+          localPlayerId: '75402',
+          localPersona: 'JamesFlare',
+        });
+      }
+    }
+    const log = data.logs[0]!;
+    await writeFile(join(one, 'GameLogs', log.path), 'edited');
+    expect(await readFile(join(two, 'GameLogs', log.path), 'utf8')).toBe(log.content);
     expect(first.cache('amatch:9227650', true)).not.toBeNull();
     expect(first.cache('match:9227650', true)).not.toBeNull();
+    expect(first.match('10006426')).toMatchObject({
+      map: 'Baltiisk',
+      mode: 'ranked',
+      durationSec: 2700,
+    });
+    expect(first.state('replayFixture:10006426', null)).toBeNull();
+    expect(first.cache('official:meta:10006426', true)?.value).toMatchObject({ id: 10006426 });
+    expect(first.cache('official:stream:v1:10205642', true)?.value).toMatchObject({
+      fid: '10205642',
+    });
+    expect(first.cache('match:10006836', true)).not.toBeNull();
     const match = first.matches()[0]!;
     first.deleteMatch(match.id);
     expect(second.match(match.id)).not.toBeNull();
     expect((await loadRealData(fixtures)).manifest.sha256).toBe(manifest.sha256);
-    await expect(
-      writeRealLogs(
-        { ...data, logs: [{ path: '../escape.log', content: 'log', modifiedAt: Date.now() }] },
-        join(dir, 'logs'),
-      ),
-    ).rejects.toThrow(/escapes/);
   }, 30000);
+
+  it('preserves exclusive writes and finishes in-flight log writes before reporting a collision', async () => {
+    const dir = await temporary();
+    const log = { path: 'nested/one.log', content: 'original', modifiedAt: 1700000000000 };
+    await writeRealLogs({ ...data, logs: [log] }, dir);
+    const other = { ...log, path: 'nested/two.log' };
+    await expect(
+      writeRealLogs({ ...data, logs: [{ ...log, content: 'changed' }, other] }, dir),
+    ).rejects.toMatchObject({ code: 'EEXIST' });
+    expect(await readFile(join(dir, log.path), 'utf8')).toBe(log.content);
+    expect((await stat(join(dir, other.path))).mtimeMs).toBe(other.modifiedAt);
+    await expect(
+      writeRealLogs({ ...data, logs: [{ ...log, path: '../escape.log' }] }, dir),
+    ).rejects.toThrow(/escapes/);
+  });
 });

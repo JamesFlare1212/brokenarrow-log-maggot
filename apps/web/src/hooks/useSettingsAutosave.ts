@@ -139,6 +139,20 @@ export function useSettingsAutosave(
     (patch: Partial<PublicConfig>, prepare?: PrepareSettings) => edit(patch, prepare, true),
     [edit],
   );
+  const cancelStaged = useCallback((key: keyof PublicConfig) => {
+    if (!(key in staged.current)) return;
+    delete staged.current[key];
+    delete preparations.current[key];
+    delete overrides.current[key];
+    latest.current = { ...confirmed.current!, ...overrides.current };
+    setDraft(latest.current);
+    if (
+      !running.current &&
+      !Object.keys(pending.current).length &&
+      !Object.keys(staged.current).length
+    )
+      setStatus('saved');
+  }, []);
   const prepareField = useCallback((key: keyof PublicConfig, prepare: PrepareSettings) => {
     if (key in pending.current || key in staged.current) preparations.current[key] = prepare;
   }, []);
@@ -176,5 +190,16 @@ export function useSettingsAutosave(
     },
     [],
   );
-  return { draft, status, error, savingFields, stage, prepareField, change, flush, discard };
+  return {
+    draft,
+    status,
+    error,
+    savingFields,
+    stage,
+    cancelStaged,
+    prepareField,
+    change,
+    flush,
+    discard,
+  };
 }

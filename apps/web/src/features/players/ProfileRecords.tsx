@@ -1,3 +1,5 @@
+import { cn } from '@/lib/utils';
+import { panelShapeClasses } from '@/lib/surfaces';
 import type { PlayerProfile, PlayerReport } from '@ba/contracts';
 import { formatTime } from '@ba/shared';
 import { Map, Swords, TableProperties } from 'lucide-react';
@@ -61,7 +63,7 @@ export function ProfileRecords({
   return (
     <Tabs
       defaultValue="statistics"
-      className="profile-records min-w-0 gap-4 [&>[data-slot='tabs-content'][data-state='active']]:flex [&>[data-slot='tabs-content'][data-state='active']]:min-w-0 [&>[data-slot='tabs-content'][data-state='active']]:flex-col [&>[data-slot='tabs-content'][data-state='active']]:gap-3"
+      className="profile-records min-w-0 gap-4 [&>[data-slot='tabs-content'][data-selected]]:flex [&>[data-slot='tabs-content'][data-selected]]:min-w-0 [&>[data-slot='tabs-content'][data-selected]]:flex-col [&>[data-slot='tabs-content'][data-selected]]:gap-3"
     >
       <div className="profile-tab-scroll min-w-0 overflow-x-auto overflow-y-hidden pb-0.5 border-b border-b-border [&>[data-slot='tabs-list']]:h-11 [&>[data-slot='tabs-list']]:gap-4 viewport-max-767:[&>[data-slot='tabs-list']]:gap-2">
         <TabsList variant="line" aria-label={t('profileRecords')}>
@@ -120,7 +122,12 @@ export function ProfileRecords({
                 </div>
               ))}
             </dl>
-            <div className="profile-table min-w-0 overflow-hidden border border-border rounded-(--radius-panel) [corner-shape:squircle] [&_table]:min-w-128 [&_th]:text-[0.75rem] [&_th]:py-2.5 [&_th]:px-4 [&_td]:py-2.5 [&_td]:px-4 [&_td:first-child_[data-slot='button']]:min-h-6 [&_td:first-child_[data-slot='button']]:h-auto [&_td:first-child_[data-slot='button']]:justify-start [&_td:first-child_[data-slot='button']]:p-0 [&_td:first-child_[data-slot='button']]:whitespace-normal [&_td:first-child_[data-slot='button']]:text-left profile-encounters-table [&_table]:table-fixed [&_th[data-column='team']]:w-24 [&_th[data-column='result']]:w-32 [&_th[data-column='time']]:w-50">
+            <div
+              className={cn(
+                panelShapeClasses,
+                "profile-table min-w-0 overflow-hidden border border-border [&_table]:min-w-128 [&_th]:text-[0.75rem] [&_th]:py-2.5 [&_th]:px-4 [&_td]:py-2.5 [&_td]:px-4 [&_td:first-child_[data-slot='button']]:min-h-6 [&_td:first-child_[data-slot='button']]:h-auto [&_td:first-child_[data-slot='button']]:justify-start [&_td:first-child_[data-slot='button']]:p-0 [&_td:first-child_[data-slot='button']]:whitespace-normal [&_td:first-child_[data-slot='button']]:text-left profile-encounters-table [&_table]:table-fixed [&_th[data-column='team']]:w-24 [&_th[data-column='result']]:w-32 [&_th[data-column='time']]:w-50",
+              )}
+            >
               <Table aria-busy={profilePending}>
                 <TableCaption className="sr-only">{t('encounters')}</TableCaption>
                 <TableHeader>

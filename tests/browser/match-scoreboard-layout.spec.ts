@@ -1,14 +1,16 @@
 import { expect, test } from '@playwright/test';
+import { showRecordedMatches } from './recorded-matches';
 
 test('team results stay in the scoreboard and expanded rows reach the right edge', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1070, height: 1180 });
+  await showRecordedMatches(page, ['9485454']);
   await page.goto('/#archive');
   await page.getByRole('button', { name: '开发工具', exact: true }).click();
-  const simulation = page.getByRole('radio', { name: '状态模拟', exact: true });
+  const simulation = page.getByRole('button', { name: '状态模拟', exact: true });
   await simulation.click();
-  await expect(simulation).toHaveAttribute('aria-checked', 'true');
+  await expect(simulation).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
   await page
     .getByRole('button', { name: /^查看 River .* 的对局详情$/ })
@@ -24,7 +26,7 @@ test('team results stay in the scoreboard and expanded rows reach the right edge
     '失败',
   ]);
   for (const badge of await detail.locator('.match-team-heading [data-slot="badge"]').all()) {
-    await expect(badge).toHaveCSS('border-radius', '8px');
+    await expect(badge).toHaveCSS('border-radius', '9px');
     await expect(badge).toHaveCSS('corner-shape', 'superellipse(2)');
   }
   const localCell = detail.locator('[data-self] > .match-player-cell');

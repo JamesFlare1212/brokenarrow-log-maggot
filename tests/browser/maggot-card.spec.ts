@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import type { MaggotReport, PlayerProfile, PlayerReport } from '../../packages/contracts/src/index';
 import { translate } from '../../apps/web/src/hooks/useI18n';
 
@@ -57,11 +57,21 @@ const analysis: MaggotReport = {
   })),
 };
 
-for (const [locale, mode, width, height] of [
-  ['zh', 'dark', 1280, 900],
-  ['en', 'light', 1280, 700],
-  ['zh', 'light', 900, 900],
-  ['en', 'dark', 900, 700],
+function backgroundFill(surface: Locator) {
+  return surface.evaluate((node) => {
+    const color = getComputedStyle(node).backgroundColor;
+    const context = document.createElement('canvas').getContext('2d')!;
+    context.fillStyle = color;
+    context.fillRect(0, 0, 1, 1);
+    return { color, alpha: context.getImageData(0, 0, 1, 1).data[3]! / 255 };
+  });
+}
+
+for (const [locale, mode, width, height, glassOpacity] of [
+  ['zh', 'dark', 1280, 900, 40],
+  ['en', 'light', 1280, 700, 40],
+  ['zh', 'light', 900, 900, 65],
+  ['en', 'dark', 900, 700, 65],
 ] as const) {
   test(`${locale} scale card at ${width}x${height} in ${mode} mode preserves tooltip and endpoint readability`, async ({
     page,
@@ -70,6 +80,10 @@ for (const [locale, mode, width, height] of [
     let index = 7.5;
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (message) => {
+      if (message.type() === 'warning' && /\[ui-sdk\] tooltip#.*asked to open/.test(message.text()))
+        errors.push(message.text());
+    });
     await page.route('**/__fixtures/rpc', async (route) => {
       const request = route.request().postDataJSON();
       if (request.method === 'app.bootstrap') {
@@ -78,6 +92,7 @@ for (const [locale, mode, width, height] of [
         Object.assign(body.value.config, {
           lang: locale,
           themeMode: mode,
+          glassOpacity,
           analyticsEnabled: false,
           analyticsChoiceSaved: true,
         });
@@ -108,9 +123,13 @@ for (const [locale, mode, width, height] of [
     await expect(
       card.getByRole('img', { name: label('maggotScaleValue', { value: '7.5' }) }),
     ).toBeVisible();
-    await dialog.evaluate(async (node) => {
-      await Promise.all(node.getAnimations().map((animation) => animation.finished));
-    });
+    await expect
+      .poll(() =>
+        dialog.evaluate((node) =>
+          node.getAnimations().some((animation) => animation.playState === 'running'),
+        ),
+      )
+      .toBe(false);
     await page.evaluate(() => document.fonts.ready);
     const scope = label('maggotSample', { n: 12 });
     await expect(card.getByText(scope, { exact: true })).toHaveCount(0);
@@ -130,10 +149,19 @@ for (const [locale, mode, width, height] of [
     );
     await expect(info).toBeInViewport({ ratio: 1 });
     await info.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
     await expect(info).toBeFocused();
-    const tooltip = page.locator('[data-slot=tooltip-content]');
+    const tooltip = page.getByRole('tooltip');
     await expect(tooltip).toBeVisible();
     await expect(tooltip).toContainText(scope);
+    const fill = await backgroundFill(card);
+    expect(fill.alpha).toBeCloseTo(glassOpacity / 100, 2);
+    const dialogFill = await backgroundFill(dialog);
+    expect(dialogFill.alpha).toBeGreaterThan(fill.alpha);
+    expect(dialogFill.alpha).toBeLessThan(1);
+    await expect(tooltip).toHaveCSS('background-color', fill.color);
+    for (const surface of [card, dialog, tooltip]) await expect(surface).toHaveCSS('opacity', '1');
     await page.keyboard.press('Escape');
     await expect(tooltip).toHaveCount(0);
     await expect(dialog).toBeVisible();
@@ -142,6 +170,8 @@ for (const [locale, mode, width, height] of [
     const pinned = page.locator('[data-slot=popover-content]');
     await expect(pinned).toBeVisible();
     await expect(pinned).toContainText(scope);
+    await expect(pinned).toHaveCSS('background-color', fill.color);
+    await expect(pinned).toHaveCSS('opacity', '1');
     expect((await card.boundingBox())!.height).toBe(cardHeight);
     await page.keyboard.press('Escape');
     await expect(pinned).toHaveCount(0);

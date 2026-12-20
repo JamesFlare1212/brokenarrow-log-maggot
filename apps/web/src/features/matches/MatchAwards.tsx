@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { MatchScoreLabel, MatchTitle } from '@ba/contracts';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
@@ -12,7 +13,7 @@ const awardColors: Record<MatchAward['tone'], string> = {
   secondary: 'text-foreground',
 };
 
-export function MatchAwards({
+export const MatchAwards = memo(function MatchAwards({
   titles,
   scoreLabels = [],
 }: {
@@ -50,7 +51,7 @@ export function MatchAwards({
       ))}
     </>
   );
-}
+});
 
 function AwardDetails({ award }: { award: MatchAward }) {
   const { t } = useI18n();

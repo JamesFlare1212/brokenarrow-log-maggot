@@ -1,3 +1,4 @@
+import { controlShapeClasses } from '@/lib/surfaces';
 import {
   lazy,
   Suspense,
@@ -22,8 +23,9 @@ import { BrandLogo } from '../components/BrandLogo';
 import { TooltipButton } from '../components/Tooltip';
 import type { Panel } from '@ba/contracts';
 import { useApp } from './state';
+import { PanelVisibility } from './panel-visibility';
 import { useI18n } from '../hooks/useI18n';
-import { Button, Loading, Notice } from '../components/ui';
+import { Button, Notice } from '../components/ui';
 import { BatraceStatus } from '../components/BatraceStatus';
 import { PageToolbar } from '../components/PageToolbar';
 import {
@@ -43,6 +45,7 @@ import { MatchArchive } from '../features/matches/MatchArchive';
 import { BansPanel, BanAlertDialog } from '../features/bans/BansPanel';
 import { DecksPanel } from '../features/decks/DecksPanel';
 import { ReplaysPanel } from '../features/replays/ReplaysPanel';
+import { RecordingRetirementNotice } from '../features/replays/RecordingRetirementNotice';
 import { UpdateButton } from '../features/settings/UpdateButton';
 import { AnalyticsConsentDialog } from '../features/settings/AnalyticsConsentDialog';
 import { hasAnalyticsChoice } from '@ba/contracts';
@@ -52,9 +55,7 @@ import { SidebarInset } from '@/components/ui/sidebar';
 import { WorkspaceBreadcrumb } from '../components/WorkspaceBreadcrumb';
 import { Separator } from '@/components/ui/separator';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-const ProfileDialog = lazy(() =>
-  import('../features/players/ProfileDialog').then((module) => ({ default: module.ProfileDialog })),
-);
+import { ProfileDialog } from '../features/players/ProfileDialog';
 const MatchDialog = lazy(() =>
   import('../features/matches/MatchDialog').then((module) => ({ default: module.MatchDialog })),
 );
@@ -93,12 +94,16 @@ function Brand() {
 }
 
 function Navigation({ onNavigate }: { onNavigate?: () => void }) {
-  const { state, page, setPage, settings } = useApp(),
+  const { state, page, setPage, settings, recordingRetired } = useApp(),
     { t } = useI18n();
   return (
     <SidebarNavigation aria-label={t('workspaceNav')} heading={t('workspaceNav')}>
       {state.config.panelOrder
-        .filter((panel) => !state.config.hiddenPanels.includes(panel))
+        .filter(
+          (panel) =>
+            !state.config.hiddenPanels.includes(panel) &&
+            !(recordingRetired && panel === 'replays'),
+        )
         .map((panel) => (
           <SidebarItem
             key={panel}
@@ -124,7 +129,7 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 function ModalRouter() {
-  const { modal } = useApp();
+  const { modal, recordingRetired } = useApp();
   if (!modal) return null;
   switch (modal.type) {
     case 'profile':
@@ -132,17 +137,28 @@ function ModalRouter() {
     case 'match':
       return <MatchDialog key={modal.fid} fid={modal.fid} />;
     case 'recordingSettings':
-      return <RecordingSettings enable={modal.enable} />;
+      return recordingRetired ? null : <RecordingSettings enable={modal.enable} />;
     case 'replay':
-      return <ReplayDialog key={modal.id} id={modal.id} title={modal.title} />;
+      return recordingRetired ? null : (
+        <ReplayDialog key={modal.id} id={modal.id} title={modal.title} />
+      );
     case 'banAlert':
       return <BanAlertDialog players={modal.players} />;
   }
 }
 
 export function App() {
-  const { state, api, page, breadcrumbs, settingsTab, settings, openSettings, openModal } =
-      useApp(),
+  const {
+      state,
+      api,
+      page,
+      breadcrumbs,
+      settingsTab,
+      settings,
+      openSettings,
+      openModal,
+      recordingRetired,
+    } = useApp(),
     { t } = useI18n();
   const archiveDetail = page === 'archive' && !!breadcrumbs.archive;
   const [archiveActionsHost, setArchiveActionsHost] = useState<HTMLDivElement | null>(null);
@@ -160,17 +176,14 @@ export function App() {
   const main = useRef<HTMLDivElement>(null),
     workspaceScroll = useRef<HTMLDivElement>(null),
     scrollPositions = useRef(new Map<string, number>()),
-    previousPage = useRef<string>(settingsTab ? `settings/${settingsTab}` : page);
+    previousPage = useRef(page);
   useLayoutEffect(() => {
-    const route = settingsTab ? `settings/${settingsTab}` : page;
-    if (previousPage.current === route) return;
-    previousPage.current = route;
-    if (!settingsTab) {
-      if (workspaceScroll.current)
-        workspaceScroll.current.scrollTop = scrollPositions.current.get(route) || 0;
-      main.current?.focus({ preventScroll: true });
-    }
-  }, [page, settingsTab]);
+    if (previousPage.current === page) return;
+    previousPage.current = page;
+    if (workspaceScroll.current)
+      workspaceScroll.current.scrollTop = scrollPositions.current.get(page) || 0;
+    main.current?.focus({ preventScroll: true });
+  }, [page]);
   useEffect(() => {
     setVisited((pages) => (pages.includes(page) ? pages : [...pages, page]));
   }, [page]);
@@ -179,7 +192,7 @@ export function App() {
     radar: <SessionPanel standalone />,
     players: <PlayersPanel />,
     archive: <MatchArchive actionsHost={archiveActionsHost} />,
-    replays: <ReplaysPanel />,
+    replays: recordingRetired ? <RecordingRetirementNotice /> : <ReplaysPanel />,
     decks: <DecksPanel />,
     bans: <BansPanel />,
   };
@@ -192,23 +205,23 @@ export function App() {
       onWidthChange={(sidebarWidth) => settings.change({ sidebarWidth })}
       open={!collapsed}
       onOpenChange={(open) => settings.change({ sidebarCollapsed: !open })}
-      className={cn(
-        "app-shell h-[100svh] min-h-0 overflow-hidden [&_[data-slot='sidebar-inset']]:m-0! [&_[data-slot='sidebar-inset']]:rounded-none! [&_[data-slot='sidebar-inset']]:shadow-none [&_[data-slot='sidebar-container']]:py-0",
-        settingsTab && 'app-shell-settings',
-      )}
+      className="app-shell h-[100svh] min-h-0 overflow-hidden [&_[data-slot='sidebar-inset']]:m-0! [&_[data-slot='sidebar-inset']]:rounded-none! [&_[data-slot='sidebar-inset']]:shadow-none [&_[data-slot='sidebar-container']]:py-0"
       data-ready="true"
     >
       <a
-        className="skip-link fixed top-4 left-4 z-[100] p-3 rounded-lg bg-primary text-primary-foreground -translate-y-[200%] [&:focus]:translate-y-0"
-        href={settingsTab ? '#settings-content' : '#main-content'}
+        className={cn(
+          controlShapeClasses,
+          'skip-link fixed top-4 left-4 z-[100] p-3 bg-primary text-primary-foreground -translate-y-[200%] [&:focus]:translate-y-0',
+        )}
+        href="#main-content"
         onClick={(event) => {
           event.preventDefault();
-          document.getElementById(settingsTab ? 'settings-content' : 'main-content')?.focus();
+          main.current?.focus();
         }}
       >
         {t('skipContent')}
       </a>
-      <Sidebar id="workspace-sidebar" className="sidebar" hidden={Boolean(settingsTab)}>
+      <Sidebar id="workspace-sidebar" className="sidebar">
         <SidebarHeader>
           <Brand />
         </SidebarHeader>
@@ -216,6 +229,7 @@ export function App() {
         <SidebarFooter className="sidebar-footer">
           <SidebarItem
             className="settings-button"
+            aria-haspopup="dialog"
             icon={<Icon icon={faGear} size={18} />}
             label={t('settings')}
             aria-label={t('settings')}
@@ -228,7 +242,6 @@ export function App() {
       <SidebarInset
         className="workspace flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden @container/workspace"
         aria-label={title}
-        hidden={Boolean(settingsTab)}
       >
         <PageToolbar
           className={cn(
@@ -254,7 +267,7 @@ export function App() {
               archiveDetail && '@max-[24rem]/topbar:gap-1',
             )}
           >
-            {page === 'archive' && !settingsTab && (
+            {page === 'archive' && (
               <div ref={setArchiveActionsHost} className="flex items-center empty:hidden" />
             )}
             <div className="topbar-health flex items-center gap-2 viewport-max-767:hidden workspace-max-48:hidden">
@@ -293,7 +306,8 @@ export function App() {
           <div
             id="main-content"
             className={cn(
-              'flex flex-col gap-(--content-gap) w-full max-w-360 mx-auto p-6 outline-none [&:has(>_.page-archive:not([hidden])>.match-detail-page)]:max-w-none [&:has(>_.page-archive:not([hidden])>.match-detail-page)]:p-0 viewport-max-767:p-5',
+              'flex flex-col gap-(--content-gap) w-full mx-auto outline-none',
+              page === 'archive' ? 'max-w-none' : 'max-w-360 p-6 viewport-max-767:p-5',
               page === 'archive' || page === 'bans'
                 ? 'results-page [.workspace-scroll-results_&]:h-auto [.workspace-scroll-results_&]:min-h-0 [.workspace-scroll-results_&]:flex-1 h-full'
                 : undefined,
@@ -314,14 +328,16 @@ export function App() {
                 className={`feature-page flex flex-col min-w-0 [.results-page>&]:flex-1 [.results-page>&]:min-h-0 page-${panel}`}
                 hidden={page !== panel}
               >
-                {components[panel]}
+                <PanelVisibility.Provider value={page === panel && !settingsTab}>
+                  {components[panel]}
+                </PanelVisibility.Provider>
               </div>
             ))}
           </div>
         </div>
       </SidebarInset>
       {settingsTab && (
-        <Suspense fallback={<Loading />}>
+        <Suspense fallback={null}>
           <SettingsPage />
         </Suspense>
       )}

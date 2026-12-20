@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { recordingsRetired } from './recording-lifecycle';
 import type { PlayerReport } from '../../packages/contracts/src/index';
 import { translate } from '../../apps/web/src/hooks/useI18n';
 
@@ -104,6 +105,10 @@ for (const [width, lang] of [
       ['settings/recording', ['.recording-settings']],
     ] as const) {
       await page.goto('/#' + route);
+      if (recordingsRetired && (route === 'replays' || route === 'settings/recording')) {
+        await expect(page.getByRole('note')).toBeVisible();
+        continue;
+      }
       await expectCardGaps(page, [...selectors]);
       if (route === 'current') {
         const gaps = await page.locator('.dashboard').evaluate((dashboard) => {

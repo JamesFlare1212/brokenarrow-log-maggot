@@ -1,66 +1,138 @@
 '@vitest-environment jsdom';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildMatchTimeline } from '@ba/shared';
-import { TimelineView } from '../apps/web/src/features/timeline/TimelineView';
+import { afterEach, describe, expect, it } from 'vitest';
 import { LocaleContext } from '../apps/web/src/hooks/useI18n';
-import { recordedTimelineMatch } from './timeline-fixture';
-
-const result = buildMatchTimeline(recordedTimelineMatch().value);
-if (result.status !== 'ready') throw new Error('Recorded timeline unavailable');
-const data = result.data;
-
-beforeEach(() => {
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
-    () =>
-      ({
-        font: '',
-        measureText: (text: string) => ({ width: text.length * 7 }),
-      }) as unknown as CanvasRenderingContext2D,
-  );
-});
-afterEach(() => {
-  cleanup();
-  vi.restoreAllMocks();
-});
-
-describe('production timeline presentation', () => {
+import { TimelineView } from '../apps/web/src/features/timeline/TimelineView';
+import { recordedReplay } from './timeline-fixture';
+const { data } = recordedReplay();
+afterEach(() => cleanup());
+describe('production replay UI', () => {
   it.each(['zh', 'en'] as const)('renders real records and localized controls in %s', (locale) => {
     render(
       <LocaleContext.Provider value={locale}>
         <TimelineView data={data} />
       </LocaleContext.Provider>,
     );
-    expect(screen.getAllByTestId('moment-row')).toHaveLength(6);
-    expect(screen.getByTestId('readout-time').textContent).toContain('22:19');
+    expect(screen.getAllByRole('tab')).toHaveLength(5);
+    expect(screen.getByTestId('swing-driver').textContent).toContain('1,985');
+    expect(screen.getByTestId('swing-driver').textContent).toContain('90%');
+    expect(screen.getByTestId('selected-moment').textContent).toContain('1,345');
+    expect(screen.getByTestId('force-chart').getAttribute('aria-valuenow')).toBe('1383');
+    expect(screen.getByTestId('timeline-deaths-range').textContent).toContain('21:33');
+    expect(screen.getByTestId('timeline-deaths-range').textContent).toContain('23:03');
+    expect(screen.getByTestId('replay-analysis').textContent).not.toMatch(/timeline\.|NaN/);
+    expect(screen.getAllByTestId('timeline-death-row')).toHaveLength(12);
     expect(
-      screen.getByRole('button', { name: locale === 'zh' ? '分钟数据' : 'Minute data' }),
+      screen.getByRole('tab', { name: locale === 'zh' ? '投入与战果' : 'Efficiency' }),
     ).toBeTruthy();
-    expect(screen.getByText(locale === 'zh' ? '短时多杀' : 'Short multikill')).toBeTruthy();
-    expect(screen.getByText('Ka-50 Akula')).toBeTruthy();
-    expect(screen.getByTestId('estimate-caveat').textContent).toBe(
-      locale === 'zh' ? '非在场值 · 回收除外' : 'Not field strength · Excludes refunds',
-    );
-    expect(document.body.textContent).not.toMatch(/timeline\.[a-zA-Z]/);
   });
-
-  it('distinguishes a record without derived moments from an empty filter', () => {
-    render(<TimelineView data={{ ...data, moments: [] }} />);
-    expect(screen.getByText('没有可识别的关键时刻')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '清除筛选' })).toBeNull();
-    expect(screen.getByTestId('overview-chart')).toBeTruthy();
-  });
-
-  it('recovers a filtered empty result without replacing real data', async () => {
-    render(<TimelineView data={data} />);
+  it('walks an event into the contributing unit with the same interval by default', async () => {
     const user = userEvent.setup();
-    await user.click(screen.getByRole('combobox', { name: '筛选事件玩家' }));
-    await user.click(screen.getByRole('option', { name: 'JamesFlare' }));
-    await user.click(screen.getByRole('tab', { name: '高光' }));
-    expect(screen.getByText('没有匹配的时刻')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: '清除筛选' }));
-    expect(screen.getAllByTestId('moment-row')).toHaveLength(6);
-    expect(screen.getByTestId('alpha-value').textContent).toBe('11,681');
+    render(<TimelineView data={data} />);
+    await user.click(screen.getByTestId('top-contributor'));
+    const modal = await screen.findByRole('dialog', { name: '单位战果详情' });
+    expect(within(modal).getByText(/21:33–23:03 的战果/)).toBeTruthy();
+    await user.click(within(modal).getByRole('button', { name: '整次部署' }));
+    expect(within(modal).queryByText(/21:33–23:03 的战果/)).toBeNull();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByTestId('selected-moment').textContent).toContain('21:33');
+  });
+  it('offers keyboard navigation, row expansion and a distinct empty state', async () => {
+    const user = userEvent.setup();
+    render(<TimelineView data={{ ...data, moments: [] }} />);
+    expect(screen.getByText('没有匹配的关键时刻')).toBeTruthy();
+    const chart = screen.getByRole('slider');
+    fireEvent.keyDown(chart, { key: 'Home' });
+    expect(chart.getAttribute('aria-valuenow')).toBe('0');
+    fireEvent.keyDown(chart, { key: 'PageUp' });
+    expect(chart.getAttribute('aria-valuenow')).toBe('60');
+    await user.click(screen.getByRole('button', { name: /加载更多/ }));
+    expect(screen.getAllByTestId('timeline-death-row')).toHaveLength(46);
+    const last = screen.getAllByTestId('kill-group').at(-1)!;
+    expect(within(last).getAllByTestId('timeline-death-row')).toHaveLength(6);
+    const total = within(last).getByTestId('kill-subtotal').textContent;
+    await user.click(screen.getByRole('button', { name: /加载更多/ }));
+    expect(within(last).getByTestId('kill-subtotal').textContent).toBe(total);
+    await user.click(screen.getByTestId('view-life'));
+    expect(await screen.findAllByTestId('life-row')).toHaveLength(40);
+    const search = screen.getByRole('searchbox');
+    await user.type(search, 'no-unit');
+    expect(screen.getByText('没有符合条件的单位')).toBeTruthy();
+    await user.click(screen.getByText('清除筛选'));
+    expect(await screen.findAllByTestId('life-row')).toHaveLength(40);
+  });
+  it('retains individual deployments in the efficient frontier and the settlement', async () => {
+    const user = userEvent.setup();
+    render(<TimelineView data={data} />);
+    await user.click(screen.getByTestId('view-scatter'));
+    const circles = await screen.findAllByTestId('trade-point');
+    expect(circles.reduce((s, p) => s + Number(p.dataset.count), 0)).toBe(483);
+    await user.click(screen.getByRole('button', { name: '只看前沿' }));
+    expect(screen.getAllByTestId('trade-point').every((p) => p.dataset.frontier === 'true')).toBe(
+      true,
+    );
+    await user.click(screen.getByTestId('view-settlement'));
+    const report = await screen.findByTestId('unit-record');
+    expect(report.textContent).toContain('1,950');
+    expect(within(report).getAllByTestId('kill-detail')).toHaveLength(5);
+  });
+  it('totals losses without naming sides and labels friendly and unattributed victims separately', () => {
+    const legacy = recordedReplay('10006426').data;
+    const changed = structuredClone(legacy);
+    const unassigned = changed.replayDeaths.find((e) => e.killerId && !e.friendly)!;
+    unassigned.killerId = null;
+    render(<TimelineView data={{ ...changed, moments: [] }} />);
+    expect(screen.getByTestId('loss-count').textContent).toContain('损失 534 个单位');
+    expect(screen.getByTestId('loss-count').textContent).toContain('友伤 1');
+    expect(screen.getByTestId('loss-count').textContent).toContain(
+      '击毁方未知 ' + changed.replayDeaths.filter((e) => !e.killerId).length,
+    );
+    const total = changed.sorties
+      .filter((u) => u.death !== null)
+      .reduce((sum, u) => sum + u.cost, 0);
+    expect(screen.getByTestId('loss-total').textContent).toBe(
+      '损失价值 ' + total.toLocaleString('en-US'),
+    );
+    expect(screen.getByTestId('death-records').textContent).not.toMatch(/Alpha|Bravo/);
+  });
+  it('preserves identities for simultaneous kills of two matching targets', async () => {
+    const user = userEvent.setup();
+    render(<TimelineView data={recordedReplay('10006426').data} />);
+    await user.click(screen.getByTestId('view-settlement'));
+    await user.type(screen.getByRole('searchbox'), '163785');
+    const ledger = within(screen.getByTestId('unit-record'));
+    expect(screen.getByTestId('unit-record').textContent).not.toMatch(/Alpha|Bravo/);
+    expect(ledger.getAllByTestId('kill-attacker')).toHaveLength(1);
+    expect(ledger.getByTestId('kill-attacker').textContent).toMatch(/Su-57.*395/);
+    expect(ledger.getAllByTestId('kill-detail')).toHaveLength(2);
+    expect(ledger.getAllByTestId('kill-id').map((node) => node.textContent)).toEqual([
+      '#163464',
+      '#163410',
+    ]);
+    expect(ledger.getByTestId('kill-subtotal').textContent).toMatch(/2.*300/);
+    await user.click(ledger.getAllByTestId('kill-detail')[1]!);
+    expect((await screen.findByRole('dialog')).textContent).toContain('#163410');
+  });
+  it('keeps missing spatial data separate from a legitimate zero-loss period', async () => {
+    const user = userEvent.setup();
+    render(<TimelineView data={recordedReplay('10006836').data} />);
+    await user.click(screen.getByTestId('view-map'));
+    expect(await screen.findByText('缺少坐标，按时段显示战损')).toBeTruthy();
+    expect(screen.getByTestId('map-terrain').getAttribute('data-scene')).toBe('oil-refinery');
+    expect(screen.getByTestId('time-total').textContent).toBe('48,565');
+    const cells = screen.getAllByTestId('time-loss-cell');
+    const count = (summary: boolean) =>
+      cells
+        .filter((c) => (c.dataset.row === '*') === summary)
+        .reduce((s, c) => s + Number(c.dataset.count), 0);
+    expect(count(true)).toBe(379);
+    expect(count(false)).toBe(379);
+    await user.click(cells[0]!);
+    expect(screen.getAllByTestId('map-loss')).toHaveLength(Number(cells[0]!.dataset.count));
+    expect(screen.queryByTestId('loss-map')).toBeNull();
+    await user.click(screen.getByTestId('view-overview'));
+    expect(await screen.findByTestId('force-chart')).toBeTruthy();
   });
 });

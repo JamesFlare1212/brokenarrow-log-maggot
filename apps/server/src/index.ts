@@ -1,3 +1,5 @@
+export { gameReplayDirectory } from './replays/downloads';
+export { decodeReplayArchive, canDownloadReplay } from './replays/archive';
 export { Application } from './app';
 export { createBrowserFixtures } from './dev/browser';
 export { Database } from './storage/database';
@@ -20,6 +22,7 @@ export {
   prepareRealData,
   realMatchFacts,
 } from './dev/real-data';
+export { loadReplayFixture } from './dev/replay-fixture';
 export { ReplayFiles, replayName } from './replays/files';
 export { childPath, atomicWrite } from './files/paths';
 export { zipCreate, zipExtract, crc32 } from './decks/zip';

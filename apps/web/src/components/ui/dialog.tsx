@@ -1,39 +1,37 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 import { glassOverlaySurfaceClasses } from '@/lib/surfaces';
-import { Dialog as DialogPrimitive } from 'radix-ui';
+import * as DialogPrimitive from '@ui-sdk/react/dialog';
 
 import { Button } from '@/components/ui/button';
 import { XIcon } from 'lucide-react';
 
-function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Dialog>) {
+  return <DialogPrimitive.Dialog persistentElements={['[data-development-layer]']} {...props} />;
 }
 
-function DialogTrigger({ ...props }: React.ComponentProps<typeof DialogPrimitive.Trigger>) {
-  return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
+function DialogTrigger({ ...props }: React.ComponentProps<typeof DialogPrimitive.DialogTrigger>) {
+  return <DialogPrimitive.DialogTrigger data-slot="dialog-trigger" {...props} />;
 }
 
-function DialogPortal({ ...props }: React.ComponentProps<typeof DialogPrimitive.Portal>) {
-  return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />;
-}
-
-function DialogClose({ ...props }: React.ComponentProps<typeof DialogPrimitive.Close>) {
-  return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
+function DialogClose({ ...props }: React.ComponentProps<typeof DialogPrimitive.DialogClose>) {
+  return <DialogPrimitive.DialogClose data-slot="dialog-close" {...props} />;
 }
 
 function DialogCornerClose({ label }: { label: string }) {
   return (
-    <DialogClose asChild>
-      <Button
-        data-corner-close=""
-        variant="ghost"
-        className="absolute top-2 right-2 rounded-sm"
-        size="icon-sm"
-        aria-label={label}
-      >
-        <XIcon />
-      </Button>
+    <DialogClose
+      render={
+        <Button
+          data-corner-close=""
+          variant="ghost"
+          className="absolute [--close-inset:calc(var(--panel-dialog-radius)-var(--control-compact)/2)] top-(--close-inset) right-(--close-inset)"
+          size="icon-sm"
+          aria-label={label}
+        />
+      }
+    >
+      <XIcon />
     </DialogClose>
   );
 }
@@ -41,12 +39,12 @@ function DialogCornerClose({ label }: { label: string }) {
 function DialogOverlay({
   className,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
+}: React.ComponentProps<typeof DialogPrimitive.DialogBackdrop>) {
   return (
-    <DialogPrimitive.Overlay
-      data-slot="dialog-overlay"
+    <DialogPrimitive.DialogBackdrop
+      render={<div data-slot="dialog-overlay" />}
       className={cn(
-        'fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0',
+        'fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards',
         className,
       )}
       {...props}
@@ -58,27 +56,37 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  variant = 'default',
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & {
+}: Omit<React.ComponentProps<typeof DialogPrimitive.DialogContent>, 'children'> & {
+  children?: React.ReactNode;
   showCloseButton?: boolean;
+  variant?: 'default' | 'settings';
 }) {
   return (
-    <DialogPortal>
-      <DialogOverlay />
-      <DialogPrimitive.Content
+    <>
+      <DialogOverlay
+        className={variant === 'settings' ? 'bg-black/30 dark:bg-black/55' : undefined}
+      />
+      <DialogPrimitive.DialogContent
         data-slot="dialog-content"
         className={cn(
           glassOverlaySurfaceClasses,
-          '[&.panel-dialog]:[--panel-dialog-inset:--spacing(5)] viewport-max-767:[&.panel-dialog]:[--panel-dialog-inset:--spacing(4)] [&.panel-dialog]:[--panel-dialog-radius:calc(var(--radius-panel)+var(--panel-dialog-inset))] [&.panel-dialog]:rounded-(--panel-dialog-radius) [&.panel-dialog]:[corner-shape:squircle]',
-          'fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 p-4 text-sm duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
+          '[--panel-dialog-inset:--spacing(4)] [&.app-dialog]:[--panel-dialog-inset:--spacing(5)] viewport-max-767:[&.app-dialog]:[--panel-dialog-inset:--spacing(4)]',
+          '[--panel-dialog-radius:var(--radius-panel)] rounded-(--panel-dialog-radius)',
+          '[&.panel-dialog]:[--panel-dialog-radius:calc(var(--radius-panel)+var(--panel-dialog-inset))]',
+          'has-data-[slot=dialog-actions]:[--panel-dialog-radius:calc(var(--control-standard-radius)+var(--panel-dialog-inset))] has-data-[slot=dialog-footer]:[--panel-dialog-radius:calc(var(--control-standard-radius)+var(--panel-dialog-inset))]',
+          'fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 p-(--panel-dialog-inset) text-sm duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards data-closed:zoom-out-95',
+          variant === 'settings' &&
+            'bg-background [--panel-dialog-radius:calc(var(--control-standard-radius)+--spacing(2))] shadow-2xl',
           className,
         )}
         {...props}
       >
         {children}
         {showCloseButton && <DialogCornerClose label="Close" />}
-      </DialogPrimitive.Content>
-    </DialogPortal>
+      </DialogPrimitive.DialogContent>
+    </>
   );
 }
 
@@ -100,24 +108,27 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        '-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-[inherit] border-t bg-muted/50 p-4 sm:flex-row sm:justify-end',
+        '-mx-(--panel-dialog-inset) -mb-(--panel-dialog-inset) flex flex-col-reverse gap-2 rounded-b-[inherit] [corner-shape:inherit] border-t bg-muted/50 p-(--panel-dialog-inset) sm:flex-row sm:justify-end',
         className,
       )}
       {...props}
     >
       {children}
       {showCloseButton && (
-        <DialogPrimitive.Close asChild>
-          <Button variant="outline">Close</Button>
-        </DialogPrimitive.Close>
+        <DialogPrimitive.DialogClose render={<Button variant="outline" />}>
+          Close
+        </DialogPrimitive.DialogClose>
       )}
     </div>
   );
 }
 
-function DialogTitle({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Title>) {
+function DialogTitle({
+  className,
+  ...props
+}: React.ComponentProps<typeof DialogPrimitive.DialogTitle>) {
   return (
-    <DialogPrimitive.Title
+    <DialogPrimitive.DialogTitle
       data-slot="dialog-title"
       className={cn(
         'min-w-0 font-heading text-base leading-snug font-medium [overflow-wrap:anywhere]',
@@ -131,9 +142,9 @@ function DialogTitle({ className, ...props }: React.ComponentProps<typeof Dialog
 function DialogDescription({
   className,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Description>) {
+}: React.ComponentProps<typeof DialogPrimitive.DialogDescription>) {
   return (
-    <DialogPrimitive.Description
+    <DialogPrimitive.DialogDescription
       data-slot="dialog-description"
       className={cn(
         'min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere] *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground',
@@ -153,7 +164,6 @@ export {
   DialogFooter,
   DialogHeader,
   DialogOverlay,
-  DialogPortal,
   DialogTitle,
   DialogTrigger,
 };

@@ -1,5 +1,5 @@
 import { Input } from '@/components/ui/input';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Layers as faLayerGroup,
   FileText as faFileLines,
@@ -14,7 +14,7 @@ import { useApp } from '../../app/state';
 import { useConfirmation } from '../../components/Confirmation';
 import { useI18n } from '../../hooks/useI18n';
 import { useRequest } from '../../hooks/useRequest';
-import { Button, Dialog, Field, Notice, Empty } from '../../components/ui';
+import { Button, Dialog, DialogActions, Field, Notice, Empty } from '../../components/ui';
 import { LoadingStatus } from '../../components/LoadingState';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -63,7 +63,7 @@ function DeckFiles({
   const { access } = useApp();
   const selectedCount = files.filter((file) => selected.includes(file.name)).length;
   const allSelected = files.length > 0 && selectedCount === files.length;
-  const rows = pending ? Array.from({ length: 4 }, () => null) : files;
+  const rows = pending ? files.map(() => null) : files;
   return (
     <Card>
       <CardHeader>
@@ -71,11 +71,11 @@ function DeckFiles({
           {title}
         </CardTitle>
         <CardDescription className="min-w-0">
-          {pending ? (
+          {pending && !directory ? (
             <Skeleton className="h-4 w-44 max-w-full" />
           ) : (
-            <Tooltip content={<span className="wrap-anywhere">{directory}</span>}>
-              <span className="block truncate text-xs" tabIndex={0}>
+            <Tooltip type="label" content={<span className="wrap-anywhere">{directory}</span>}>
+              <span role="group" className="block truncate text-xs" tabIndex={0}>
                 {directory}
               </span>
             </Tooltip>
@@ -172,6 +172,12 @@ function DeckFiles({
                   </PrimitiveField>
                 ))}
               </FieldGroup>
+            ) : pending ? (
+              <div className="flex h-17 items-center gap-3" aria-hidden>
+                <Icon icon={faFileLines} className="size-4 text-muted-foreground" />
+                <Skeleton className="h-3.5 w-2/5" />
+                <Skeleton className="ml-auto h-3 w-10" />
+              </div>
             ) : (
               <Empty>{emptyLabel}</Empty>
             )}
@@ -182,7 +188,28 @@ function DeckFiles({
     </Card>
   );
 }
+function sameDirectory(list: DeckList | null, other: DeckList | null): list is DeckList {
+  return !!(
+    list?.found &&
+    other?.found &&
+    list.decksDir === other.decksDir &&
+    list.backupsDir === other.backupsDir
+  );
+}
+
+function remainingNames(names: string[], files: DeckFile[]) {
+  if (!names.length) return names;
+  const available = new Set(files.map((file) => file.name));
+  const remaining = names.filter((name) => available.has(name));
+  return remaining.length === names.length ? names : remaining;
+}
+
 export function DecksPanel() {
+  const { state } = useApp();
+  return <DeckDirectory key={state.config.decksDir} />;
+}
+
+function DeckDirectory() {
   const confirm = useConfirmation();
   const { api, access, state, notify, openSettings } = useApp(),
     { t } = useI18n(),
@@ -195,25 +222,62 @@ export function DecksPanel() {
   const refresh = () => void request.load(() => api.invoke('decks.list', null), true);
   useEffect(() => {
     refresh();
-  }, [api, state.decksRevision, state.config.decksDir]);
-  const operate = async (run: () => Promise<unknown>) => {
+  }, [api, state.decksRevision]);
+  const list = request.data;
+  const loaded = list ?? request.previewData;
+  const currentList = useRef<DeckList | null>(null);
+  useLayoutEffect(() => {
+    const same = sameDirectory(loaded, currentList.current);
+    currentList.current = loaded;
+    const decks = same ? loaded.decks : [];
+    setFront((names) => remainingNames(names, decks));
+    setBack((names) => remainingNames(names, same ? loaded.backups : []));
+    setBackupNames((names) =>
+      names && remainingNames(names, decks).length === names.length ? names : null,
+    );
+  }, [loaded]);
+  useLayoutEffect(
+    () => () => {
+      currentList.current = null;
+    },
+    [],
+  );
+  const confirmFiles = async (
+    kind: 'decks' | 'backups',
+    names: string[],
+    options: Parameters<typeof confirm>[0],
+  ) => {
+    if (!(await confirm(options))) return false;
+    const latest = currentList.current;
+    return (
+      sameDirectory(latest, list) && remainingNames(names, latest[kind]).length === names.length
+    );
+  };
+  const operate = async (run: () => Promise<unknown>, clearSelection = true) => {
     if (busy) return;
     setBusy(true);
     try {
       await run();
       notify(t('success'));
       refresh();
-      setFront([]);
-      setBack([]);
+      if (clearSelection) {
+        setFront([]);
+        setBack([]);
+      }
     } catch (e) {
       notify(String(e), true);
     } finally {
       setBusy(false);
     }
   };
-  const list = request.data;
   const loading = !list && (request.pending || !request.error);
-  const content = list ?? { found: true, decks: [], backups: [], decksDir: '', backupsDir: '' };
+  const content = loaded ?? {
+    found: true,
+    decks: [],
+    backups: [],
+    decksDir: state.config.decksDir,
+    backupsDir: '',
+  };
   const refreshButton = (
     <Button
       variant="ghost"
@@ -238,11 +302,13 @@ export function DecksPanel() {
                 key={action}
                 disabled={busy || !access.method('decks.switch')}
                 onClick={() =>
-                  void operate(() =>
-                    api.invoke('decks.switch', {
-                      action,
-                      packageRevision: state.deckAlert?.packageRevision,
-                    }),
+                  void operate(
+                    () =>
+                      api.invoke('decks.switch', {
+                        action,
+                        packageRevision: state.deckAlert?.packageRevision,
+                      }),
+                    action === 'restore',
                   )
                 }
               >
@@ -284,7 +350,7 @@ export function DecksPanel() {
                 directory={content.decksDir}
                 emptyLabel={t('noCurrentDecks')}
                 onOpenDirectory={() =>
-                  void operate(() => api.invoke('decks.open', { kind: 'decks' }))
+                  void operate(() => api.invoke('decks.open', { kind: 'decks' }), false)
                 }
               >
                 <Button
@@ -316,7 +382,7 @@ export function DecksPanel() {
                   disabled={busy || !front.length || !access.method('decks.delete')}
                   onClick={async () => {
                     if (
-                      await confirm({
+                      await confirmFiles('decks', front, {
                         title: t('confirmation.deleteDecks'),
                         description: t('confirmation.deleteHint'),
                         detail: front.join('\n'),
@@ -344,7 +410,7 @@ export function DecksPanel() {
                 directory={content.backupsDir}
                 emptyLabel={t('noDeckBackups')}
                 onOpenDirectory={() =>
-                  void operate(() => api.invoke('decks.open', { kind: 'backups' }))
+                  void operate(() => api.invoke('decks.open', { kind: 'backups' }), false)
                 }
               >
                 <Button
@@ -353,7 +419,7 @@ export function DecksPanel() {
                   variant="default"
                   onClick={async () => {
                     if (
-                      await confirm({
+                      await confirmFiles('backups', back, {
                         title: t('deploy'),
                         description: t('confirmation.deployHint'),
                         detail: back[0],
@@ -372,7 +438,7 @@ export function DecksPanel() {
                   disabled={busy || !back.length || !access.method('decks.delete')}
                   onClick={async () => {
                     if (
-                      await confirm({
+                      await confirmFiles('backups', back, {
                         title: t('confirmation.deleteBackups'),
                         description: t('confirmation.deleteHint'),
                         detail: back.join('\n'),
@@ -404,7 +470,7 @@ export function DecksPanel() {
             maxLength={200}
           />
         </Field>
-        <div className="actions flex items-center gap-2 flex-wrap [.add-match-form_&]:justify-end [.dialog-body>&:last-child]:justify-end viewport-max-767:[.profile-toolbar>&]:gap-1.5">
+        <DialogActions>
           <Button
             disabled={busy || !packageName.trim()}
             variant="default"
@@ -418,7 +484,7 @@ export function DecksPanel() {
             {t('save')}
           </Button>
           <Button onClick={() => setBackupNames(null)}>{t('cancel')}</Button>
-        </div>
+        </DialogActions>
       </Dialog>
     </div>
   );

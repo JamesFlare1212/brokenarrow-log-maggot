@@ -1,0 +1,101 @@
+import { describe, it, expect } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import * as icons from '@ba/unit-icons';
+import { isUnitIconName, preloadUnitIcon } from '@ba/unit-icons/dynamic';
+import manifest from '@ba/unit-icons/icons.json';
+import catalog from '../packages/shared/src/units/catalog.json';
+import { catalogUnit, resolveLoadout, unitCatalogVersion } from '@ba/shared';
+import { recordedReplay } from './timeline-fixture';
+import { matchesFilter, noFilter } from '../apps/web/src/features/timeline/model';
+
+describe('BA-Units and React silhouettes', () => {
+  it('ships every source silhouette as a typed, independently renderable path', async () => {
+    const names = Object.values(manifest.names);
+    expect(names).toHaveLength(672);
+    expect(Object.keys(icons).filter(isUnitIconName).sort()).toEqual([...names].sort());
+    for (const name of names) {
+      if (!isUnitIconName(name)) throw Error('No icon for ' + name);
+      const Icon = icons[name];
+      expect(Icon.displayName).toBe(name);
+      expect(await preloadUnitIcon(name)).toBe(Icon);
+      const svg = renderToStaticMarkup(<Icon className="unit" size={56} />);
+      expect(svg).toContain('aria-hidden="true"');
+      expect(svg).toContain('width="56" height="28"');
+      expect(svg).toContain('fill="currentColor"');
+      expect(svg).toMatch(/<path d="M[0-9mMlLcCsSqQtTvVhHaAzZ .,+-]+[Zz]"/);
+      expect(svg).not.toMatch(/<image|<script|base64|data:image|href=|foreignObject/i);
+    }
+    expect(isUnitIconName('__proto__')).toBe(false);
+    expect(isUnitIconName('constructor')).toBe(false);
+  });
+  it('labels informative glyphs, overrides SVG dimensions, and escapes text', () => {
+    const svg = renderToStaticMarkup(
+      <icons.RuSu57Icon title={'A < B'} width={70} height={40} color="blue" data-unit="44" />,
+    );
+    expect(svg).toContain('role="img"');
+    expect(svg).toContain('aria-labelledby=');
+    expect(svg).toContain('A &lt; B');
+    expect(svg).toContain('width="70" height="40"');
+    expect(svg).toContain('color="blue"');
+    expect(svg).not.toContain('aria-hidden');
+  });
+  it('resolves the full published export and only applies options belonging to that chassis', () => {
+    expect(unitCatalogVersion).toBe('1.3.0');
+    expect(Object.keys(catalog.units)).toHaveLength(547);
+    expect(Object.keys(catalog.slots)).toHaveLength(617);
+    expect(Object.keys(catalog.options)).toHaveLength(2051);
+    for (const [id, unit] of Object.entries(catalog.units)) {
+      expect(catalogUnit(id)).toEqual(unit);
+      expect(isUnitIconName(unit.icon)).toBe(true);
+    }
+    for (const [id, value] of Object.entries(catalog.options)) {
+      const slot = catalog.slots[String(value.slot) as keyof typeof catalog.slots];
+      const selected = resolveLoadout(String(slot.unit), [id]);
+      expect(selected && isUnitIconName(selected.icon)).toBe(true);
+      expect(value.zh && value.en).toBeTruthy();
+    }
+    expect(resolveLoadout('22', ['15'])).toMatchObject({
+      unit: 'M1296 Dragoon',
+      baseName: 'Stryker ICV',
+      icon: 'UsIcvDragonIcon',
+    });
+    expect(resolveLoadout('44', ['15'])).toMatchObject({
+      unit: 'Su-57',
+      icon: 'RuSu57Icon',
+      unitClass: 'fighter',
+    });
+    expect(resolveLoadout('44', ['999999'])).toEqual(resolveLoadout('44', []));
+    expect(resolveLoadout('99999', [])).toBeUndefined();
+    expect(catalogUnit('__proto__')).toBeUndefined();
+  });
+  it('retains the recorded paid price and provides both languages for the actual options', () => {
+    const paratroopers = recordedReplay().data.sorties.find((unit) => unit.netId === '175349')!;
+    expect(paratroopers).toMatchObject({
+      unit: 'Airborne',
+      baseName: 'Airborne NGWS',
+      options: ['2069'],
+      icon: 'UsParatroopersBasicIcon',
+    });
+    for (const search of ['Airborne', 'Airborne NGWS', '175349'])
+      expect(matchesFilter(paratroopers, { ...noFilter, search })).toBe(true);
+    const { data } = recordedReplay('10006426');
+    const su = data.sorties.find((u) => u.netId === '163785')!;
+    expect(su).toMatchObject({
+      unitId: '44',
+      unit: 'Su-57',
+      cost: 395,
+      icon: 'RuSu57Icon',
+      options: ['1105', '1112'],
+    });
+    expect(catalogUnit('44')?.baseCost).toBe(225);
+    expect(data.optionDetails?.['1105']).toMatchObject({
+      slotEn: 'Forward bay',
+      slotZh: '前弹舱',
+      cost: 90,
+    });
+    expect(data.optionDetails?.['1112']).toMatchObject({
+      cost: 80,
+      zh: expect.stringContaining('Kh-58UShK'),
+    });
+  });
+});

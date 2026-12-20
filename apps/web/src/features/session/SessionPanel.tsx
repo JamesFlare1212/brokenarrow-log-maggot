@@ -12,9 +12,11 @@ import {
 import { Icon } from '../../components/Icon';
 import type { Match, Player } from '@ba/contracts';
 import { formatDuration, formatMetric, teamLabel, matchTitles } from '@ba/shared';
+import { usePanelVisible } from '../../app/panel-visibility';
 import { useApp } from '../../app/state';
 import { Card, Button, Empty } from '../../components/ui';
 import { useI18n } from '../../hooks/useI18n';
+import { useCopyText } from '../../hooks/useCopyText';
 import { MatchAwards } from '../matches/MatchAwards';
 import { Button as PrimitiveButton } from '@/components/ui/button';
 import { Item, ItemContent, ItemActions } from '@/components/ui/item';
@@ -22,8 +24,10 @@ import { Separator } from '@/components/ui/separator';
 import { useLoadingPreview } from '../../hooks/useLoadingPreview';
 
 export function SessionPanel({ standalone = false }: { standalone?: boolean }) {
-  const { state, api, openModal, notify } = useApp(),
+  const visible = usePanelVisible();
+  const { state, api, openModal, notify, readMatches } = useApp(),
     { t } = useI18n();
+  const copyText = useCopyText();
   const [previous, setPrevious] = useState<Match | null>(null),
     [view, setView] = useState<'current' | 'previous'>('current'),
     [queryPending, setPending] = useState(false),
@@ -31,14 +35,15 @@ export function SessionPanel({ standalone = false }: { standalone?: boolean }) {
   const pending = useLoadingPreview() || queryPending;
   const lastPrevious = useRef<string | null>(null);
   useEffect(() => {
-    if (state.session.phase !== 'match' || view !== 'current') return;
+    if (!visible || state.session.phase !== 'match' || view !== 'current') return;
+    setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [state.session.phase, view]);
+  }, [visible, state.session.phase, view]);
   useEffect(() => {
+    if (!visible) return;
     let active = true;
-    void api
-      .invoke('matches.list', {})
+    void readMatches()
       .then((matches) => {
         if (active)
           setPrevious(
@@ -51,9 +56,9 @@ export function SessionPanel({ standalone = false }: { standalone?: boolean }) {
     return () => {
       active = false;
     };
-  }, [api, state.matchesRevision, state.session.current?.fid]);
+  }, [visible, readMatches, state.session.current?.fid]);
   useEffect(() => {
-    if (view !== 'previous' || !previous?.fid) return;
+    if (!visible || view !== 'previous' || !previous?.fid) return;
     let cancelled = false;
     void api
       .invoke('matches.detail', { fid: previous.fid, force: false })
@@ -66,7 +71,7 @@ export function SessionPanel({ standalone = false }: { standalone?: boolean }) {
     return () => {
       cancelled = true;
     };
-  }, [api, view, previous?.fid]);
+  }, [visible, api, view, previous?.fid]);
   const roster: Player[] =
       view === 'previous'
         ? previous?.players || []
@@ -128,7 +133,7 @@ export function SessionPanel({ standalone = false }: { standalone?: boolean }) {
     <>
       <Button
         size="lg"
-        disabled={!previous || pending}
+        disabled={view === 'current' && (!previous || pending)}
         onClick={previousView}
         aria-pressed={view === 'previous'}
       >
@@ -168,12 +173,7 @@ export function SessionPanel({ standalone = false }: { standalone?: boolean }) {
                   size="xs"
                   className="match-id [.session-kicker_&]:h-auto [.session-kicker_&]:p-0 [.session-kicker_&]:leading-[inherit]"
                   aria-label={`${t('copy')} ${t('matchId')}: ${match.fid}`}
-                  onClick={() =>
-                    void navigator.clipboard
-                      .writeText(match.fid!)
-                      .then(() => notify(t('copied')))
-                      .catch((error) => notify(String(error), true))
-                  }
+                  onClick={() => void copyText(match.fid!)}
                 >
                   #{match.fid}
                 </Button>
@@ -268,16 +268,11 @@ export function SessionPanel({ standalone = false }: { standalone?: boolean }) {
                     size="icon"
                     aria-label={t('copy') + ' ' + label}
                     onClick={() =>
-                      void navigator.clipboard
-                        .writeText(
-                          list
-                            .map(
-                              (p) => `${p.name} ${formatMetric(rows[p.id]?.info?.elo ?? null, 0)}`,
-                            )
-                            .join(', '),
-                        )
-                        .then(() => notify(t('copied')))
-                        .catch((e) => notify(String(e), true))
+                      void copyText(
+                        list
+                          .map((p) => `${p.name} ${formatMetric(rows[p.id]?.info?.elo ?? null, 0)}`)
+                          .join(', '),
+                      )
                     }
                   >
                     <Icon icon={faCopy} size={14} aria-hidden="true" />
@@ -287,24 +282,26 @@ export function SessionPanel({ standalone = false }: { standalone?: boolean }) {
                   const row = rows[p.id],
                     info = row?.info,
                     analysis =
+                      (row?.cacheMiss && t('rosterCacheMiss')) ||
                       row?.error ||
                       (info && (
                         <>
                           {t(info.fallback ? 'winRate' : 'recentWinRate')}{' '}
                           {formatMetric(info.winRate, 0)}% · {t('latestKd')} {formatMetric(info.kd)}
+                          {info.stale && <span title={t('stale')}> · {t('cache')}</span>}
                         </>
                       ));
                   return (
                     <Item
                       variant={p.id === localPlayerId ? 'muted' : 'default'}
                       size="xs"
-                      className="player-card min-w-0 relative rounded-[calc(var(--radius-lg)+var(--session-player-border))] min-h-(--session-player-height) flex-nowrap py-(--session-player-padding) [border-block-width:var(--session-player-border)] [&>[data-slot='item-content']]:relative [&>[data-slot='item-content']]:pointer-events-none [&>[data-slot='item-content']]:min-w-0 [&>[data-slot='item-actions']]:relative [&>[data-slot='item-actions']]:pointer-events-none"
+                      className="player-card min-w-0 relative min-h-(--session-player-height) flex-nowrap py-(--session-player-padding) [border-block-width:var(--session-player-border)] [&>[data-slot='item-content']]:relative [&>[data-slot='item-content']]:pointer-events-none [&>[data-slot='item-content']]:min-w-0 [&>[data-slot='item-actions']]:relative [&>[data-slot='item-actions']]:pointer-events-none"
                       key={p.id}
                     >
                       <PrimitiveButton
                         type="button"
                         variant="ghost"
-                        className="player-card-trigger absolute inset-0 size-full rounded-lg"
+                        className="player-card-trigger absolute inset-0 size-full"
                         aria-label={p.name}
                         aria-haspopup="dialog"
                         onClick={() => openModal({ type: 'profile', id: p.id, name: p.name })}

@@ -1,15 +1,18 @@
 import type { ComponentProps } from 'react';
-import { ContextMenu as Primitive } from 'radix-ui';
+import * as Primitive from '@ui-sdk/react/menu';
 import { cn } from '@/lib/utils';
-import { glassMenuSurfaceClasses } from '@/lib/surfaces';
+import { glassMenuSurfaceClasses, controlShapeClasses } from '@/lib/surfaces';
 
-export const ContextMenu = Primitive.Root;
-export const ContextMenuTrigger = Primitive.Trigger;
-export const ContextMenuGroup = Primitive.Group;
+export const ContextMenu = Primitive.Menu;
+export const ContextMenuTrigger = Primitive.MenuContextTrigger;
+export const ContextMenuGroup = Primitive.MenuGroup;
 
-export function ContextMenuLabel({ className, ...props }: ComponentProps<typeof Primitive.Label>) {
+export function ContextMenuLabel({
+  className,
+  ...props
+}: ComponentProps<typeof Primitive.MenuGroupLabel>) {
   return (
-    <Primitive.Label
+    <Primitive.MenuGroupLabel
       className={cn('px-1.5 py-1 text-xs text-muted-foreground', className)}
       {...props}
     />
@@ -18,27 +21,33 @@ export function ContextMenuLabel({ className, ...props }: ComponentProps<typeof 
 export function ContextMenuContent({
   className,
   ...props
-}: ComponentProps<typeof Primitive.Content>) {
+}: ComponentProps<typeof Primitive.MenuContent>) {
   return (
-    <Primitive.Portal>
-      <Primitive.Content
-        data-slot="context-menu-content"
-        className={cn(
-          glassMenuSurfaceClasses,
-          'z-50 max-h-(--radix-context-menu-content-available-height) min-w-36 overflow-y-auto p-1',
-          className,
-        )}
-        {...props}
-      />
-    </Primitive.Portal>
+    <Primitive.MenuContent
+      render={<div data-slot="context-menu-content" />}
+      side="end"
+      align="start"
+      alignOffset={4}
+      sideOffset={0}
+      className={cn(
+        glassMenuSurfaceClasses,
+        'z-50 max-h-(--available-height) min-w-36 overflow-y-auto p-(--menu-padding)',
+        className,
+      )}
+      {...props}
+    />
   );
 }
-export function ContextMenuItem({ className, ...props }: ComponentProps<typeof Primitive.Item>) {
+export function ContextMenuItem({
+  className,
+  ...props
+}: ComponentProps<typeof Primitive.MenuItem>) {
   return (
-    <Primitive.Item
-      data-slot="context-menu-item"
+    <Primitive.MenuItem
+      render={<div data-slot="context-menu-item" />}
       className={cn(
-        'relative flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0',
+        controlShapeClasses,
+        'relative flex cursor-default items-center gap-1.5 px-1.5 py-1 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0',
         className,
       )}
       {...props}

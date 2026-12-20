@@ -1,11 +1,10 @@
 '@vitest-environment jsdom';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MatchTimelineResult, TimelineData } from '@ba/contracts';
 import { emptyMatch } from '@ba/shared';
 import { LocaleContext } from '../apps/web/src/hooks/useI18n';
-import { TooltipProvider } from '../apps/web/src/components/ui/tooltip';
 import {
   MatchTimeline,
   timelineScrollContainer,
@@ -56,6 +55,13 @@ function result(
     updatedAt: duration,
     data: {
       duration,
+      fid: '1',
+      mapId: 3,
+      mapName: 'Baltiisk',
+      ranked: true,
+      objectiveCount: 8,
+      replayDeaths: [],
+      streamStatus: 'unavailable',
       points: [frame(0), frame(duration)],
       frames: Array.from({ length: duration + 1 }, (_, second) => frame(second)),
       sorties: [],
@@ -74,11 +80,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 function wrapper({ children }: { children: React.ReactNode }) {
-  return (
-    <LocaleContext.Provider value="zh">
-      <TooltipProvider>{children}</TooltipProvider>
-    </LocaleContext.Provider>
-  );
+  return <LocaleContext.Provider value="zh">{children}</LocaleContext.Provider>;
 }
 
 beforeEach(() => {
@@ -115,7 +117,7 @@ describe('match timeline integration', () => {
   });
 
   it.each([
-    [null, undefined, '本地日志'],
+    [null, undefined, '缺少比赛 ID，无法查询官方回放'],
     ['9485138', 'pve', '该对局模式'],
   ] as const)(
     'does not request unavailable local/PvE timelines (%s)',
@@ -167,7 +169,11 @@ describe('match timeline integration', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('Offline test failure');
     await userEvent.setup().click(screen.getByRole('button', { name: '重试' }));
     await screen.findByTestId('timeline-presentation');
-    expect(invoke).toHaveBeenLastCalledWith('matches.timeline', { fid: '1', force: true });
+    expect(invoke).toHaveBeenLastCalledWith('matches.timeline', {
+      fid: '1',
+      force: true,
+      includeStream: true,
+    });
   });
 
   it('refreshes active timeline data while retaining the previous view', async () => {
@@ -178,7 +184,11 @@ describe('match timeline integration', () => {
     expect(invoke).toHaveBeenLastCalledWith('matches.timeline', { fid: '1', force: false });
     rendered.rerender(<MatchTimeline fid="1" refreshVersion={6} />);
     await waitFor(() =>
-      expect(invoke).toHaveBeenLastCalledWith('matches.timeline', { fid: '1', force: true }),
+      expect(invoke).toHaveBeenLastCalledWith('matches.timeline', {
+        fid: '1',
+        force: true,
+        includeStream: true,
+      }),
     );
     expect(screen.getByTestId('timeline-presentation').dataset.duration).toBe('60');
     next.resolve(result(120));
@@ -195,10 +205,11 @@ describe('match timeline integration', () => {
     rendered.rerender(<MatchTimeline fid="2" />);
     second.resolve(result(120));
     await screen.findByTestId('timeline-presentation');
-    first.resolve(result(60));
-    await waitFor(() =>
-      expect(screen.getByTestId('timeline-presentation').dataset.duration).toBe('120'),
-    );
+    await act(async () => {
+      first.resolve(result(60));
+      await first.promise;
+    });
+    expect(screen.getByTestId('timeline-presentation').dataset.duration).toBe('120');
   });
 
   it.each(['match-detail-page', 'dialog-body'])(

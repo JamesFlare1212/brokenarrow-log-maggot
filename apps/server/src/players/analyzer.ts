@@ -8,20 +8,50 @@ import {
   team,
   summarizeMaggot,
   MAP_NAMES,
+  catalogUnit,
 } from '@ba/shared';
 import type { Database } from '../storage/database';
-import type { BatraceClient } from '../network/client';
+import { GameApi } from '../network/game-api';
+import { type BatraceClient, OfflineCacheMiss } from '../network/client';
 export class Analyzer {
   private maggotQueryRunning = false;
+  private game: GameApi;
   constructor(
     private client: BatraceClient,
     private db: Database,
-  ) {}
+  ) {
+    this.game = new GameApi(client);
+  }
   async report(id: string, force = false): Promise<PlayerReport> {
+    const user = await this.game.user(id, force).catch(() => null);
+    const fields = object(user?.value);
+    const market = text(fields.marketId);
+    const personal =
+      market && /^[1-9]\d*$/.test(market)
+        ? await this.game.personal(market, force).catch(() => null)
+        : null;
+    const totals = object(personal?.value);
+    const rating = object(object(totals.statisticByLobbyType).Rating);
+    const official = user
+      ? {
+          rank: number(fields.rk),
+          wins: number(rating.winsCount),
+          losses: number(rating.losesCount),
+          kd: number(rating.kdRatio),
+          captured: number(totals.capturedZonesCount),
+          friendly: number(totals.killsFriendlyFireCount),
+          supplies: number(totals.supplyPointsConsumed),
+        }
+      : undefined;
     const recordedInfo = this.client.offline
       ? object(object(this.db.cache('info:' + id, true)?.value).info)
       : {};
-    const name = text(recordedInfo.name, this.db.player(id, this.client.offline)?.name || id);
+    const name =
+      text(fields.name) ||
+      text(recordedInfo.name) ||
+      this.db.player(id, this.client.offline)?.name ||
+      this.db.cachedSearchName(id) ||
+      id;
     try {
       const response = await this.client.analysisPlayer(id, force),
         a = object(response.value);
@@ -36,7 +66,7 @@ export class Analyzer {
       for (const map of maps) {
         const mapId = number(map.mapId),
           name = text(map.mapName);
-        if (!this.client.fixtureCache && mapId !== null && name) {
+        if (!this.client.fixtureCache && mapId !== null && name && !MAP_NAMES[mapId]) {
           MAP_NAMES[mapId] = name;
           this.db.sql
             .prepare(
@@ -48,18 +78,24 @@ export class Analyzer {
       const report: PlayerReport = {
         id,
         name,
-        level: number(recordedInfo.level),
+        ...(official && { official }),
+        level: number(fields.lvl) ?? number(recordedInfo.level),
         fallback: false,
-        matchCount: number(a.matchCount) ?? points.length,
+        matchCount:
+          number(rating.fightsCount) ??
+          number(fields.rtgms) ??
+          number(a.matchCount) ??
+          points.length,
         sampleCount,
-        elo: number(latest.ratingAfter),
+        elo: number(fields.rt) ?? number(latest.ratingAfter),
         kd: number(latest.kdRatio),
         dmr: number(latest.dmr),
         winRate: sampleCount ? Math.round((wins / sampleCount) * 100) : null,
         wins,
         losses,
         updatedAt: response.at,
-        stale: response.source === 'stale',
+        stale:
+          response.source === 'stale' || user?.source === 'stale' || personal?.source === 'stale',
         ratingTrend: points.slice(-30).map((p) => ({
           matchId: text(p.matchId),
           endTime: timestamp(p.endTime),
@@ -86,7 +122,8 @@ export class Analyzer {
         favUnits: array(a.highlightUnits)
           .map(object)
           .map((u) => ({
-            name: text(u.unitName, `unit:${u.unitId}`),
+            name: catalogUnit(text(u.unitId))?.name ?? text(u.unitName, `unit:${u.unitId}`),
+            icon: catalogUnit(text(u.unitId))?.icon,
             value: number(u.totalDamage),
             spawn: number(u.spawnCount),
             roi: number(u.avgRoi),
@@ -100,7 +137,7 @@ export class Analyzer {
           })),
         mapStats: maps.map((m) => ({
           mapId: number(m.mapId),
-          name: text(m.mapName),
+          name: MAP_NAMES[Number(m.mapId)] ?? text(m.mapName),
           matchCount: number(m.matchCount) ?? 0,
           winRate: number(m.winRate),
           avgKd: number(m.avgKd),
@@ -112,7 +149,20 @@ export class Analyzer {
       return report;
     } catch (analysisError) {
       try {
-        const result = await this.client.playerInfo(id, force),
+        const result = user
+            ? {
+                value: {
+                  info: { name, level: fields.lvl, rating: fields.rt },
+                  statInfo: {
+                    winCountRt: rating.winsCount,
+                    lossCountRt: rating.losesCount,
+                    fightsCountRt: rating.fightsCount ?? fields.rtgms,
+                  },
+                },
+                at: user.at,
+                source: personal?.source === 'stale' ? 'stale' : user.source,
+              }
+            : await this.client.playerInfo(id, force),
           raw = object(result.value),
           info = object(raw.info),
           stats = object(raw.statInfo);
@@ -126,6 +176,7 @@ export class Analyzer {
           name: text(info.name, name),
           level: number(info.level),
           fallback: true,
+          ...(official && { official }),
           matchCount: count,
           sampleCount: wins + losses,
           elo: number(info.rating),
@@ -145,9 +196,20 @@ export class Analyzer {
         };
         if (!this.client.offline) this.db.saveSnapshot(id, this.mini(report));
         return report;
-      } catch {
-        throw analysisError;
+      } catch (infoError) {
+        throw analysisError instanceof OfflineCacheMiss ? infoError : analysisError;
       }
+    }
+  }
+  async rosterInfo(id: string): Promise<MiniInfo> {
+    const saved = this.db.snapshot(id);
+    if (saved && !saved.stale)
+      return this.client.offline && !this.client.fixtureCache ? { ...saved, stale: true } : saved;
+    try {
+      return this.mini(await this.report(id));
+    } catch (error) {
+      if (saved) return saved;
+      throw error;
     }
   }
   mini(report: PlayerReport): MiniInfo {

@@ -476,7 +476,7 @@ describe('application updates', () => {
     expect(check.parentElement?.querySelector('[data-slot=sidebar-menu-badge]')).toBeNull();
     fireEvent.click(check);
     expect(check.querySelector('[data-slot=spinner]')).not.toBeNull();
-    expect(check.getAttribute('disabled')).not.toBeNull();
+    expect(check.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(check);
     await act(async () => checking.resolve(initial.updates));
     await waitFor(() =>
@@ -498,7 +498,9 @@ describe('application updates', () => {
     expect(badge?.getAttribute('data-variant')).toBe('dot');
     expect(badge?.getAttribute('aria-hidden')).toBe('true');
     act(() => download.focus());
-    expect(explanation().textContent).toContain('下载完成后，点击“重启并安装”应用更新');
+    expect(
+      screen.getByRole('button', { description: /下载完成后，点击“重启并安装”应用更新/ }),
+    ).toBe(download);
     fireEvent.blur(download);
     expect(download.getAttribute('data-variant')).toBe('notification');
     expect(download.parentElement?.contains(badge!)).toBe(true);
@@ -507,7 +509,7 @@ describe('application updates', () => {
     await waitFor(() =>
       expect(f.calls.filter((call) => call.method === 'updates.download')).toHaveLength(1),
     );
-    expect(screen.queryByRole('main', { name: '设置' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: '设置' })).toBeNull();
   });
 
   it('shows native download progress and installs only after clicking the ready button', async () => {
@@ -527,7 +529,7 @@ describe('application updates', () => {
     const download = (await screen.findByRole('button', {
       name: '正在下载更新…',
     })) as HTMLButtonElement;
-    expect(download.disabled).toBe(true);
+    expect(download.getAttribute('aria-disabled')).toBe('true');
     expect(download.textContent).toBe('正在下载更新…');
     expect(download.getAttribute('data-variant')).toBe('default');
     expect(download.parentElement?.querySelector('[data-slot=sidebar-menu-badge]')).toBeNull();
@@ -544,7 +546,7 @@ describe('application updates', () => {
       }),
     );
     const install = screen.getByRole('button', { name: '重启并安装' }) as HTMLButtonElement;
-    expect(install.disabled).toBe(false);
+    expect(install.getAttribute('aria-disabled')).toBeNull();
     expect(install.querySelector('svg')).not.toBeNull();
     expect(install.textContent).toContain('重启并安装');
     expect(install.getAttribute('data-variant')).toBe('default');
@@ -561,9 +563,8 @@ describe('application updates', () => {
       }),
     );
     expect(
-      (screen.getByRole('button', { name: '正在保存数据并重启安装…' }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
+      screen.getByRole('button', { name: '正在保存数据并重启安装…' }).getAttribute('aria-disabled'),
+    ).toBe('true');
     expect(install.querySelector('[data-slot=spinner]')).not.toBeNull();
     fireEvent.click(install);
     expect(f.calls.filter((call) => call.method === 'updates.install')).toHaveLength(1);
@@ -597,9 +598,9 @@ describe('application updates', () => {
     );
     const download = screen.getByRole('button', { name: '有新版本可用' });
     act(() => download.focus());
-    expect(explanation().textContent).toContain('便携版');
+    expect(screen.getByRole('button', { description: /便携版/ })).toBe(download);
     fireEvent.blur(download);
-    await waitFor(() => expect((download as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(download.getAttribute('aria-disabled')).toBeNull());
     fireEvent.click(download);
     await waitFor(() =>
       expect(f.calls.filter((call) => call.method === 'updates.openDownload')).toHaveLength(1),
@@ -654,6 +655,35 @@ describe('application updates', () => {
     );
   });
 
+  it('keeps the update action and its explanation in sync for an interrupted historical match', async () => {
+    const initial = bootstrapForApp();
+    initial.updates = {
+      ...initial.updates,
+      mode: 'installed',
+      status: 'downloaded',
+      availableVersion: '4.0.1',
+    };
+    initial.watcher = {
+      ...initial.watcher,
+      live: false,
+      staleRecoveredSessionId: initial.session.current!.sessionId,
+    };
+    const f = nativeFixture(initial, { 'updates.install': () => initial.updates });
+    render(<UpdatePanel />, { wrapper: wrapper(f.api) });
+    const install = await screen.findByRole('button', { name: '重启并安装' });
+    expect(install.hasAttribute('disabled')).toBe(false);
+    expect(screen.queryByText(translate('zh', 'updateBlocked'))).toBeNull();
+    act(() =>
+      f.emit({
+        type: 'watcher',
+        watcher: { ...initial.watcher, staleRecoveredSessionId: undefined },
+        revision: 1,
+      }),
+    );
+    expect(install.hasAttribute('disabled')).toBe(true);
+    expect(screen.getByText(translate('zh', 'updateBlocked'))).toBeTruthy();
+  });
+
   it('offers portable downloads without exposing an installer or accepting stale update events', async () => {
     const initial = structuredClone(fixtureBootstrap);
     initial.updates = {
@@ -699,9 +729,9 @@ describe('application updates', () => {
       error: 'Network unavailable',
     };
     const f = nativeFixture(initial, { 'updates.download': () => initial.updates });
-    render(<UpdatePanel />, { wrapper: wrapper(f.api) });
+    const { container } = render(<UpdatePanel />, { wrapper: wrapper(f.api) });
     fireEvent.click(await screen.findByRole('button', { name: '重试下载' }));
-    expect(screen.getByRole('alert').textContent).toContain('Network unavailable');
+    expect(within(container).getByRole('alert').textContent).toContain('Network unavailable');
     await waitFor(() =>
       expect(f.calls.some((call) => call.method === 'updates.download')).toBe(true),
     );
@@ -793,15 +823,17 @@ describe('first-launch analytics consent', () => {
 
 describe('settings pages and automatic saving', () => {
   it.each(['#about', '#settings/about', '#settings/updates'])(
-    'redirects the legacy %s route to the compact About section in General settings',
+    'redirects the legacy %s route to About in Settings',
     async (route) => {
       window.history.replaceState(null, '', route);
       const initial = bootstrapForApp();
       const native = nativeFixture(initial);
       render(<App />, { wrapper: wrapper(native.api) });
-      const settings = within(await screen.findByRole('main', { name: '设置' }, { timeout: 5000 }));
-      expect(location.hash).toBe('#settings/general');
-      expect(screen.getByRole('tab', { name: '常规' }).getAttribute('aria-selected')).toBe('true');
+      const settings = within(
+        await screen.findByRole('dialog', { name: '设置' }, { timeout: 5000 }),
+      );
+      expect(location.hash).toBe('#settings/about');
+      expect(screen.getByRole('tab', { name: '关于' }).getAttribute('aria-selected')).toBe('true');
       const about = within(settings.getByRole('region', { name: '关于' }));
       expect(about.getByText('v' + initial.version.current)).toBeTruthy();
       expect(about.getByRole('button', { name: '检查更新' })).toBeTruthy();
@@ -809,8 +841,8 @@ describe('settings pages and automatic saving', () => {
       expect(about.getByRole('button', { name: 'BATrace' })).toBeTruthy();
       expect(settings.queryByText(translate('zh', 'aboutText'))).toBeNull();
       expect(screen.queryByRole('tab', { name: '应用更新' })).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: '返回' }));
-      await waitFor(() => expect(screen.queryByRole('main', { name: '设置' })).toBeNull());
+      fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: '设置' })).toBeNull());
       expect(
         within(screen.getByRole('navigation', { name: '工作空间' })).queryByRole('button', {
           name: '关于',
@@ -819,7 +851,7 @@ describe('settings pages and automatic saving', () => {
     },
   );
 
-  it('keeps updates in General settings and download and project links working', async () => {
+  it('keeps updates in About and download and project links working', async () => {
     const initial = bootstrapForApp();
     initial.updates = {
       ...initial.updates,
@@ -835,9 +867,9 @@ describe('settings pages and automatic saving', () => {
     await screen.findByRole('main', { name: '总览' });
     expect(screen.queryByRole('button', { name: '查看更新' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
-    const settings = within(await screen.findByRole('main', { name: '设置' }));
-    fireEvent.click(screen.getByRole('tab', { name: '常规' }));
-    expect(location.hash).toBe('#settings/general');
+    const settings = within(await screen.findByRole('dialog', { name: '设置' }));
+    fireEvent.click(screen.getByRole('tab', { name: '关于' }));
+    expect(location.hash).toBe('#settings/about');
     const about = within(settings.getByRole('region', { name: '关于' }));
     expect(about.getByText('发现新版本 v4.1.1')).toBeTruthy();
     expect(about.getByText('下载完成后，点击“重启并安装”应用更新。')).toBeTruthy();
@@ -857,11 +889,13 @@ describe('settings pages and automatic saving', () => {
     );
   });
 
-  async function openSettings(native: ReturnType<typeof nativeFixture>) {
+  async function openSettings(native: ReturnType<typeof nativeFixture>, appearance = false) {
     render(<App />, { wrapper: wrapper(native.api) });
     await screen.findByRole('main', { name: '总览' });
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
-    return within(await screen.findByRole('main', { name: '设置' }));
+    const dialog = await screen.findByRole('dialog', { name: '设置' });
+    if (appearance) fireEvent.click(within(dialog).getByRole('tab', { name: '外观' }));
+    return within(dialog);
   }
 
   const cacheStats = {
@@ -1002,7 +1036,7 @@ describe('settings pages and automatic saving', () => {
     ).toBe(false);
   });
 
-  it('opens a full page, uses addressable tabs, and returns to the previous page with its input intact', async () => {
+  it('opens a modal, uses addressable tabs, and returns to the previous page with its input intact', async () => {
     const native = nativeFixture(bootstrapForApp());
     render(<App />, { wrapper: wrapper(native.api) });
     await screen.findByRole('main', { name: '总览' });
@@ -1022,16 +1056,16 @@ describe('settings pages and automatic saving', () => {
       target: { value: localPlayer.name },
     });
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
-    const page = within(await screen.findByRole('main', { name: '设置' }));
-    expect(screen.queryByRole('dialog')).toBeNull();
+    const page = within(await screen.findByRole('dialog', { name: '设置' }));
+    expect(screen.getByRole('main', { name: '玩家查询', hidden: true })).toBeTruthy();
     expect(screen.getAllByRole('tab')).toHaveLength(8);
     expect(page.queryByRole('button', { name: '保存' })).toBeNull();
     expect(page.queryByRole('button', { name: '取消' })).toBeNull();
-    expect(location.hash).toBe('#settings/appearance');
+    expect(location.hash).toBe('#settings/general');
     fireEvent.click(screen.getByRole('tab', { name: '游戏连接' }));
     expect(location.hash).toBe('#settings/connection');
-    fireEvent.click(screen.getByRole('button', { name: '返回' }));
-    await waitFor(() => expect(screen.queryByRole('main', { name: '设置' })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '设置' })).toBeNull());
     expect(location.hash).toBe('#players');
     expect(
       (screen.getByRole('searchbox', { name: translate('zh', 'searchLabel') }) as HTMLInputElement)
@@ -1041,44 +1075,45 @@ describe('settings pages and automatic saving', () => {
 
   it('previews glass opacity in five-percent steps, saves it, and restores the default', async () => {
     const native = nativeFixture(bootstrapForApp());
-    const page = await openSettings(native);
+    const page = await openSettings(native, true);
     const slider = page.getByRole('slider', { name: translate('zh', 'glassOpacity') });
     const opacity = () => document.documentElement.style.getPropertyValue('--glass-opacity');
     const resetName = '恢复默认透明度（50%）';
     expect(page.getByRole('button', { name: resetName }).hasAttribute('disabled')).toBe(true);
-    expect(slider.getAttribute('aria-valuemin')).toBe('40');
-    expect(slider.getAttribute('aria-valuemax')).toBe('100');
-    expect(slider.getAttribute('aria-valuenow')).toBe('50');
+    expect(slider.getAttribute('min')).toBe('40');
+    expect(slider.getAttribute('max')).toBe('100');
+    expect((slider as HTMLInputElement).value).toBe('50');
     expect(slider.getAttribute('aria-valuetext')).toBe('50%');
     expect(opacity()).toBe('50%');
     fireEvent.keyDown(slider, { key: 'End' });
     fireEvent.keyDown(slider, { key: 'ArrowRight' });
-    expect(slider.getAttribute('aria-valuenow')).toBe('100');
+    expect((slider as HTMLInputElement).value).toBe('100');
     expect(opacity()).toBe('100%');
     expect(document.documentElement.style.getPropertyValue('--glass-blur')).toBe('0px');
     fireEvent.keyDown(slider, { key: 'Home' });
     fireEvent.keyDown(slider, { key: 'ArrowLeft' });
-    expect(slider.getAttribute('aria-valuenow')).toBe('40');
+    expect((slider as HTMLInputElement).value).toBe('40');
     expect(opacity()).toBe('40%');
     expect(document.documentElement.style.getPropertyValue('--glass-blur')).toBe('');
     fireEvent.keyDown(slider, { key: 'ArrowRight' });
     expect(opacity()).toBe('45%');
     expect(slider.getAttribute('aria-valuetext')).toBe('45%');
     expect(page.getByRole('button', { name: resetName }).hasAttribute('disabled')).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: '返回' }));
-    await waitFor(() => expect(screen.queryByRole('main', { name: '设置' })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '设置' })).toBeNull());
     expect(native.backend.config.glassOpacity).toBe(45);
     expect(opacity()).toBe('45%');
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
-    const reopened = within(await screen.findByRole('main', { name: '设置' }));
+    const reopened = within(await screen.findByRole('dialog', { name: '设置' }));
+    fireEvent.click(screen.getByRole('tab', { name: '外观' }));
     expect(
       reopened
         .getByRole('slider', { name: translate('zh', 'glassOpacity') })
         .getAttribute('aria-valuetext'),
     ).toBe('45%');
-    fireEvent.click(reopened.getByRole('radio', { name: '浅色' }));
+    fireEvent.click(reopened.getByRole('button', { name: '浅色' }));
     expect(opacity()).toBe('45%');
-    fireEvent.click(reopened.getByRole('radio', { name: '深色' }));
+    fireEvent.click(reopened.getByRole('button', { name: '深色' }));
     expect(opacity()).toBe('45%');
     fireEvent.click(reopened.getByRole('button', { name: resetName }));
     expect(opacity()).toBe('50%');
@@ -1093,13 +1128,13 @@ describe('settings pages and automatic saving', () => {
 
   it('previews and saves ELO color preferences and restores them after remounting', async () => {
     const native = nativeFixture(bootstrapForApp());
-    const page = await openSettings(native);
-    const group = within(page.getByRole('radiogroup', { name: 'ELO 涨跌配色' }));
-    expect(group.getByRole('radio', { name: '涨绿跌红' }).getAttribute('aria-checked')).toBe(
+    const page = await openSettings(native, true);
+    const group = within(page.getByRole('group', { name: 'ELO 涨跌配色' }));
+    expect(group.getByRole('button', { name: '涨绿跌红' }).getAttribute('aria-pressed')).toBe(
       'true',
     );
     expect(document.documentElement.dataset.eloColorScheme).toBe('green-up');
-    fireEvent.click(group.getByRole('radio', { name: '涨红跌绿' }));
+    fireEvent.click(group.getByRole('button', { name: '涨红跌绿' }));
     expect(document.documentElement.dataset.eloColorScheme).toBe('red-up');
     await waitFor(() => expect(native.backend.config.eloColorScheme).toBe('red-up'));
     expect(native.calls.filter((call) => call.method === 'config.update').at(-1)?.input).toEqual({
@@ -1108,16 +1143,16 @@ describe('settings pages and automatic saving', () => {
 
     cleanup();
     render(<App />, { wrapper: wrapper(native.api) });
-    const reopened = within(await screen.findByRole('radiogroup', { name: 'ELO 涨跌配色' }));
-    expect(reopened.getByRole('radio', { name: '涨红跌绿' }).getAttribute('aria-checked')).toBe(
+    const reopened = within(await screen.findByRole('group', { name: 'ELO 涨跌配色' }));
+    expect(reopened.getByRole('button', { name: '涨红跌绿' }).getAttribute('aria-pressed')).toBe(
       'true',
     );
     expect(document.documentElement.dataset.eloColorScheme).toBe('red-up');
-    fireEvent.click(reopened.getByRole('radio', { name: '涨红跌绿' }));
-    expect(reopened.getByRole('radio', { name: '涨红跌绿' }).getAttribute('aria-checked')).toBe(
+    fireEvent.click(reopened.getByRole('button', { name: '涨红跌绿' }));
+    expect(reopened.getByRole('button', { name: '涨红跌绿' }).getAttribute('aria-pressed')).toBe(
       'true',
     );
-    fireEvent.click(reopened.getByRole('radio', { name: '涨绿跌红' }));
+    fireEvent.click(reopened.getByRole('button', { name: '涨绿跌红' }));
     expect(document.documentElement.dataset.eloColorScheme).toBe('green-up');
     await waitFor(() => expect(native.backend.config.eloColorScheme).toBe('green-up'));
   });
@@ -1126,10 +1161,10 @@ describe('settings pages and automatic saving', () => {
     const initial = bootstrapForApp();
     initial.config.themeMode = 'dark';
     const native = nativeFixture(initial);
-    const page = await openSettings(native);
-    expect(
-      within(page.getByRole('radiogroup', { name: '主题' })).getAllByRole('radio'),
-    ).toHaveLength(3);
+    const page = await openSettings(native, true);
+    expect(within(page.getByRole('group', { name: '主题' })).getAllByRole('button')).toHaveLength(
+      3,
+    );
     expect(page.getByRole('heading', { name: '主题', level: 3 })).toBeTruthy();
     expect(page.getByRole('heading', { name: '配色模式', level: 3 })).toBeTruthy();
     expect(
@@ -1137,7 +1172,9 @@ describe('settings pages and automatic saving', () => {
         name: '森林 · 浅色',
       }),
     ).toBeTruthy();
-    expect(page.getAllByRole('radio')).toHaveLength(5);
+    expect(
+      within(page.getByRole('group', { name: 'ELO 涨跌配色' })).getAllByRole('button'),
+    ).toHaveLength(2);
     fireEvent.click(page.getByRole('button', { name: '森林 · 浅色' }));
     expect(document.documentElement.dataset.mode).toBe('dark');
     fireEvent.click(page.getByRole('button', { name: '紫夜 · 深色' }));
@@ -1149,7 +1186,7 @@ describe('settings pages and automatic saving', () => {
       }),
     );
     expect(document.documentElement.dataset).toMatchObject({ mode: 'dark', theme: 'violet' });
-    fireEvent.click(page.getByRole('radio', { name: '浅色' }));
+    fireEvent.click(page.getByRole('button', { name: '浅色' }));
     await waitFor(() => expect(native.backend.config.themeMode).toBe('light'));
     expect(document.documentElement.dataset).toMatchObject({ mode: 'light', theme: 'forest' });
     expect(page.getByRole('button', { name: '森林 · 浅色' }).getAttribute('aria-pressed')).toBe(
@@ -1158,10 +1195,11 @@ describe('settings pages and automatic saving', () => {
     expect(page.getByRole('button', { name: '紫夜 · 深色' }).getAttribute('aria-pressed')).toBe(
       'true',
     );
-    fireEvent.click(screen.getByRole('button', { name: '返回' }));
-    await waitFor(() => expect(screen.queryByRole('main', { name: '设置' })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '设置' })).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
-    const reopened = within(await screen.findByRole('main', { name: '设置' }));
+    const reopened = within(await screen.findByRole('dialog', { name: '设置' }));
+    fireEvent.click(screen.getByRole('tab', { name: '外观' }));
     expect(reopened.getByRole('button', { name: '森林 · 浅色' }).getAttribute('aria-pressed')).toBe(
       'true',
     );
@@ -1191,7 +1229,7 @@ describe('settings pages and automatic saving', () => {
       initial.config.lightTheme = 'dark';
       initial.config.darkTheme = 'dark';
       const native = nativeFixture(initial);
-      const page = await openSettings(native);
+      const page = await openSettings(native, true);
       const resolvedMode = mode === 'light' ? 'light' : 'dark';
       fireEvent.click(page.getByRole('button', { name: '森林 · 浅色' }));
       await waitFor(() => expect(native.backend.config.lightTheme).toBe('forest'));
@@ -1221,8 +1259,8 @@ describe('settings pages and automatic saving', () => {
       });
       expect(
         page
-          .getByRole('radio', { name: translate('zh', 'themeMode.' + mode) })
-          .getAttribute('aria-checked'),
+          .getByRole('button', { name: translate('zh', 'themeMode.' + mode) })
+          .getAttribute('aria-pressed'),
       ).toBe('true');
       expect(
         native.calls
@@ -1238,7 +1276,7 @@ describe('settings pages and automatic saving', () => {
     initial.config.lightTheme = 'forest';
     initial.config.darkTheme = 'violet';
     const native = nativeFixture(initial);
-    const page = await openSettings(native);
+    const page = await openSettings(native, true);
     const user = userEvent.setup();
     const light = page.getByRole('button', { name: '森林 · 浅色' });
     const dark = page.getByRole('button', { name: '森林 · 深色' });
@@ -1276,7 +1314,7 @@ describe('settings pages and automatic saving', () => {
     initial.config.lightTheme = 'forest';
     initial.config.darkTheme = 'violet';
     const native = nativeFixture(initial);
-    const page = await openSettings(native);
+    const page = await openSettings(native, true);
     const user = userEvent.setup();
     const card = page.getByRole('button', { name: '石墨 · 选择整组配色' });
     card.focus();
@@ -1331,8 +1369,10 @@ describe('settings pages and automatic saving', () => {
       vi.fn(() => media),
     );
     const native = nativeFixture(bootstrapForApp());
-    const page = await openSettings(native);
-    expect(page.getByRole('radio', { name: '跟随系统' }).getAttribute('aria-checked')).toBe('true');
+    const page = await openSettings(native, true);
+    expect(page.getByRole('button', { name: '跟随系统' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
     fireEvent.click(page.getByRole('button', { name: '森林 · 浅色' }));
     fireEvent.click(page.getByRole('button', { name: '深海 · 深色' }));
     await waitFor(() =>
@@ -1348,8 +1388,8 @@ describe('settings pages and automatic saving', () => {
       listeners.forEach((callback) => callback({ matches: media.matches } as MediaQueryListEvent));
     });
     expect(document.documentElement.dataset).toMatchObject({ mode: 'dark', theme: 'ocean' });
-    fireEvent.click(screen.getByRole('button', { name: '返回' }));
-    await waitFor(() => expect(screen.queryByRole('main', { name: '设置' })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '设置' })).toBeNull());
     act(() => {
       media.matches = false;
       listeners.forEach((callback) => callback({ matches: media.matches } as MediaQueryListEvent));
@@ -1372,7 +1412,7 @@ describe('settings pages and automatic saving', () => {
         return config;
       },
     });
-    const page = await openSettings(native);
+    const page = await openSettings(native, true);
     fireEvent.click(page.getByRole('button', { name: '森林 · 深色' }));
     expect((await page.findByRole('alert')).textContent).toContain('Disk is busy');
     expect(native.backend.config.darkTheme).toBeUndefined();
@@ -1416,7 +1456,9 @@ describe('settings pages and automatic saving', () => {
       await screen.findByRole('tabpanel', { name: label('recordingSettings') });
       const status = document.querySelector('.settings-page-toolbar .settings-save-state')!;
       await waitFor(() => expect(status.textContent).toBe(label('settingsSaveFailed')));
-      expect(screen.getByRole('alert').textContent).toContain('Global save unavailable');
+      expect(within(screen.getByRole('dialog')).getByRole('alert').textContent).toContain(
+        'Global save unavailable',
+      );
       expect(native.backend.config.glassOpacity).toBe(initial.config.glassOpacity);
       available = true;
       fireEvent.click(
@@ -1443,7 +1485,7 @@ describe('settings pages and automatic saving', () => {
         return config;
       },
     });
-    const page = await openSettings(native);
+    const page = await openSettings(native, true);
     fireEvent.keyDown(page.getByRole('slider', { name: translate('zh', 'glassOpacity') }), {
       key: 'End',
     });
@@ -1501,7 +1543,7 @@ describe('settings pages and automatic saving', () => {
         });
       },
     });
-    const page = await openSettings(native);
+    const page = await openSettings(native, true);
     fireEvent.click(page.getByRole('button', { name: '森林 · 浅色' }));
     fireEvent.click(page.getByRole('button', { name: '暖橙 · 浅色' }));
     fireEvent.click(page.getByRole('button', { name: '紫夜 · 深色' }));
@@ -1533,10 +1575,10 @@ describe('settings pages and automatic saving', () => {
     expect(page.getByRole('status').textContent).toBe('已自动保存');
   });
 
-  it('preserves settings tab keyboard navigation through the shared sidebar items', async () => {
+  it('preserves settings tab keyboard navigation through the dialog categories', async () => {
     const user = userEvent.setup();
     await openSettings(nativeFixture(bootstrapForApp()));
-    screen.getByRole('tab', { name: '外观' }).focus();
+    screen.getByRole('tab', { name: '导航' }).focus();
     await user.keyboard('{ArrowDown}');
     const connection = screen.getByRole('tab', { name: '游戏连接' });
     expect(document.activeElement).toBe(connection);
@@ -1544,17 +1586,17 @@ describe('settings pages and automatic saving', () => {
     expect(connection.tabIndex).toBe(0);
     expect(screen.getByRole('tabpanel', { name: '游戏连接' })).toBeTruthy();
     await user.keyboard('{End}');
-    expect(document.activeElement).toBe(screen.getByRole('tab', { name: '本机账号' }));
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: '关于' }));
     await user.keyboard('{ArrowDown}');
     expect(document.activeElement).toBe(screen.getByRole('tab', { name: '常规' }));
     await user.keyboard('{ArrowUp}');
-    expect(document.activeElement).toBe(screen.getByRole('tab', { name: '本机账号' }));
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: '关于' }));
     await user.keyboard('{Home}');
     expect(location.hash).toBe('#settings/general');
     expect(document.activeElement).toBe(screen.getByRole('tab', { name: '常规' }));
   });
 
-  it('persists sidebar collapse and shares it between the workspace and settings', async () => {
+  it('keeps dialog categories available when the workspace sidebar is collapsed', async () => {
     const native = nativeFixture(bootstrapForApp());
     render(<App />, { wrapper: wrapper(native.api) });
     await screen.findByRole('main', { name: '总览' });
@@ -1570,27 +1612,19 @@ describe('settings pages and automatic saving', () => {
     expect(screen.queryByRole('button', { name: '设置' })).toBeNull();
     history.replaceState(null, '', '#settings/appearance');
     fireEvent(window, new HashChangeEvent('hashchange'));
-    await screen.findByRole('main', { name: '设置' });
-    expect(
-      Boolean(document.querySelector('.settings-page [data-slot=sidebar][data-state=collapsed]')),
-    ).toBe(true);
-    const settingsToggle = screen.getByRole('button', { name: '展开侧边栏' });
-    expect(settingsToggle.closest('.settings-page-toolbar')).not.toBeNull();
-    expect(settingsToggle.getAttribute('aria-controls')).toBe('settings-sidebar');
-    fireEvent.click(settingsToggle);
-    await waitFor(() => expect(native.backend.config.sidebarCollapsed).toBe(false));
-    fireEvent.click(screen.getByRole('button', { name: '返回' }));
-    await waitFor(() => expect(screen.queryByRole('main', { name: '设置' })).toBeNull());
-    expect(document.querySelector('.app-shell')?.classList.contains('sidebar-collapsed')).toBe(
-      false,
-    );
+    await screen.findByRole('dialog', { name: '设置' });
+    expect(screen.getByRole('tab', { name: '外观' }).getAttribute('aria-selected')).toBe('true');
+
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '设置' })).toBeNull());
+    expect(native.backend.config.sidebarCollapsed).toBe(true);
   });
 
   it('keeps analytics opt-in and saves keyboard changes without changing other preferences', async () => {
     history.replaceState(null, '', '#settings/general');
     const native = nativeFixture(bootstrapForApp());
     render(<App />, { wrapper: wrapper(native.api) });
-    const page = within(await screen.findByRole('main', { name: '设置' }));
+    const page = within(await screen.findByRole('dialog', { name: '设置' }));
     const checkbox = page.getByRole('switch', {
       name: translate('zh', 'analyticsEnabledShort') + ' · ' + translate('zh', 'analyticsEnabled'),
     }) as HTMLInputElement;
@@ -1622,7 +1656,7 @@ describe('settings pages and automatic saving', () => {
     expect(native.backend.config).toEqual(before);
   });
 
-  it('waits for a pending save and prevents duplicate workspace breadcrumb returns', async () => {
+  it('waits for a pending save and prevents duplicate dialog closes', async () => {
     history.replaceState(null, '', '#current');
     const initial = bootstrapForApp();
     initial.config.lang = 'en';
@@ -1643,10 +1677,10 @@ describe('settings pages and automatic saving', () => {
       await waitFor(() =>
         expect(native.calls.some((call) => call.method === 'config.update')).toBe(true),
       );
-      const breadcrumb = within(screen.getByRole('navigation', { name: 'Page location' }));
-      const parent = breadcrumb.getByRole('link', { name: 'Overview' });
+      const parent = screen.getByRole('button', { name: 'Close' });
+
       await user.click(parent);
-      expect(parent.getAttribute('aria-disabled')).toBe('true');
+      expect(parent.hasAttribute('disabled')).toBe(true);
       parent.focus();
       await user.keyboard('{Enter}');
       expect(location.hash).toBe('#settings/general');
@@ -1663,8 +1697,8 @@ describe('settings pages and automatic saving', () => {
     history.replaceState(null, '', '#settings/automation');
     const native = nativeFixture(bootstrapForApp());
     render(<App />, { wrapper: wrapper(native.api) });
-    const page = within(await screen.findByRole('main', { name: '设置' }));
-    expect(screen.getByRole('tab', { name: '自动化' }).getAttribute('aria-selected')).toBe('true');
+    const page = within(await screen.findByRole('dialog', { name: '设置' }));
+    expect(screen.getByRole('tab', { name: '常规' }).getAttribute('aria-selected')).toBe('true');
     const checkbox = page.getByRole('switch', {
       name: translate('zh', 'autoQuery'),
     }) as HTMLInputElement;
@@ -1676,13 +1710,36 @@ describe('settings pages and automatic saving', () => {
     checkbox.focus();
     await userEvent.setup().keyboard(' ');
     await waitFor(() => expect(native.backend.config.autoQueryCurrentMatch).toBe(false));
-    fireEvent.click(screen.getByRole('button', { name: '返回' }));
-    await waitFor(() => expect(screen.queryByRole('main', { name: '设置' })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '设置' })).toBeNull());
     expect(location.hash).toBe('#current');
   });
 });
 
 describe('auto-record controls and preview', () => {
+  it('keeps only the saved folder accessible via the old recording routes after retirement', async () => {
+    history.replaceState(null, '', '#replays');
+    const initial = bootstrapForApp();
+    initial.version.current = '4.10.0';
+    initial.config.replayEnabled = true;
+    const native = nativeFixture(initial, { 'replays.open': () => null });
+    render(<App />, { wrapper: wrapper(native.api) });
+    const notice = await screen.findByRole('note', { name: '对局录像已于 v4.10.0 退役' });
+    await userEvent.setup().click(within(notice).getByRole('button', { name: '打开目录' }));
+    expect(screen.queryByRole('switch', { name: '自动录制' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '对局录像' })).toBeNull();
+    act(() => {
+      history.pushState(null, '', '#settings/recording');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    const settings = await screen.findByRole('tabpanel', { name: '本地录像文件' });
+    expect(within(settings).getByRole('note')).toBeTruthy();
+    expect(within(settings).queryByRole('switch')).toBeNull();
+    expect(native.calls.filter(({ method }) => /^(replays|displays)\./.test(method))).toEqual([
+      { method: 'replays.open', input: null },
+    ]);
+  });
+
   it('opens the configured recording directory beside its path', async () => {
     const native = nativeFixture(bootstrapForApp(), { 'replays.open': () => null });
     render(<ReplaysPanel />, { wrapper: wrapper(native.api) });
@@ -1712,20 +1769,21 @@ describe('auto-record controls and preview', () => {
       ],
     });
     render(<ReplaysPanel />, { wrapper: wrapper(native.api) });
-    const library = within(await screen.findByRole('list', { name: '录像库' }));
+    await screen.findByRole('button', { name: '播放: Dam' });
+    const library = within(screen.getByRole('list', { name: '录像库' }));
     const user = userEvent.setup();
-    const grid = screen.getByRole('radio', { name: '网格视图' });
-    const list = screen.getByRole('radio', { name: '列表视图' });
-    expect(grid.getAttribute('aria-checked')).toBe('true');
+    const grid = screen.getByRole('button', { name: '网格视图' });
+    const list = screen.getByRole('button', { name: '列表视图' });
+    expect(grid.getAttribute('aria-pressed')).toBe('true');
     expect(library.getByRole('button', { name: '播放: Dam' })).toBeTruthy();
     await user.click(list);
-    expect(list.getAttribute('aria-checked')).toBe('true');
+    expect(list.getAttribute('aria-pressed')).toBe('true');
     expect(library.getByRole('button', { name: '播放: Dam' })).toBeTruthy();
     await user.click(library.getByRole('button', { name: '操作: Dam' }));
     expect(await screen.findByRole('menuitem', { name: '删除' })).toBeTruthy();
     await user.keyboard('{Escape}');
     await user.click(grid);
-    expect(grid.getAttribute('aria-checked')).toBe('true');
+    expect(grid.getAttribute('aria-pressed')).toBe('true');
     expect(native.calls.filter((call) => call.method === 'replays.list')).toHaveLength(1);
   });
 
@@ -1799,6 +1857,82 @@ describe('recording settings automatic saving', () => {
     return within(await screen.findByRole('dialog', { name: '录像设置' }));
   }
 
+  it('locks folder controls in open settings, discards an unfinished edit and ignores a late folder picker', async () => {
+    const picker = deferred<string>();
+    const initial = bootstrapForApp();
+    initial.config.replaySaveDir = 'A:/Recordings';
+    const native = nativeFixture(initial, {
+      'directory.select': () => picker.promise,
+      'displays.thumbnail': () => null,
+    });
+    const dialog = await open(native);
+    const input = dialog.getByRole('textbox', { name: '保存目录' }) as HTMLInputElement;
+    const select = dialog.getByRole('button', { name: '选择' });
+    const migrate = dialog.getByRole('switch', { name: '更换目录时迁移已有录像' });
+    fireEvent.click(select);
+    fireEvent.change(input, { target: { value: 'B:/Incomplete' } });
+    const phase = (phase: Bootstrap['recording']['phase']) =>
+      act(() =>
+        native.emit({
+          type: 'recording',
+          recording: { ...native.backend.recording, phase },
+          revision: native.backend.revision + 1,
+        }),
+      );
+    for (const status of ['starting', 'recording', 'stopping'] as const) {
+      phase(status);
+      expect(input.value).toBe(initial.config.replaySaveDir);
+      for (const control of [input, select, migrate])
+        expect(control.hasAttribute('disabled')).toBe(true);
+    }
+    phase('idle');
+    await act(async () => picker.resolve('B:/Stale'));
+    for (const control of [input, select, migrate])
+      expect(control.hasAttribute('disabled')).toBe(false);
+    fireEvent.click(dialog.getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(
+      native.calls.filter(({ method }) => method === 'config.update' || method === 'replays.move'),
+    ).toEqual([]);
+  });
+
+  it('does not migrate when recording starts during a folder lookup and can retry afterwards', async () => {
+    const info = deferred<RpcOutputs['replays.directory']>();
+    const native = nativeFixture(bootstrapForApp(), {
+      'replays.directory': () => info.promise,
+      'replays.move': () => ({ moved: 1, failed: [] }),
+      'displays.thumbnail': () => null,
+    });
+    const dialog = await open(native);
+    fireEvent.click(dialog.getByRole('switch', { name: '更换目录时迁移已有录像' }));
+    const input = dialog.getByRole('textbox', { name: '保存目录' });
+    fireEvent.change(input, { target: { value: 'B:/Recordings' } });
+    fireEvent.blur(input);
+    await waitFor(() =>
+      expect(native.calls.some(({ method }) => method === 'replays.directory')).toBe(true),
+    );
+    act(() =>
+      native.emit({
+        type: 'recording',
+        recording: { ...native.backend.recording, phase: 'starting' },
+        revision: native.backend.revision + 1,
+      }),
+    );
+    await act(async () => info.resolve({ dir: 'A:/Recordings', count: 1 }));
+    expect(
+      native.calls.filter(({ method }) => method === 'config.update' || method === 'replays.move'),
+    ).toEqual([]);
+    act(() =>
+      native.emit({
+        type: 'recording',
+        recording: { ...native.backend.recording, phase: 'error' },
+        revision: native.backend.revision + 1,
+      }),
+    );
+    fireEvent.click(dialog.getByRole('button', { name: '重试保存' }));
+    await waitFor(() => expect(native.backend.config.replaySaveDir).toBe('B:/Recordings'));
+  });
+
   it('saves display and audio choices and restores automatic display selection', async () => {
     const native = nativeFixture(bootstrapForApp(), {
       'displays.list': () => [{ id: 'screen:1:0', label: 'Display 2', thumbnail: '' }],
@@ -1811,7 +1945,7 @@ describe('recording settings automatic saving', () => {
     await user.click(screen.getByRole('option', { name: 'Display 2' }));
     await waitFor(() => expect(native.backend.config.replayDisplayId).toBe('screen:1:0'));
     await user.click(display);
-    await user.click(screen.getByRole('option', { name: '自动选择游戏所在屏幕' }));
+    await user.click(screen.getByRole('option', { name: '自动选择开录时鼠标所在的屏幕' }));
     await waitFor(() => expect(native.backend.config.replayDisplayId).toBe(''));
     await user.click(dialog.getByRole('combobox', { name: '系统声音' }));
     await user.click(screen.getByRole('option', { name: '关闭声音' }));
@@ -1828,12 +1962,12 @@ describe('recording settings automatic saving', () => {
     const fps = dialog.getByRole('slider', { name: '帧率' });
     const bitrate = dialog.getByRole('slider', { name: '质量分数' });
     expect(quality.getAttribute('aria-valuetext')).toBe('720p');
-    expect(fps.getAttribute('aria-valuemin')).toBe('30');
-    expect(fps.getAttribute('aria-valuemax')).toBe('120');
-    expect(bitrate.getAttribute('aria-valuemin')).toBe('1');
-    expect(bitrate.getAttribute('aria-valuemax')).toBe('51');
+    expect(fps.getAttribute('min')).toBe('30');
+    expect(fps.getAttribute('max')).toBe('120');
+    expect(bitrate.getAttribute('min')).toBe('1');
+    expect(bitrate.getAttribute('max')).toBe('51');
     fireEvent.keyDown(fps, { key: 'ArrowRight' });
-    expect(fps.getAttribute('aria-valuenow')).toBe('40');
+    expect((fps as HTMLInputElement).value).toBe('40');
     for (const slider of [quality, fps, bitrate]) fireEvent.keyDown(slider, { key: 'End' });
     fireEvent.click(dialog.getByRole('button', { name: '关闭' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -1847,10 +1981,8 @@ describe('recording settings automatic saving', () => {
     expect(reopened.getByRole('slider', { name: '分辨率' }).getAttribute('aria-valuetext')).toBe(
       '2160p',
     );
-    expect(reopened.getByRole('slider', { name: '帧率' }).getAttribute('aria-valuenow')).toBe(
-      '120',
-    );
-    expect(reopened.getByRole('slider', { name: '质量分数' }).getAttribute('aria-valuenow')).toBe(
+    expect((reopened.getByRole('slider', { name: '帧率' }) as HTMLInputElement).value).toBe('120');
+    expect((reopened.getByRole('slider', { name: '质量分数' }) as HTMLInputElement).value).toBe(
       '51',
     );
   });
@@ -1863,14 +1995,14 @@ describe('recording settings automatic saving', () => {
     expect(screen.getByRole('tab', { name: '录像设置' }).getAttribute('aria-selected')).toBe(
       'true',
     );
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('dialog', { name: '设置' })).toBeTruthy();
     const directory = panel.getByRole('textbox', { name: '保存目录' });
     const destination = 'F:\\Recordings';
     fireEvent.change(directory, { target: { value: destination } });
     fireEvent.keyDown(panel.getByRole('slider', { name: /帧率/ }), { key: 'Home' });
     for (let index = 0; index < 2; index++)
       fireEvent.keyDown(panel.getByRole('slider', { name: /帧率/ }), { key: 'ArrowRight' });
-    fireEvent.click(screen.getByRole('tab', { name: '自动化' }));
+    fireEvent.click(screen.getByRole('tab', { name: '常规' }));
     await waitFor(() => expect(native.backend.config.replaySaveDir).toBe(destination));
     expect(native.backend.config.replayFps).toBe(50);
     expect(screen.queryByRole('button', { name: '录像设置' })).toBeNull();
@@ -1978,7 +2110,7 @@ describe('game log directory detection', () => {
     render(<App />, { wrapper: wrapper(native.api) });
     await screen.findByRole('main', { name: '总览' });
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
-    const page = within(await screen.findByRole('main', { name: '设置' }));
+    const page = within(await screen.findByRole('dialog', { name: '设置' }));
     fireEvent.click(screen.getByRole('tab', { name: '游戏连接' }));
     return page;
   }
@@ -2064,8 +2196,8 @@ describe('game log directory detection', () => {
     fireEvent.change(page.getByRole('textbox', { name: '游戏日志目录' }), {
       target: { value: 'G:\\latest\\GameLogs' },
     });
-    fireEvent.click(screen.getByRole('button', { name: '返回' }));
-    await waitFor(() => expect(screen.queryByRole('main', { name: '设置' })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '设置' })).toBeNull());
     expect(native.backend.config.logDir).toBe('G:\\latest\\GameLogs');
     await act(async () => pending.resolve('C:\\late\\GameLogs'));
     expect(native.backend.config.logDir).toBe('G:\\latest\\GameLogs');
@@ -2161,6 +2293,69 @@ describe('request and native event ordering', () => {
     expect(result.current.state.revision).toBe(8);
     expect(result.current.state.watcher.file).toBe('live.log');
   });
+
+  it.each(['zh', 'en'] as const)(
+    'releases a failed bootstrap and resubscribes before retry (%s)',
+    async (locale) => {
+      const language = vi
+        .spyOn(navigator, 'language', 'get')
+        .mockReturnValue(`${locale}-${locale.toUpperCase()}`);
+      try {
+        const initial = bootstrapForApp();
+        const first = deferred<Bootstrap>();
+        const retry = deferred<Bootstrap>();
+        let attempts = 0;
+        const native = nativeFixture(initial, {
+          'app.bootstrap': () => (++attempts === 1 ? first.promise : retry.promise),
+        });
+        const { result, unmount } = renderHook(() => useApp(), { wrapper: wrapper(native.api) });
+        act(() => native.emit({ type: 'bans', newly: [bannedPlayer()], list: [], revision: 1 }));
+        await act(async () => first.reject(new Error('Snapshot unavailable')));
+        expect(native.activeSubscriptions).toBe(0);
+        expect(screen.getByText('Snapshot unavailable').closest('[role=alert]')).toBeTruthy();
+        act(() =>
+          native.emit({ type: 'config', config: { ...initial.config, lang: locale }, revision: 2 }),
+        );
+        const snapshot = structuredClone(native.backend);
+        const button = screen.getByRole('button', { name: translate(locale, 'retry') });
+        fireEvent.click(button);
+        fireEvent.click(button);
+        expect(native.timeline).toEqual([
+          'subscribe',
+          'invoke:app.bootstrap',
+          'subscribe',
+          'invoke:app.bootstrap',
+        ]);
+        expect(native.activeSubscriptions).toBe(1);
+        expect(screen.queryByText('Snapshot unavailable')).toBeNull();
+        act(() => {
+          native.emit({
+            type: 'watcher',
+            watcher: { ...initial.watcher, file: 'retried.log' },
+            revision: 4,
+          });
+          native.emit({ type: 'matches', revision: 3 });
+          native.emit({ type: 'error', message: 'Already in snapshot', revision: 2 });
+        });
+        await act(async () => retry.resolve(snapshot));
+        expect(result.current.state).toMatchObject({
+          revision: 4,
+          config: { lang: locale },
+          watcher: { file: 'retried.log' },
+          matchesRevision: 1,
+        });
+        expect(result.current.modal).toBeNull();
+        expect(screen.queryByText('Already in snapshot')).toBeNull();
+        act(() => native.emit({ type: 'matches', revision: 5 }));
+        expect(result.current.state.matchesRevision).toBe(2);
+        unmount();
+        expect(native.activeSubscriptions).toBe(0);
+        expect(native.unsubscriptions).toBe(2);
+      } finally {
+        language.mockRestore();
+      }
+    },
+  );
 
   it('does not reopen a ban dialog or emit an error toast for stale revisions', async () => {
     const bootstrap = structuredClone(fixtureBootstrap);
@@ -2331,19 +2526,23 @@ describe('user interaction regressions', () => {
           .shadowRoot!.querySelector<HTMLElement>('.development-tools-theme')!,
       );
       fireEvent.click(tools.getByRole('button', { name: '开发工具' }));
-      const lobby = within(await tools.findByRole('radiogroup', { name: '组队大厅人数' }));
-      expect(lobby.getByRole('radio', { name: '1' }).hasAttribute('disabled')).toBe(true);
-      fireEvent.click(tools.getByRole('radio', { name: '状态模拟' }));
+      const lobby = within(await tools.findByRole('group', { name: '组队大厅人数' }));
+      expect(
+        lobby.getByRole('button', { name: '1' }).getAttribute('aria-disabled') === 'true',
+      ).toBe(true);
+      fireEvent.click(tools.getByRole('button', { name: '状态模拟' }));
       await waitFor(() =>
-        expect(lobby.getByRole('radio', { name: '1' }).hasAttribute('disabled')).toBe(false),
+        expect(
+          lobby.getByRole('button', { name: '1' }).getAttribute('aria-disabled') === 'true',
+        ).toBe(false),
       );
       for (const count of [1, 2, 3, 4, 5, 2, 5]) {
-        const option = lobby.getByRole('radio', { name: String(count) });
+        const option = lobby.getByRole('button', { name: String(count) });
         fireEvent.click(option);
         await waitFor(() =>
           expect(document.querySelectorAll(`.page-${page} .player-card`)).toHaveLength(count),
         );
-        expect(option.getAttribute('aria-checked')).toBe('true');
+        expect(option.getAttribute('aria-pressed')).toBe('true');
         const roster = document.querySelector<HTMLElement>(`.page-${page} .session-roster`)!;
         expect(within(roster).getByRole('heading', { name: '组队大厅' })).toBeTruthy();
         expect(within(roster).getByRole('heading', { name: /^Alpha/ })).toBeTruthy();
@@ -2363,7 +2562,7 @@ describe('user interaction regressions', () => {
           formatMetric(capturedReports[localPlayer.id]!.elo, 0),
         );
       }
-      fireEvent.click(lobby.getByRole('radio', { name: '5v5' }));
+      fireEvent.click(lobby.getByRole('button', { name: '5v5' }));
       await waitFor(() =>
         expect(document.querySelectorAll(`.page-${page} .player-card`)).toHaveLength(10),
       );
@@ -2604,7 +2803,7 @@ describe('user interaction regressions', () => {
     await screen.findByRole('button', { name: 'Unmet player #9001' });
     const list = screen.getByRole('table', { name: '封禁追踪' });
     const viewport = list.closest<HTMLElement>('[aria-busy]')!;
-    fireEvent.click(screen.getByRole('radio', { name: '我遇到过的作弊者' }));
+    fireEvent.click(screen.getByRole('button', { name: '遇到过的封禁玩家' }));
     expect(viewport.getAttribute('aria-busy')).toBe('true');
     expect(screen.getByRole('table', { name: '封禁追踪' })).toBe(list);
     expect(within(list).getAllByRole('row').slice(1)).toHaveLength(2);
@@ -2629,8 +2828,8 @@ describe('user interaction regressions', () => {
     });
     render(<BansPanel />, { wrapper: wrapper(native.api) });
     await screen.findByText('第 1–20 条，共 45 条');
-    const filter = screen.getByRole('radio', { name: '我遇到过的作弊者' });
-    expect(filter.getAttribute('aria-checked')).toBe('false');
+    const filter = screen.getByRole('button', { name: '遇到过的封禁玩家' });
+    expect(filter.getAttribute('aria-pressed')).toBe('false');
     const list = screen.getByRole('table', { name: '封禁追踪' });
     expect(within(list).getAllByRole('row').slice(1)).toHaveLength(20);
     expect(
@@ -2648,13 +2847,13 @@ describe('user interaction regressions', () => {
       screen.getByRole('link', { name: '下一页' }).getAttribute('aria-disabled') === 'true',
     ).toBe(true);
     fireEvent.click(filter);
-    expect(filter.getAttribute('aria-checked')).toBe('true');
+    expect(filter.getAttribute('aria-pressed')).toBe('true');
     await screen.findByRole('button', { name: 'Banned player 0 #9000' });
     expect(within(list).getAllByRole('row').slice(1)).toHaveLength(3);
     expect(screen.queryByRole('navigation', { name: '封禁追踪' })).toBeNull();
     filter.focus();
-    fireEvent.click(screen.getByRole('radio', { name: translate('zh', 'allBans') }));
-    expect(filter.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: translate('zh', 'allBans') }));
+    expect(filter.getAttribute('aria-pressed')).toBe('false');
     await screen.findByText('第 1–20 条，共 45 条');
     fireEvent.click(screen.getByRole('link', { name: '第 3 页' }));
     rows = rows.slice(0, 25);
@@ -2678,16 +2877,18 @@ describe('user interaction regressions', () => {
     await screen.findByText('Won map');
     const trigger = screen.getByRole('button', { name: translate('zh', 'archiveFilters') });
     await user.click(trigger);
-    await user.click(screen.getByRole('radio', { name: translate('zh', 'winsOnly') }));
+    await user.click(screen.getByRole('button', { name: translate('zh', 'winsOnly') }));
     expect(screen.queryByText('Lost map')).toBeNull();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(document.activeElement).toBe(trigger));
     await user.click(trigger);
     expect(
-      screen.getByRole('radio', { name: translate('zh', 'winsOnly') }).getAttribute('aria-checked'),
+      screen
+        .getByRole('button', { name: translate('zh', 'winsOnly') })
+        .getAttribute('aria-pressed'),
     ).toBe('true');
     await user.keyboard('{Escape}');
-    await user.click(screen.getByRole('radio', { name: translate('zh', 'listView') }));
+    await user.click(screen.getByRole('button', { name: translate('zh', 'listView') }));
     const table = screen.getByRole('table', { name: translate('zh', 'archive') });
     expect(within(table).getByText('Won map')).toBeTruthy();
     expect(within(table).queryByText('Lost map')).toBeNull();
@@ -2708,29 +2909,29 @@ describe('user interaction regressions', () => {
     const native = nativeFixture(bootstrapForApp(), { 'matches.list': () => rows });
     render(<MatchArchive />, { wrapper: wrapper(native.api) });
     await screen.findByText('Grid map 0');
-    const gridToggle = screen.getByRole('radio', { name: '网格视图' });
-    expect(gridToggle.getAttribute('aria-checked')).toBe('true');
+    const gridToggle = screen.getByRole('button', { name: '网格视图' });
+    expect(gridToggle.getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('list', { name: '对局档案' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('radio', { name: '列表视图' }));
+    fireEvent.click(screen.getByRole('button', { name: '列表视图' }));
     fireEvent.click(screen.getByRole('button', { name: 'ELO 变化' }));
     fireEvent.click(screen.getByRole('link', { name: '下一页' }));
     fireEvent.click(gridToggle);
     const grid = screen.getByRole('list', { name: '对局档案' });
-    expect(gridToggle.getAttribute('aria-checked')).toBe('true');
+    expect(gridToggle.getAttribute('aria-pressed')).toBe('true');
     expect(screen.queryByRole('table', { name: '对局档案' })).toBeNull();
     expect(grid.children).toHaveLength(5);
     expect(grid.children[0]?.textContent).toContain('Grid map 4');
     expect(screen.getByText('第 51–55 条，共 55 条')).toBeTruthy();
     fireEvent.click(gridToggle);
     expect(screen.getByRole('list', { name: '对局档案' })).toBe(grid);
-    fireEvent.click(screen.getByRole('radio', { name: '列表视图' }));
+    fireEvent.click(screen.getByRole('button', { name: '列表视图' }));
     expect(
       within(screen.getByRole('table', { name: '对局档案' })).getAllByRole('row')[1]?.textContent,
     ).toContain('Grid map 4');
     fireEvent.click(gridToggle);
     const currentViewport = screen.getByRole('list', { name: '对局档案' }).parentElement!;
     currentViewport.scrollTop = 150;
-    fireEvent.click(screen.getByRole('radio', { name: '胜利' }));
+    fireEvent.click(screen.getByRole('button', { name: '胜利' }));
     expect(currentViewport.scrollTop).toBe(0);
     expect(screen.getByText('第 1–28 条，共 28 条')).toBeTruthy();
     expect(native.calls.filter((call) => call.method === 'matches.list')).toHaveLength(1);
@@ -2760,7 +2961,7 @@ describe('user interaction regressions', () => {
       { wrapper: wrapper(native.api) },
     );
     await screen.findByText(match.map);
-    fireEvent.click(screen.getByRole('radio', { name: '网格视图' }));
+    fireEvent.click(screen.getByRole('button', { name: '网格视图' }));
     const grid = within(screen.getByRole('list', { name: '对局档案' }));
     expect(grid.getByText('4 位玩家')).toBeTruthy();
     expect(grid.getByRole('heading', { name: 'Alpha · 敌方队伍' })).toBeTruthy();
@@ -2800,7 +3001,7 @@ describe('user interaction regressions', () => {
     );
     const native = nativeFixture(bootstrapForApp(), { 'matches.list': () => rows });
     render(<MatchArchive />, { wrapper: wrapper(native.api) });
-    fireEvent.click(await screen.findByRole('radio', { name: '网格视图' }));
+    fireEvent.click(await screen.findByRole('button', { name: '网格视图' }));
     await screen.findByText('ELO map 0');
     for (const [index, entry] of cases.entries()) {
       const card = screen
@@ -2822,7 +3023,7 @@ describe('user interaction regressions', () => {
     const native = nativeFixture(bootstrapForApp(), { 'matches.list': () => pending.promise });
     render(<MatchArchive />, { wrapper: wrapper(native.api) });
     expect(
-      (await screen.findByRole('radio', { name: '网格视图' })).getAttribute('aria-checked'),
+      (await screen.findByRole('button', { name: '网格视图' })).getAttribute('aria-pressed'),
     ).toBe('true');
     const viewport = document.querySelector<HTMLDivElement>('.archive-grid-viewport')!;
     expect(viewport.getAttribute('aria-busy')).toBe('true');
@@ -2869,7 +3070,7 @@ describe('user interaction regressions', () => {
     const native = nativeFixture(bootstrapForApp(), { 'matches.list': () => rows });
     render(<MatchArchive />, { wrapper: wrapper(native.api) });
     await screen.findByText('Sorted map 0');
-    fireEvent.click(screen.getByRole('radio', { name: '列表视图' }));
+    fireEvent.click(screen.getByRole('button', { name: '列表视图' }));
     fireEvent.click(screen.getByRole('link', { name: '下一页' }));
     await screen.findByText('Sorted map 54');
     const viewport = document.querySelector<HTMLDivElement>('.archive-table')!;
@@ -2938,7 +3139,7 @@ describe('user interaction regressions', () => {
       </AppProvider>,
     );
     await screen.findByText('Archive map 524');
-    fireEvent.click(screen.getByRole('radio', { name: '列表视图' }));
+    fireEvent.click(screen.getByRole('button', { name: '列表视图' }));
     const table = document.querySelector<HTMLDivElement>('.archive-table')!;
     table.scrollTop = 900;
     expect(screen.getAllByRole('row')).toHaveLength(51);
@@ -2964,11 +3165,11 @@ describe('user interaction regressions', () => {
       'page',
     );
     table.scrollTop = 500;
-    fireEvent.click(screen.getByRole('radio', { name: '胜利' }));
+    fireEvent.click(screen.getByRole('button', { name: '胜利' }));
     expect(table.scrollTop).toBe(0);
     expect(screen.getByRole('link', { name: '第 1 页' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByText('样本数: 263')).toBeTruthy();
-    fireEvent.click(screen.getByRole('radio', { name: '全部结果' }));
+    fireEvent.click(screen.getByRole('button', { name: '全部结果' }));
     fireEvent.click(screen.getByRole('link', { name: '第 11 页' }));
     const user = userEvent.setup();
     await user.click(screen.getByRole('combobox', { name: '账号' }));
@@ -3053,10 +3254,10 @@ describe('user interaction regressions', () => {
     expect(screen.queryByText('Unknown result A')).toBeNull();
     expect(screen.queryByText('Unknown result B')).toBeNull();
     expect(screen.getByText('Spectator result')).toBeTruthy();
-    fireEvent.click(screen.getByRole('radio', { name: '胜利' }));
+    fireEvent.click(screen.getByRole('button', { name: '胜利' }));
     expect(screen.getByText('样本数: 6')).toBeTruthy();
     expect(toggle.getAttribute('aria-checked') === 'true').toBe(true);
-    fireEvent.click(screen.getByRole('radio', { name: '全部结果' }));
+    fireEvent.click(screen.getByRole('button', { name: '全部结果' }));
     const user = userEvent.setup();
     await user.click(screen.getByRole('combobox', { name: '账号' }));
     await user.click(screen.getByRole('option', { name: 'Unknown account · #2' }));
@@ -3153,15 +3354,15 @@ describe('user interaction regressions', () => {
     );
     await screen.findByRole('main', { name: '总览' });
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
-    await screen.findByRole('main', { name: '设置' });
+    await screen.findByRole('dialog', { name: '设置' });
     fireEvent.click(screen.getByRole('tab', { name: '常规' }));
     const language = screen.getByRole('combobox', { name: '语言' });
     const user = userEvent.setup();
     await user.click(language);
     expect(screen.getByRole('option', { name: '中文' })).toBeTruthy();
     await user.click(screen.getByRole('option', { name: 'English' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Back' }));
-    await waitFor(() => expect(screen.queryByRole('main', { name: 'Settings' })).toBeNull());
+    fireEvent.click(await screen.findByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull());
     await screen.findByRole('main', { name: 'Overview' });
     expect(screen.queryByText('Listening')).toBeNull();
     expect(screen.queryByText('Not listening')).toBeNull();
@@ -3191,11 +3392,11 @@ describe('user interaction regressions', () => {
     );
     await screen.findByRole('main', { name: '总览' });
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
-    const dialog = await screen.findByRole('main', { name: '设置' });
+    const dialog = await screen.findByRole('dialog', { name: '设置' });
     fireEvent.click(screen.getByRole('tab', { name: '导航' }));
     fireEvent.click(within(dialog).getByRole('button', { name: '上移 卡组工具' }));
-    fireEvent.click(screen.getByRole('button', { name: '返回' }));
-    await waitFor(() => expect(screen.queryByRole('main', { name: '设置' })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '设置' })).toBeNull());
     const navigation = screen.getByRole('navigation', { name: '工作空间' });
     expect(
       within(navigation)
@@ -3266,7 +3467,7 @@ describe('user interaction regressions', () => {
     const user = userEvent.setup();
     let view = render(<App />, { wrapper: wrapper(native.api) });
     fireEvent.click(await screen.findByRole('button', { name: '设置' }));
-    await screen.findByRole('main', { name: '设置' });
+    await screen.findByRole('dialog', { name: '设置' });
     fireEvent.click(screen.getByRole('tab', { name: '导航' }));
     const players = screen.getByRole('switch', { name: '在导航中显示 玩家查询' });
     players.focus();
@@ -3277,8 +3478,8 @@ describe('user interaction regressions', () => {
       expect(native.backend.config.hiddenPanels).toEqual(['players', 'decks']);
       expect(native.backend.config.panelOrder).toEqual(['current', 'decks', 'players']);
     });
-    fireEvent.click(screen.getByRole('button', { name: '返回' }));
-    await waitFor(() => expect(screen.queryByRole('main', { name: '设置' })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '设置' })).toBeNull());
     expect(
       within(screen.getByRole('navigation', { name: '工作空间' })).getAllByRole('button'),
     ).toHaveLength(1);
@@ -3297,15 +3498,15 @@ describe('user interaction regressions', () => {
     vi.stubGlobal('innerWidth', 1024);
     window.history.replaceState(null, '', '#settings/navigation');
     render(<App />, { wrapper: wrapper(native.api) });
-    await screen.findByRole('main', { name: '设置' });
+    await screen.findByRole('dialog', { name: '设置' });
     const restoredPlayers = screen.getByRole('switch', {
       name: '在导航中显示 玩家查询',
     });
     expect(restoredPlayers.getAttribute('aria-checked') === 'true').toBe(false);
     fireEvent.click(restoredPlayers);
     fireEvent.click(screen.getByRole('switch', { name: '在导航中显示 卡组工具' }));
-    fireEvent.click(screen.getByRole('button', { name: '返回' }));
-    await waitFor(() => expect(screen.queryByRole('main', { name: '设置' })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '设置' })).toBeNull());
     expect(
       within(screen.getByRole('navigation', { name: '工作空间' }))
         .getAllByRole('button')
@@ -3323,13 +3524,13 @@ describe('user interaction regressions', () => {
     const native = nativeFixture(bootstrap);
     render(<App />, { wrapper: wrapper(native.api) });
     fireEvent.click(await screen.findByRole('button', { name: '设置' }));
-    await screen.findByRole('main', { name: '设置' });
+    await screen.findByRole('dialog', { name: '设置' });
     fireEvent.click(screen.getByRole('tab', { name: '导航' }));
     const toggle = screen.getByRole('switch', { name: '在导航中显示 总览' });
     expect(toggle.getAttribute('aria-checked') === 'true').toBe(false);
     fireEvent.click(toggle);
-    fireEvent.click(screen.getByRole('button', { name: '返回' }));
-    await waitFor(() => expect(screen.queryByRole('main', { name: '设置' })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '设置' })).toBeNull());
     expect(
       within(screen.getByRole('navigation', { name: '工作空间' })).getByRole('button', {
         name: '总览',
@@ -3350,7 +3551,7 @@ describe('user interaction regressions', () => {
     const scroll = document.querySelector<HTMLElement>('.workspace-scroll')!;
     fireEvent.scroll(scroll, { target: { scrollTop: 180 } });
     const navigation = screen.getByRole('navigation', { name: '工作空间' });
-    fireEvent.click(screen.getByRole('radio', { name: '失败' }));
+    fireEvent.click(screen.getByRole('button', { name: '失败' }));
     await screen.findByText(
       `样本数: ${capturedMatches.filter((m) => m.outcome === 'loss').length}`,
     );
@@ -3366,7 +3567,7 @@ describe('user interaction regressions', () => {
       window.location.hash = 'archive';
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
-    expect(screen.getByRole('radio', { name: '失败' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('button', { name: '失败' }).getAttribute('aria-pressed')).toBe('true');
     expect(scroll.scrollTop).toBe(180);
     expect(document.activeElement).toBe(document.getElementById('main-content'));
     fireEvent.click(within(navigation).getByRole('button', { name: '玩家查询' }));
@@ -3483,7 +3684,8 @@ describe('user interaction regressions', () => {
     );
     expect(document.querySelector('.session-roster .player-avatar')).toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: '大腿' }));
-    expect(screen.getByText('本局赢方净交换最高：摧毁 6000 − 损失 1000 = 5000。')).toBeTruthy();
+    const evidence = within(await screen.findByRole('dialog', { name: '大腿' }));
+    expect(evidence.getByText('本局赢方净交换最高：摧毁 6000 − 损失 1000 = 5000。')).toBeTruthy();
     const back = screen.getByRole('button', { name: '返回当前局' });
     await waitFor(() => expect(back.hasAttribute('disabled')).toBe(false));
     fireEvent.click(back);
@@ -3504,6 +3706,18 @@ describe('user interaction regressions', () => {
     });
     await user.click(button);
     expect(copy).toHaveBeenCalledExactlyOnceWith('987654321');
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    try {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+      fireEvent.click(button);
+      const notifications = await screen.findByRole('region', { name: '通知' });
+      expect(
+        await within(notifications).findByText(translate('zh', 'clipboardUnavailable')),
+      ).toBeTruthy();
+    } finally {
+      if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
   });
 
   it('requires explicit confirmation before deleting a match and restores focus after cancellation', async () => {
@@ -3515,7 +3729,7 @@ describe('user interaction regressions', () => {
       'matches.delete': remove,
     });
     render(<MatchArchive />, { wrapper: wrapper(native.api) });
-    fireEvent.click(await screen.findByRole('radio', { name: '列表视图' }));
+    fireEvent.click(await screen.findByRole('button', { name: '列表视图' }));
     const trigger = await screen.findByRole('button', {
       name: translate('zh', 'matchActions', {
         map: match.map,
@@ -3574,7 +3788,7 @@ describe('user interaction regressions', () => {
     expect(tooltip.textContent).not.toMatch(/\{\w+\}/);
     expect(dialog.contains(tooltip)).toBe(false);
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('tooltip', { hidden: true })).toBeNull();
+    expect(screen.queryByRole('tooltip')).toBeNull();
     expect(screen.getByRole('dialog')).toBe(dialog);
     fireEvent.click(name);
     expect(name.getAttribute('aria-expanded')).toBe('true');
@@ -4173,7 +4387,7 @@ describe('profile refresh and report scopes', () => {
         'players.profile': () => profileRequest.promise,
         'players.report': () => reportRequest.promise,
       });
-      render(<ProfileDialog id={localPlayer.id} name={localPlayer.name} />, {
+      const { container } = render(<ProfileDialog id={localPlayer.id} name={localPlayer.name} />, {
         wrapper: wrapper(native.api),
       });
       const label = (key: string) => translate(locale, key);
@@ -4215,7 +4429,7 @@ describe('profile refresh and report scopes', () => {
       expect(table.querySelector('[data-slot="skeleton"]')).toBeNull();
       expect(preferences.querySelector('ul')).toBe(categoryList);
       if (fails) {
-        expect(screen.getByRole('alert').textContent).toContain('Report unavailable');
+        expect(within(container).getByRole('alert').textContent).toContain('Report unavailable');
         expect(within(table).getAllByText('—')).toHaveLength(6);
         expect(within(preferences).queryByRole('progressbar')).toBeNull();
       } else {
@@ -4518,16 +4732,17 @@ describe('profile refresh and report scopes', () => {
           ],
         }),
     });
-    render(<ProfileDialog id={localPlayer.id} name={profile.name} />, {
+    const { container } = render(<ProfileDialog id={localPlayer.id} name={profile.name} />, {
       wrapper: wrapper(native.api),
     });
     await screen.findByRole('table', { name: '对局数据' });
+    const encountersTab = await screen.findByRole('tab', { name: '相遇记录 3' });
     expect(screen.queryByText('正在显示缓存对局，刷新可获取最新记录。')).toBeNull();
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(within(container).queryByRole('alert')).toBeNull();
     expect(screen.queryByText('Recent matches are cached')).toBeNull();
     expect(screen.queryByText('—%')).toBeNull();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('tab', { name: '相遇记录 3' }));
+    await user.click(encountersTab);
     expect(screen.getByText('同队获胜').nextElementSibling?.textContent).toBe('1');
     expect(screen.getByText('同队落败').nextElementSibling?.textContent).toBe('0');
     const encounters = screen.getByRole('table', { name: '相遇记录' });
@@ -4564,11 +4779,11 @@ describe('profile refresh and report scopes', () => {
         throw new Error('Report unavailable');
       },
     });
-    render(<ProfileDialog id={localPlayer.id} name="Fallback player" />, {
+    const { container } = render(<ProfileDialog id={localPlayer.id} name="Fallback player" />, {
       wrapper: wrapper(native.api),
     });
     await screen.findByText('1,456');
-    expect(screen.getByRole('alert').textContent).toContain('Report unavailable');
+    expect(within(container).getByRole('alert').textContent).toContain('Report unavailable');
     expect(screen.queryByRole('table')).toBeNull();
     expect(document.querySelector('.profile-name-history')).toBeNull();
   });
@@ -4648,29 +4863,30 @@ describe('UX failure recovery', () => {
         throw new Error('Preferences are read-only');
       },
     });
-    render(<App />, { wrapper: wrapper(native.api) });
+    const { container } = render(<App />, { wrapper: wrapper(native.api) });
     fireEvent.click(await screen.findByRole('button', { name: '折叠侧边栏' }));
-    const alert = await screen.findByRole('alert');
+    const alert = await within(container).findByRole('alert');
     expect(alert.textContent).toContain('Preferences are read-only');
     fireEvent.click(within(alert).getByRole('button', { name: '放弃未保存的更改' }));
-    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    await waitFor(() => expect(within(container).queryByRole('alert')).toBeNull());
     expect(document.querySelector('.app-shell')?.classList.contains('sidebar-collapsed')).toBe(
       false,
     );
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
-    const page = within(await screen.findByRole('main', { name: '设置' }));
+    const page = within(await screen.findByRole('dialog', { name: '设置' }));
+    fireEvent.click(screen.getByRole('tab', { name: '外观' }));
     fireEvent.click(page.getByRole('button', { name: '森林 · 深色' }));
     await page.findByRole('alert');
-    fireEvent.click(screen.getByRole('button', { name: '返回' }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
     const prompt = within(await screen.findByRole('dialog', { name: '更改尚未保存' }));
     fireEvent.click(prompt.getByRole('button', { name: '放弃未保存的更改' }));
-    await waitFor(() => expect(screen.queryByRole('main', { name: '设置' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '设置' })).toBeNull());
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe(initial.config.theme));
     const writes = native.calls.filter((call) => call.method === 'config.update').length;
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
-    await screen.findByRole('main', { name: '设置' });
+    await screen.findByRole('dialog', { name: '设置' });
     expect(native.calls.filter((call) => call.method === 'config.update')).toHaveLength(writes);
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(within(container).queryByRole('alert')).toBeNull();
   });
 
   it('clears a connection error on retry and blocks duplicate checks while waiting', async () => {
@@ -4683,7 +4899,7 @@ describe('UX failure recovery', () => {
         return pending.promise;
       },
     });
-    render(<App />, { wrapper: wrapper(native.api) });
+    const { container } = render(<App />, { wrapper: wrapper(native.api) });
     const check = await screen.findByRole('button', { name: '检查连接' });
     fireEvent.click(check);
     await screen.findByText('Error: Connection timed out');
@@ -4694,7 +4910,31 @@ describe('UX failure recovery', () => {
     expect(screen.queryByText('Error: Connection timed out')).toBeNull();
     await act(async () => pending.resolve(fixtureBootstrap.health));
     await waitFor(() => expect(check.hasAttribute('disabled')).toBe(false));
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(within(container).queryByRole('alert')).toBeNull();
+  });
+
+  it('uses a newer health event instead of an older connection check response', async () => {
+    history.replaceState(null, '', '#settings/connection');
+    const pending = deferred<RpcOutputs['api.health']>();
+    const native = nativeFixture(bootstrapForApp(), { 'api.health': () => pending.promise });
+    render(<App />, { wrapper: wrapper(native.api) });
+    const card = within(await screen.findByRole('region', { name: 'API 健康检查' }));
+    fireEvent.click(card.getByRole('button', { name: '检查连接' }));
+    act(() =>
+      native.emit({
+        type: 'health',
+        health: { state: 'partial', at: 200, checks: [] },
+        revision: 1,
+      }),
+    );
+    await act(async () => pending.resolve({ state: 'ok', at: 100, checks: [] }));
+    expect(card.getByRole('status').textContent).toBe('服务部分可用');
+    expect(card.getByRole('button', { name: '重试' })).toBeTruthy();
+    act(() =>
+      native.emit({ type: 'health', health: { state: 'ok', at: 300, checks: [] }, revision: 2 }),
+    );
+    expect(card.getByRole('status').textContent).toBe('服务可用');
+    expect(card.getByRole('button', { name: '检查连接' })).toBeTruthy();
   });
 
   it('returns from a room report to its player and ignores the cancelled response', async () => {
@@ -4805,18 +5045,18 @@ describe('UX failure recovery', () => {
         return { source: 'local', players: [localPlayer] };
       },
     });
-    render(<PlayersPanel />, { wrapper: wrapper(native.api) });
+    const { container } = render(<PlayersPanel />, { wrapper: wrapper(native.api) });
     const input = await screen.findByRole('searchbox', { name: translate('zh', 'searchLabel') });
     fireEvent.change(input, { target: { value: localPlayer.name } });
     fireEvent.click(screen.getByRole('button', { name: '搜索' }));
-    const error = await screen.findByRole('alert');
+    const error = await within(container).findByRole('alert');
     expect(error.textContent).toBe('Search temporarily unavailable');
     expect(input.getAttribute('aria-invalid')).toBe('true');
     expect(input.getAttribute('aria-describedby')).toBe(error.id);
     fireEvent.click(screen.getByRole('button', { name: '搜索' }));
     await screen.findByRole('button', { name: new RegExp('^' + localPlayer.name) });
     expect(input.getAttribute('aria-invalid')).toBeNull();
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(within(container).queryByRole('alert')).toBeNull();
     expect(input.getAttribute('aria-describedby')).toBe('player-search-hint');
   });
 
@@ -4906,10 +5146,10 @@ describe('UX failure recovery', () => {
       await waitFor(() =>
         expect(view.container.ownerDocument.querySelector('video')).not.toBeNull(),
       );
-      const speed = screen.getByRole('radio', { name: '3×' });
+      const speed = screen.getByRole('button', { name: '3×' });
       fireEvent.click(speed);
-      expect(speed.getAttribute('aria-checked')).toBe('true');
-      expect(screen.getByRole('radio', { name: '1×' }).getAttribute('aria-checked')).toBe('false');
+      expect(speed.getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByRole('button', { name: '1×' }).getAttribute('aria-pressed')).toBe('false');
       const video = document.querySelector('video')!;
       expect(video.playbackRate).toBe(3);
       fireEvent.error(video);
@@ -5032,14 +5272,18 @@ describe('application loading layouts', () => {
       const native = nativeFixture(initial);
       const view = render(<Loading />, { wrapper: wrapper(native.api) });
       await waitFor(() =>
-        expect(screen.getByRole('status').textContent).toBe(translate(locale, 'loading')),
+        expect(within(view.container).getByRole('status').textContent).toBe(
+          translate(locale, 'loading'),
+        ),
       );
-      expect(screen.getAllByRole('status')).toHaveLength(1);
+      expect(within(view.container).getAllByRole('status')).toHaveLength(1);
       expect(document.querySelector('[data-slot="spinner"]')?.getAttribute('aria-hidden')).toBe(
         'true',
       );
       view.rerender(<Spinner />);
-      expect(screen.getByRole('status', { name: translate(locale, 'loading') })).toBeTruthy();
+      expect(
+        within(view.container).getByRole('status', { name: translate(locale, 'loading') }),
+      ).toBeTruthy();
     },
   );
 
@@ -5105,13 +5349,13 @@ describe('application loading layouts', () => {
         wrapper: wrapper(native.api),
       });
       if (kind === 'archive')
-        fireEvent.click(await screen.findByRole('radio', { name: '列表视图' }));
+        fireEvent.click(await screen.findByRole('button', { name: '列表视图' }));
       const table = await screen.findByRole('table');
       const header = table.querySelector('thead');
       const columns = kind === 'archive' ? 8 : 5;
       expect(table.getAttribute('aria-busy')).toBe('true');
       expect(table.querySelectorAll('th')).toHaveLength(columns);
-      expect(table.querySelectorAll('tbody tr')).toHaveLength(5);
+      expect(table.querySelectorAll('tbody tr')).toHaveLength(kind === 'archive' ? 50 : 20);
       for (const row of table.querySelectorAll('tbody tr')) {
         expect(row.querySelectorAll('td')).toHaveLength(columns);
         expect(row.querySelector('[colspan]')).toBeNull();
@@ -5151,7 +5395,7 @@ describe('application loading layouts', () => {
       const native = nativeFixture(bootstrapForApp(), { 'replays.list': () => pending.promise });
       render(<ReplaysPanel />, { wrapper: wrapper(native.api) });
       fireEvent.click(
-        await screen.findByRole('radio', {
+        await screen.findByRole('button', {
           name: translate('zh', view === 'grid' ? 'gridView' : 'listView'),
         }),
       );
@@ -5228,7 +5472,7 @@ describe('match archive row actions', () => {
         'matches.detail': () => detail.promise,
       });
       render(<MatchArchive />, { wrapper: wrapper(native.api) });
-      fireEvent.click(await screen.findByRole('radio', { name: translate(locale, 'listView') }));
+      fireEvent.click(await screen.findByRole('button', { name: translate(locale, 'listView') }));
       const row = (await screen.findByText(match.map)).closest('tr')!;
       const refresh = within(row).getByRole('button', { name: /^(刷新|Refresh)/ });
       fireEvent.click(refresh);
@@ -5281,7 +5525,7 @@ describe('match archive row actions', () => {
       'matches.detail': () => (++attempts === 1 ? pending.promise : match),
     });
     render(<MatchArchive />, { wrapper: wrapper(native.api) });
-    fireEvent.click(await screen.findByRole('radio', { name: '列表视图' }));
+    fireEvent.click(await screen.findByRole('button', { name: '列表视图' }));
     const row = (await screen.findByText(match.map)).closest('tr')!;
     const refresh = within(row).getByRole('button', { name: /^刷新/ });
     fireEvent.click(refresh);
@@ -5306,7 +5550,7 @@ describe('match archive row actions', () => {
     });
     render(<MatchArchive />, { wrapper: wrapper(native.api) });
     fireEvent.click(await screen.findByRole('switch', { name: '隐藏未知结果' }));
-    fireEvent.click(await screen.findByRole('radio', { name: '列表视图' }));
+    fireEvent.click(await screen.findByRole('button', { name: '列表视图' }));
     const row = (await screen.findByText(match.map)).closest('tr')!;
     expect(within(row).getByRole('button', { name: /^查看/ }).hasAttribute('disabled')).toBe(false);
     const user = userEvent.setup();
@@ -5375,7 +5619,7 @@ describe('match detail navigation and disclosure', () => {
       await user.click(
         await screen.findByRole('switch', { name: translate(locale, 'hideUnknownResults') }),
       );
-      await user.click(screen.getByRole('radio', { name: translate(locale, 'listView') }));
+      await user.click(screen.getByRole('button', { name: translate(locale, 'listView') }));
       const row = (await screen.findByText(match.map)).closest('tr')!;
       expect(within(row).getAllByText(translate(locale, 'matchUnrecorded'))).toHaveLength(2);
       const open = within(row).getByRole('button', {
@@ -5481,8 +5725,8 @@ describe('match detail navigation and disclosure', () => {
     });
     render(<App />, { wrapper: wrapper(native.api) });
     await screen.findByText('First victory');
-    fireEvent.click(screen.getByRole('radio', { name: '列表视图' }));
-    fireEvent.click(screen.getByRole('radio', { name: '胜利' }));
+    fireEvent.click(screen.getByRole('button', { name: '列表视图' }));
+    fireEvent.click(screen.getByRole('button', { name: '胜利' }));
     const table = screen.getByRole('table', { name: '对局档案' });
     const viewport = table.closest<HTMLElement>('.archive-table')!;
     viewport.scrollTop = 120;
@@ -5501,7 +5745,7 @@ describe('match detail navigation and disclosure', () => {
     expect(screen.getByRole('button', { name: '下一局' }).hasAttribute('disabled')).toBe(true);
     fireEvent.click(screen.getByRole('link', { name: '对局档案' }));
     await screen.findByRole('table', { name: '对局档案' });
-    expect(screen.getByRole('radio', { name: '胜利' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('button', { name: '胜利' }).getAttribute('aria-pressed')).toBe('true');
     expect(viewport.scrollTop).toBe(120);
     expect(document.activeElement).toBe(opener);
     expect(native.calls.filter((call) => call.method === 'matches.list')).toHaveLength(1);
@@ -5515,7 +5759,7 @@ describe('match detail navigation and disclosure', () => {
       'external.open': openExternal,
     });
     render(<MatchArchive />, { wrapper: wrapper(native.api) });
-    fireEvent.click(await screen.findByRole('radio', { name: '列表视图' }));
+    fireEvent.click(await screen.findByRole('button', { name: '列表视图' }));
     const map = await screen.findByText(match.map);
     expect(map.closest('button')).toBeNull();
     const selection = vi
@@ -5748,7 +5992,7 @@ describe('match detail navigation and disclosure', () => {
     const native = nativeFixture(bootstrapForApp(), { 'matches.list': () => [match] });
     render(<App />, { wrapper: wrapper(native.api) });
     await screen.findByText(match.map);
-    expect(screen.getByRole('radio', { name: '网格视图' }).getAttribute('aria-checked')).toBe(
+    expect(screen.getByRole('button', { name: '网格视图' }).getAttribute('aria-pressed')).toBe(
       'true',
     );
     const grid = screen.getByRole('list', { name: '对局档案' });
@@ -5834,6 +6078,6 @@ describe('shared dialog focus recovery', () => {
 function explanation() {
   return (
     document.querySelector<HTMLElement>('[data-slot="popover-content"]') ??
-    screen.getByRole('tooltip', { hidden: true })
+    screen.getByRole('tooltip')
   );
 }

@@ -1,8 +1,14 @@
+@layer ui-sdk;
+
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 @import '@fontsource-variable/geist';
 @import './layout.css';
+
+[popover]:not(:popover-open) {
+  display: none;
+}
 
 @custom-variant dark (&:is(.dark *));
 
@@ -13,13 +19,11 @@
 @custom-variant recording-max-28 (@container recording (max-width: 28rem));
 @custom-variant pagination-max-24 (@container pagination (max-width: 24rem));
 @custom-variant appearance-max-36 (@container appearance (max-width: 36rem));
-@custom-variant appearance-max-44 (@container appearance (max-width: 44rem));
 @custom-variant appearance-max-28 (@container appearance (max-width: 28rem));
 @custom-variant players-max-55 (@container players (max-width: 55rem));
 @custom-variant players-max-30 (@container players (max-width: 30rem));
 @custom-variant workspace-max-48 (@container workspace (max-width: 48rem));
 @custom-variant workspace-max-36 (@container workspace (max-width: 36rem));
-@custom-variant settings-max-36 (@container settings (max-width: 36rem));
 @custom-variant viewport-max-1099 (@media (max-width: 1099px));
 @custom-variant viewport-max-767 (@media (max-width: 767px));
 @custom-variant viewport-max-479 (@media (max-width: 479px));
@@ -46,6 +50,12 @@
   --color-destructive: var(--destructive);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-battlefield: #172b44;
+  --color-map-label: #f1f6fe;
+  --color-map-badge: #101d2e;
+  --color-striker: light-dark(oklch(0.478 0.151 245), oklch(0.763 0.143 238));
+  --color-target: light-dark(oklch(0.514 0.192 28), oklch(0.72 0.17 25));
+  --color-unit-price: light-dark(oklch(0.484 0.105 73), oklch(0.883 0.157 92));
   --color-info: var(--info);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
@@ -64,8 +74,6 @@
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
-  --radius-button: 18px;
-  --radius-panel: 36px;
   --radius-xl: calc(var(--radius) * 1.4);
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
@@ -75,6 +83,13 @@
 :root {
   color-scheme: light dark;
   --radius: 0.625rem;
+  --frame-stroke: 1px;
+  --radius-detail: 9px;
+  --radius-control: calc(var(--radius-detail) * 2);
+  --radius-content: calc(var(--radius-detail) * 3);
+  --radius-panel: calc(var(--radius-detail) * 4);
+  --control-compact-radius: min(var(--radius-control), var(--control-compact) / 2);
+  --control-standard-radius: min(var(--radius-control), var(--control-standard) / 2);
   --glass-opacity: 50%;
   --elo-increase: var(--success);
   --elo-decrease: var(--destructive);
@@ -94,6 +109,8 @@
   --destructive: light-dark(oklch(0.54 0.21 27.325), oklch(0.704 0.191 22.216));
   --success: light-dark(oklch(0.448 0.119 151.328), oklch(0.792 0.209 151.711));
   --warning: light-dark(oklch(0.473 0.137 46.201), oklch(0.828 0.189 84.429));
+  --alpha: light-dark(oklch(0.53 0.195 257), oklch(0.765 0.14 241));
+  --bravo: light-dark(oklch(0.598 0.19 43), oklch(0.778 0.155 61));
   --info: light-dark(oklch(0.44 0.205 264.376), oklch(0.809 0.105 251.813));
   --background: light-dark(
     oklch(0.968 var(--theme-chroma) var(--theme-hue)),

@@ -61,6 +61,7 @@ export class ReplayFiles {
   constructor(
     private db: Database,
     private userDir: string,
+    private requireManagement: () => void = () => {},
   ) {}
   dir(): string {
     return this.db.config().replaySaveDir || join(this.userDir, 'replays');
@@ -109,11 +110,13 @@ export class ReplayFiles {
     return path;
   }
   async remove(name: string): Promise<{ removed: boolean }> {
+    this.requireManagement();
     await unlink(await this.path(name));
     this.db.sql.prepare('DELETE FROM app_state WHERE key=?').run('replay:' + name);
     return { removed: true };
   }
   async clean(days: number): Promise<{ removed: number }> {
+    this.requireManagement();
     const list = await this.list(),
       cutoff = Date.now() - days * 86400000;
     let removed = 0;
@@ -130,6 +133,7 @@ export class ReplayFiles {
     validate: () => void = () => {},
   ): Promise<{ moved: number; failed: string[] }> {
     const task = this.moves.then(() => {
+      this.requireManagement();
       validate();
       return this.moveFiles(from, to);
     });

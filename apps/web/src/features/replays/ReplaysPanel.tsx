@@ -1,3 +1,4 @@
+import { detailShapeClasses, controlShapeClasses } from '@/lib/surfaces';
 import { Separator } from '@/components/ui/separator';
 import {
   InputGroup,
@@ -34,12 +35,15 @@ import { useConfirmation } from '../../components/Confirmation';
 import { useI18n } from '../../hooks/useI18n';
 import { useRequest } from '../../hooks/useRequest';
 import { LoadingStatus } from '../../components/LoadingState';
+import { RecordingRetirementNotice } from './RecordingRetirementNotice';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card, Button, Toggle, Notice, Empty, Badge, Menu, Field } from '../../components/ui';
-const replayPlayClasses =
-  'replay-play [.replay-grid_&]:w-full [.replay-grid_&]:flex-col [.replay-grid_&]:items-stretch [.replay-grid_&]:gap-0 [.replay-grid_&]:rounded-[calc(var(--radius-panel)-1px)] [.replay-grid_&]:[corner-shape:squircle] [.replay-grid_&]:border-0 [.replay-grid_&]:focus-visible:inset-ring-2 [.replay-grid_&]:focus-visible:inset-ring-ring flex h-auto min-w-0 flex-1 rounded-[calc(var(--radius-lg)+1px)] items-center justify-start gap-4 p-0 text-left';
+const replayPlayClasses = cn(
+  controlShapeClasses,
+  'replay-play [.replay-grid_&]:w-full [.replay-grid_&]:flex-col [.replay-grid_&]:items-stretch [.replay-grid_&]:gap-0 [.replay-grid_&]:rounded-[calc(var(--radius-panel)-var(--frame-stroke))] [.replay-grid_&]:border-0 [.replay-grid_&]:focus-visible:inset-ring-2 [.replay-grid_&]:focus-visible:inset-ring-ring flex h-auto min-w-0 flex-1 items-center justify-start gap-4 p-0 text-left',
+);
 const replayThumbnailClasses =
-  'replay-thumbnail [.replay-list:not(.replay-grid)_&]:self-stretch [.replay-grid_&]:w-full [.replay-grid_&]:min-w-0 [.replay-grid_&>svg]:size-8 [.replay-grid_&>svg]:text-muted-foreground relative flex w-24 min-w-24 aspect-video items-center justify-center gap-2 rounded-lg bg-muted [.replay-grid_&]:rounded-t-none';
+  'replay-thumbnail [.replay-list:not(.replay-grid)_&]:self-stretch [.replay-grid_&]:w-full [.replay-grid_&]:min-w-0 [.replay-grid_&>svg]:size-8 [.replay-grid_&>svg]:text-muted-foreground relative flex w-24 min-w-24 aspect-video items-center justify-center gap-2 [--duration-inset:--spacing(1)] rounded-[calc(var(--radius-detail)+var(--duration-inset))] [corner-shape:squircle] bg-muted [.replay-list:not(.replay-grid)_&]:rounded-s-[calc(var(--radius-control)-var(--frame-stroke))] [.replay-grid_&]:rounded-t-none';
 
 function ReplaySurface({
   view,
@@ -112,6 +116,7 @@ export function ReplaysPanel() {
     loading = !request.data && (request.pending || !request.error);
   return (
     <div className="replays-panel flex min-w-0 flex-col gap-(--content-gap)">
+      <RecordingRetirementNotice />
       {recording.error && <Notice error>{recording.error}</Notice>}
       <div className="replay-workspace grid grid-cols-[minmax(0,_1.65fr)_minmax(16rem,_1fr)] gap-(--content-gap) items-stretch workspace-max-48:grid-cols-1">
         <ReplayCard className="replay-preview-card" aria-label={t('preview')}>
@@ -217,11 +222,11 @@ export function ReplaysPanel() {
           <>
             <ToggleGroup
               size="lg"
-              type="single"
+              deselectable={false}
               variant="outline"
               aria-label={t('replayView')}
-              value={view}
-              onValueChange={(value) => {
+              value={[view]}
+              onValueChange={([value]) => {
                 if (value === 'grid' || value === 'list') setView(value);
               }}
             >
@@ -335,7 +340,12 @@ export function ReplaysPanel() {
                   >
                     <span className={replayThumbnailClasses} aria-hidden="true">
                       <Play size={18} />
-                      <span className="replay-duration absolute right-1 bottom-1 rounded-sm bg-background px-1 py-0.25 text-[0.75rem] text-muted-foreground [.replay-grid_&]:text-foreground">
+                      <span
+                        className={cn(
+                          detailShapeClasses,
+                          'replay-duration absolute right-(--duration-inset) bottom-(--duration-inset) bg-background px-1 py-0.25 text-[0.75rem] text-muted-foreground [.replay-grid_&]:text-foreground',
+                        )}
+                      >
                         {formatDuration(r.durationSec)}
                       </span>
                     </span>

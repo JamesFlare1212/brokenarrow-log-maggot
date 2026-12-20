@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { recordingsRetired } from './recording-lifecycle';
 
 for (const touch of [false, true]) {
   test.describe(touch ? 'touch control scale' : 'desktop control scale', () => {
@@ -36,6 +37,10 @@ for (const touch of [false, true]) {
       ];
       for (const [route, selector, height] of cases) {
         await page.goto('/#' + route);
+        if (recordingsRetired && route === 'replays') {
+          await expect(page.getByRole('note')).toBeVisible();
+          continue;
+        }
         if (route.startsWith('archive/match/'))
           await expect(page.locator('.match-detail-navigation')).toBeVisible();
         const controls = page.locator(selector).filter({ visible: true });
@@ -76,8 +81,12 @@ for (const touch of [false, true]) {
       expect(Math.abs((await start.boundingBox())!.x - x)).toBeLessThan(1);
       const endBox = (await end.boundingBox())!;
       expect(Math.abs(endBox.x + endBox.width - x - width)).toBeLessThan(1);
-      await page.getByRole('radio', { name: touch ? 'List view' : '列表视图' }).click();
-      const split = page.locator('.archive-table [role="group"]').first().getByRole('button');
+      await page.getByRole('button', { name: touch ? 'List view' : '列表视图' }).click();
+      const split = page
+        .locator('.archive-table')
+        .getByRole('group', { name: touch ? /^Actions:/ : /^操作:/ })
+        .first()
+        .getByRole('button');
       await expect(split).toHaveCount(2);
       for (const button of await split.all()) await expect(button).toHaveCSS('height', '28px');
     });

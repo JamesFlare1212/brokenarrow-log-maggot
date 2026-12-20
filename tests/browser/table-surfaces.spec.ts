@@ -65,7 +65,9 @@ for (const scale of [1, 1.5]) {
           const identityBefore = await pixels(identity);
           const headerBefore = await pixels(header);
           const identityLeft = (await identity.boundingBox())!.x;
-          await viewport.evaluate((node) => (node.scrollLeft = 220));
+          expect(
+            await viewport.evaluate((node) => ((node.scrollLeft = 220), node.scrollLeft)),
+          ).toBe(220);
           await expect
             .poll(async () => (await identity.boundingBox())!.x)
             .toBeCloseTo(identityLeft);

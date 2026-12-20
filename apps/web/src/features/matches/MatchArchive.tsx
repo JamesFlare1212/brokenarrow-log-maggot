@@ -1,3 +1,4 @@
+import { dataTableFrameClasses } from '@/components/ui/table';
 import {
   getCoreRowModel,
   getSortedRowModel,
@@ -24,7 +25,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
   Archive as faBoxArchive,
@@ -40,12 +49,22 @@ import { formatTime, formatDuration, outcomeTone } from '@ba/shared';
 import { archiveSummaryColumns } from './archive-summary-columns';
 import { cn } from '@/lib/utils';
 import { useApp } from '../../app/state';
+import { usePanelVisible } from '../../app/panel-visibility';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useI18n } from '../../hooks/useI18n';
 import { useRequest } from '../../hooks/useRequest';
-import { Button, Badge, Field, Notice, Empty, Toggle, Dialog } from '../../components/ui';
+import {
+  Button,
+  Badge,
+  Field,
+  Notice,
+  Empty,
+  Toggle,
+  Dialog,
+  DialogActions,
+} from '../../components/ui';
 import { Pagination } from '../../components/Pagination';
 import { OverflowHint } from '../../components/OverflowHint';
-import { Tooltip } from '@/components/Tooltip';
 import { useIsMobile } from '@/hooks/use-mobile';
 import {
   Popover,
@@ -62,9 +81,24 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { MatchDetails } from './MatchDetails';
 import { archiveMatchFromHash, archiveMatchHash } from './routes';
 import { usePageBreadcrumb } from '../../hooks/usePageBreadcrumb';
+function ArchiveTableHints({ children }: { children: ReactNode }) {
+  const [hint, setHint] = useState('');
+  return (
+    <Tooltip
+      delay={400}
+      type="description"
+      onPayloadChange={(value) => setHint(String(value ?? ''))}
+    >
+      {children}
+      <TooltipContent>{hint}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 const PAGE_SIZE = 50;
 export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null }) {
-  const { api, state, notify } = useApp(),
+  const visible = usePanelVisible();
+  const { api, state, notify, openModal, readMatches } = useApp(),
     { t, locale } = useI18n(),
     matches = useRequest<Match[]>(),
     [accounts, setAccounts] = useState<Account[]>([]),
@@ -151,7 +185,7 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
   };
   const validFid = /^\d+$/.test(fid.trim());
   const fidError = addError || (fid.trim() && !validFid ? t('matchIdInvalid') : null);
-  const gridData = matches.data ?? (view === 'grid' ? matches.previewData : null);
+  const gridData = matches.data ?? matches.previewData;
   const filtered = useMemo(
     () =>
       [...(gridData || [])]
@@ -169,8 +203,14 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
   useLayoutEffect(() => {
     if (table.current) table.current.scrollTop = 0;
   }, [currentPage, account, outcome, hideUnknown, sorting, view]);
-  const refresh = () =>
-    matches.load(() => api.invoke('matches.list', account ? { accountId: account } : {}), true);
+  const source = useRef({ readMatches, account });
+  useLayoutEffect(() => {
+    source.current = { readMatches, account };
+  }, [readMatches, account]);
+  const refresh = useCallback(
+    () => matches.load(() => source.current.readMatches(source.current.account, true), true),
+    [matches.load],
+  );
   const scan = async () => {
     setScanning(true);
     try {
@@ -183,12 +223,16 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
     }
   };
   useEffect(() => {
-    refresh();
+    if (!visible) return;
+    void matches.load(() => readMatches(account), true);
+  }, [visible, readMatches, account, matches.load]);
+  useEffect(() => {
+    if (!visible) return;
     void api
       .invoke('accounts.list', null)
       .then(setAccounts)
       .catch((e) => notify(String(e), true));
-  }, [api, state.matchesRevision, account]);
+  }, [api, visible, state.matchesRevision]);
   const columns = useMemo<ColumnDef<Match>[]>(
     () => [
       {
@@ -230,11 +274,19 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
         size: 120,
         cell: ({ row }) =>
           row.original.localPersona ? (
-            <Tooltip content={row.original.localPersona}>
-              <span className="block truncate" tabIndex={0}>
-                {row.original.localPersona}
-              </span>
-            </Tooltip>
+            <TooltipTrigger
+              payload={row.original.localPersona}
+              render={
+                <span
+                  role="group"
+                  className="block truncate"
+                  tabIndex={0}
+                  aria-label={row.original.localPersona}
+                />
+              }
+            >
+              {row.original.localPersona}
+            </TooltipTrigger>
           ) : (
             '—'
           ),
@@ -281,7 +333,7 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
   const detailIndex = sequence.findIndex((match) => (match.fid || match.id) === detailId);
   const previous = sequence[detailIndex - 1];
   const next = detailIndex >= 0 ? sequence[detailIndex + 1] : undefined;
-  const detailSummary = matches.data?.find((match) => (match.fid || match.id) === detailId);
+  const detailSummary = gridData?.find((match) => (match.fid || match.id) === detailId);
   const empty = (
     <Empty
       icon={<Icon icon={faBoxArchive} size={26} />}
@@ -304,12 +356,18 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
       {t(outcome !== 'all' || account || hideUnknown ? 'noFilteredMatches' : 'empty')}
     </Empty>
   );
+  const accountOptions = [
+    { value: 'all', label: t('allAccounts') },
+    ...accounts.map((a) => ({ value: a.id, label: `${a.name} · #${a.id}` })),
+  ];
   const filters = (
     <div className="archive-filters flex flex-wrap items-center gap-3 min-w-0 max-w-full [&>[data-slot='field-group']]:[container-type:normal] [&>[data-slot='field-group']]:w-auto [&>[data-slot='field-group']]:max-w-full [&>[data-slot='field-group']]:flex-none [&>[data-slot='field-group']:has(#archive-account)]:w-44 [&_[data-slot='field-content']]:flex-none [.archive-filter-popover_&]:flex-col [.archive-filter-popover_&]:items-stretch [.archive-filter-popover_&]:gap-4 [.archive-filter-popover_&>[data-slot='field-group']:has(#archive-account)]:w-full viewport-max-479:w-full viewport-max-479:[&>[data-slot='field-group']:has(#archive-account)]:w-full">
       <Field id="archive-account" label={t('account')} labelHidden>
         <Select
+          items={accountOptions}
           value={account || 'all'}
           onValueChange={(value) => {
+            if (value === null) return;
             setAccount(value === 'all' ? '' : value);
             setPage(1);
           }}
@@ -319,10 +377,9 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
           </SelectTrigger>
           <SelectContent>
             <SelectGroup>
-              <SelectItem value="all">{t('allAccounts')}</SelectItem>
-              {accounts.map((a) => (
-                <SelectItem key={a.id} value={a.id}>
-                  {a.name} · #{a.id}
+              {accountOptions.map(({ value, label }) => (
+                <SelectItem key={value} value={value}>
+                  {label}
                 </SelectItem>
               ))}
             </SelectGroup>
@@ -331,10 +388,10 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
       </Field>
       <ToggleGroup
         size="lg"
-        type="single"
+        deselectable={false}
         variant="outline"
-        value={outcome}
-        onValueChange={(value) => {
+        value={[outcome]}
+        onValueChange={([value]) => {
           if (value) {
             setOutcome(value as typeof outcome);
             setPage(1);
@@ -368,7 +425,7 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
   return (
     <>
       <section
-        className="archive-panel flex flex-1 flex-col min-h-0 gap-3.5"
+        className="archive-panel mx-auto flex min-h-0 w-full max-w-360 flex-1 flex-col gap-3.5 p-6 viewport-max-767:p-5"
         aria-label={t('archive')}
         hidden={Boolean(detailId)}
         ref={panel}
@@ -383,29 +440,27 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
           {compact ? (
             <div className="archive-compact-actions flex w-full items-center justify-between gap-3">
               <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    size="lg"
-                    aria-label={t('archiveFilters')}
-                    aria-description={t('activeFilters', {
-                      count:
-                        Number(Boolean(account)) + Number(outcome !== 'all') + Number(hideUnknown),
-                    })}
-                  >
-                    <SlidersHorizontal data-icon="inline-start" aria-hidden="true" />
-                    {t('archiveFilters')}
-                    <Badge>
-                      {Number(Boolean(account)) + Number(outcome !== 'all') + Number(hideUnknown)}
-                    </Badge>
-                  </Button>
-                </PopoverTrigger>
+                <Button
+                  render={<PopoverTrigger />}
+                  size="lg"
+                  aria-label={t('archiveFilters')}
+                  aria-description={t('activeFilters', {
+                    count:
+                      Number(Boolean(account)) + Number(outcome !== 'all') + Number(hideUnknown),
+                  })}
+                >
+                  <SlidersHorizontal data-icon="inline-start" aria-hidden="true" />
+                  {t('archiveFilters')}
+                  <Badge>
+                    {Number(Boolean(account)) + Number(outcome !== 'all') + Number(hideUnknown)}
+                  </Badge>
+                </Button>
                 <PopoverContent
                   align="start"
                   className="archive-filter-popover w-80 max-w-[calc(100vw-2rem)]"
-                  aria-labelledby="archive-filter-title"
                 >
                   <PopoverHeader>
-                    <PopoverTitle id="archive-filter-title">{t('archiveFilters')}</PopoverTitle>
+                    <PopoverTitle>{t('archiveFilters')}</PopoverTitle>
                     <PopoverDescription>{t('archiveFilterHint')}</PopoverDescription>
                   </PopoverHeader>
                   {filters}
@@ -423,11 +478,11 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
             </small>
             <ToggleGroup
               size="lg"
-              type="single"
+              deselectable={false}
               variant="outline"
               aria-label={t('archiveView')}
-              value={view}
-              onValueChange={(value) => {
+              value={[view]}
+              onValueChange={([value]) => {
                 if (value === 'grid' || value === 'list') setView(value);
               }}
             >
@@ -464,23 +519,30 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
             aria-busy={matches.pending}
           >
             {dataTable.getRowModel().rows.length ? (
-              <ul
-                className="archive-grid grid grid-cols-[repeat(auto-fill,_minmax(min(100%,_25rem),_1fr))] [align-items:start] gap-4 [&>li]:min-w-0"
-                aria-label={t('archive')}
-              >
-                {dataTable.getRowModel().rows.map((row) => (
-                  <li key={row.id}>
-                    {loading ? (
-                      <MatchArchiveCardSkeleton match={row.original} />
-                    ) : (
-                      <MatchArchiveCard
-                        match={row.original}
-                        onOpen={() => openMatch(row.original)}
-                      />
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <Tooltip delay={400} type="description">
+                <ul
+                  className="archive-grid grid grid-cols-[repeat(auto-fill,_minmax(min(100%,_25rem),_1fr))] [align-items:start] gap-4 [&>li]:min-w-0"
+                  aria-label={t('archive')}
+                >
+                  {dataTable.getRowModel().rows.map((row) => (
+                    <li
+                      key={row.id}
+                      className="[content-visibility:auto] [contain-intrinsic-block-size:auto_22rem]"
+                    >
+                      {loading ? (
+                        <MatchArchiveCardSkeleton match={row.original} />
+                      ) : (
+                        <MatchArchiveCard
+                          match={row.original}
+                          onOpen={openMatch}
+                          openModal={openModal}
+                        />
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                <TooltipContent>{t('ELO')}</TooltipContent>
+              </Tooltip>
             ) : loading ? (
               <>
                 <LoadingStatus />
@@ -501,18 +563,21 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
             )}
           </div>
         ) : (
-          <div className="data-table-surface flex min-h-0 flex-1 flex-col overflow-hidden border border-border rounded-(--radius-panel) [corner-shape:squircle]">
-            <DataTable
-              table={dataTable}
-              label={t('archive')}
-              pending={matches.pending || loading}
-              loading={loading}
-              scrollRef={table}
-              className="archive-table flex-1 min-h-0 overflow-auto [&>[data-slot='table-container']]:overflow-visible [&_table]:table-fixed [&_[data-slot='table-head']:first-child]:pl-4 [&_[data-slot='table-cell']:first-child]:pl-4"
-              fillColumn="map"
-              empty={empty}
-              onRowOpen={openMatch}
-            />
+          <div className={dataTableFrameClasses}>
+            <ArchiveTableHints>
+              <DataTable
+                table={dataTable}
+                label={t('archive')}
+                pending={matches.pending || loading}
+                loading={loading}
+                loadingRows={dataTable.getRowModel().rows.length || PAGE_SIZE}
+                scrollRef={table}
+                className="archive-table [&_table]:table-fixed"
+                fillColumn="map"
+                empty={empty}
+                onRowOpen={openMatch}
+              />
+            </ArchiveTableHints>
             <OverflowHint viewport={table} />
           </div>
         )}
@@ -534,6 +599,7 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
         </div>
         <Dialog
           open={addDialog}
+          initialFocus="#match-id"
           title={t('addMatch')}
           dismissible={!adding}
           onClose={() => {
@@ -571,7 +637,6 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
                 <FieldLabel htmlFor="match-id">{t('matchId')}</FieldLabel>
                 <Input
                   id="match-id"
-                  autoFocus
                   autoComplete="off"
                   disabled={adding}
                   inputMode="numeric"
@@ -592,7 +657,7 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
                 )}
               </FormField>
             </FieldGroup>
-            <div className="actions flex items-center gap-2 flex-wrap [.add-match-form_&]:justify-end [.dialog-body>&:last-child]:justify-end viewport-max-767:[.profile-toolbar>&]:gap-1.5">
+            <DialogActions>
               <Button
                 variant="default"
                 type="submit"
@@ -615,7 +680,7 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
               >
                 {t('cancel')}
               </Button>
-            </div>
+            </DialogActions>
           </form>
         </Dialog>
       </section>

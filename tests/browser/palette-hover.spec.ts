@@ -59,7 +59,7 @@ async function pixelDifferences(
 async function paintState(page: Page) {
   return page.evaluate(() => {
     const grid = document.querySelector('.appearance-theme-grid')!;
-    const tooltip = document.querySelector<HTMLElement>('[data-slot=tooltip-content]');
+    const tooltip = document.querySelector<HTMLElement>('[data-slot=tooltip-content][data-open]');
     const style = tooltip && getComputedStyle(tooltip);
     return {
       at: performance.now(),
@@ -108,6 +108,7 @@ for (const dpr of [1, 1.5]) {
           await page.goto('/#settings/appearance');
           const grid = page.locator('.appearance-theme-grid');
           await expect(grid).toBeVisible();
+          await expect(page.getByRole('button', { name: 'Dev tools', exact: true })).toBeVisible();
           await expect(page.locator('html')).toHaveAttribute('data-mode', mode);
           await expect
             .poll(() =>
@@ -144,7 +145,7 @@ for (const dpr of [1, 1.5]) {
           });
           const camera = await paintState(page);
           const out = { x: camera.grid.x + 10, y: camera.grid.y - 30 };
-          const tooltip = page.locator('[data-slot=tooltip-content]');
+          const tooltip = page.getByRole('tooltip');
           await page.mouse.move(out.x, out.y);
           await expect(tooltip).toHaveCount(0);
           const first = (await page.locator('[data-theme-library-card=violet]').boundingBox())!;
@@ -183,8 +184,8 @@ for (const dpr of [1, 1.5]) {
             if (interaction === 'rapid-reentry') {
               await page.mouse.move(out.x, out.y, { steps: 2 });
               await page.mouse.move(out.x + 1, out.y - 1);
-              await expect(tooltip).toHaveCount(0);
               await page.clock.runFor(1);
+              await expect(tooltip).toHaveCount(0);
             }
             await page.mouse.move(swatch.x + swatch.width / 2, swatch.y + swatch.height / 2);
             const entered = await paintState(page);
@@ -275,6 +276,7 @@ for (const dpr of [1, 1.5]) {
           }
           await page.mouse.move(out.x, out.y, { steps: 2 });
           await page.mouse.move(out.x + 1, out.y - 1);
+          await page.clock.runFor(1);
           await expect(tooltip).toHaveCount(0);
           const exit = await pixelDifferences(page, baseline, await screenshot(), {
             neighbors: lowerRow,

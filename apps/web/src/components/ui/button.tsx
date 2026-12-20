@@ -1,10 +1,16 @@
+import { controlShapeClasses } from '@/lib/surfaces';
 import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
-import { Slot } from 'radix-ui';
+import { Button as ButtonPrimitive } from '@ui-sdk/react/button';
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center h-(--button-height) rounded-(--radius-button)! [corner-shape:squircle] border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [--badge-height:--spacing(5)] [--badge-inset:calc((var(--button-height)-var(--badge-height))/2)] has-[>[data-slot=badge]:last-child]:pe-[calc(var(--badge-inset)-1px)] [&>[data-slot=badge]:last-child]:h-(--badge-height) [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  [
+    controlShapeClasses,
+    '[--badge-height:--spacing(5)] [--badge-inset:calc((var(--button-height)-var(--badge-height))/2)] has-[>[data-slot=badge]:last-child]:pe-[calc(var(--badge-inset)-var(--frame-stroke))] [&>[data-slot=badge]:last-child]:h-(--badge-height) [&>[data-slot=badge]:last-child]:rounded-[max(0px,min(var(--radius-control),var(--button-height)/2)-var(--badge-inset))]',
+    '[--avatar-inset:--spacing(1.5)] has-[>[data-slot=avatar][data-square]:first-child]:rounded-[calc(var(--radius-detail)+var(--avatar-inset))] has-[>[data-slot=avatar][data-square]:first-child]:py-[calc(var(--avatar-inset)-var(--frame-stroke))] has-[>[data-slot=avatar][data-square]:first-child]:ps-[calc(var(--avatar-inset)-var(--frame-stroke))]',
+    "group/button inline-flex shrink-0 items-center justify-center h-(--button-height) border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  ],
   {
     variants: {
       variant: {
@@ -45,20 +51,17 @@ function Button({
   className,
   variant = 'default',
   size = 'default',
-  asChild = false,
   ...props
-}: React.ComponentProps<'button'> &
-  VariantProps<typeof buttonVariants> & {
-    asChild?: boolean;
-  }) {
-  const Comp = asChild ? Slot.Root : 'button';
-
+}: Omit<React.ComponentProps<typeof ButtonPrimitive>, 'children' | 'className'> & {
+  children?: React.ReactNode;
+  className?: string;
+} & VariantProps<typeof buttonVariants>) {
   return (
-    <Comp
+    <ButtonPrimitive
       data-slot="button"
       data-variant={variant}
       data-size={size}
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(buttonVariants({ variant, size }), className)}
       {...props}
     />
   );

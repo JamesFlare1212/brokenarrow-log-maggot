@@ -85,6 +85,30 @@ describe('native window appearance', () => {
     expect(listeners.size).toBe(0);
   });
 
+  it('resubscribes to display scale changes and disposes the border measurement', () => {
+    const listeners = new Map<string, () => void>();
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      addEventListener: (_event: string, fn: () => void) => listeners.set(query, fn),
+      removeEventListener: () => listeners.delete(query),
+    }));
+    vi.stubGlobal('devicePixelRatio', 1);
+    const { unmount } = renderHook(() => useAppearance(appearance));
+    const stroke = () => document.documentElement.style.getPropertyValue('--frame-stroke');
+    expect(stroke()).toBe('1px');
+    let previous = 1;
+    for (const scale of [1.25, 1.5, 1.75, 2, 1]) {
+      vi.stubGlobal('devicePixelRatio', scale);
+      const change = listeners.get('(resolution: ' + previous + 'dppx)')!;
+      act(() => change());
+      expect(listeners.size).toBe(1);
+      expect(parseFloat(stroke()) * scale).toBeCloseTo(scale === 2 ? 2 : 1);
+      previous = scale;
+    }
+    unmount();
+    expect(listeners.size).toBe(0);
+    expect(stroke()).toBe('');
+  });
+
   it('supports the browser fixture bridge without reserving native controls', () => {
     window.assistant = { invoke: vi.fn(), subscribe: vi.fn() };
     renderHook(() => useAppearance(appearance));

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { recordingsRetired } from './recording-lifecycle';
 import { expectCorners } from './corner-geometry';
 
 async function seedFeatures(page: Page) {
@@ -93,13 +94,27 @@ for (const width of [1280, 900, 390]) {
     await seedFeatures(page);
     await page.goto('/#current');
     const roster = '.player-card[data-variant=muted]';
-    await page.locator(roster).locator('button.player-card-trigger').hover();
-    expect(await corner(page, roster, '.player-card-trigger', 'topLeft')).toEqual({
-      outer: 11,
-      inner: 17,
-      dx: 2,
-      dy: 2,
-    });
+    const trigger = page.locator(roster).locator('button.player-card-trigger');
+    await trigger.hover();
+    await expect
+      .poll(() =>
+        trigger.evaluate((el) => {
+          const context = document.createElement('canvas').getContext('2d')!;
+          context.fillStyle = getComputedStyle(el).backgroundColor;
+          context.fillRect(0, 0, 1, 1);
+          return context.getImageData(0, 0, 1, 1).data[3];
+        }),
+      )
+      .toBeGreaterThan(0);
+    await expect(page.locator(roster)).toHaveCSS(
+      'corner-shape',
+      await trigger.evaluate((el) => getComputedStyle(el).getPropertyValue('corner-shape')),
+    );
+    for (const side of ['topLeft', 'bottomRight'] as const) {
+      const { outer, inner, dx, dy } = await corner(page, roster, '.player-card-trigger', side);
+      expect(outer).toBeCloseTo(inner + dx, 2);
+      expect(outer).toBeCloseTo(inner + dy, 2);
+    }
 
     await page.goto('/#decks');
     const deck = '.deck-columns [data-slot=card]:has([data-slot=card-footer])';
@@ -112,6 +127,11 @@ for (const width of [1280, 900, 390]) {
     });
 
     await page.goto('/#replays');
+    if (recordingsRetired) {
+      await expect(page.getByRole('note')).toBeVisible();
+      await expect(page.locator('.replay-library')).toHaveCount(0);
+      return;
+    }
     await expect(page.locator('button.replay-play')).toHaveCount(2);
     await expect(page.locator('.replay-preview-card')).toHaveCSS('border-radius', '36px');
     expect(
@@ -138,18 +158,18 @@ for (const width of [1280, 900, 390]) {
     });
     expect(await corner(page, tile, 'button.replay-play', 'bottomRight')).toEqual({
       outer: 36,
-      inner: 18,
+      inner: 35,
       dx: 1,
       dy: 1,
     });
     const duration = () => corner(page, '.replay-thumbnail', '.replay-duration', 'bottomRight');
-    expect(await duration()).toEqual({ outer: 10, inner: 6, dx: 4, dy: 4 });
+    expect(await duration()).toEqual({ outer: 13, inner: 9, dx: 4, dy: 4 });
     await page.locator('.replay-library [data-slot=toggle-group-item]').last().click();
     await expect(page.locator(tile)).toHaveCount(0);
-    expect(await duration()).toEqual({ outer: 10, inner: 6, dx: 4, dy: 4 });
+    expect(await duration()).toEqual({ outer: 13, inner: 9, dx: 4, dy: 4 });
     expect(await corner(page, 'button.replay-play', '.replay-thumbnail', 'topLeft')).toEqual({
       outer: 17,
-      inner: 10,
+      inner: 17,
       dx: 0,
       dy: 0,
     });

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { showRecordedMatches } from './recorded-matches';
 
 for (const [layout, width, height] of [
   ['paired', 1400, 1340],
@@ -8,8 +9,12 @@ for (const [layout, width, height] of [
     page,
   }) => {
     await page.setViewportSize({ width, height });
+    await showRecordedMatches(page, ['9484902']);
     await page.goto('/#current');
-    await page.locator('.recent-matches').getByRole('button', { name: '#28' }).click();
+    await page
+      .locator('.recent-matches')
+      .getByRole('button', { name: 'Coal Mountain', exact: true })
+      .click();
     const dialog = page.locator('.match-dialog');
     await expect(dialog.locator('[data-slot="dialog-title"]')).toContainText('#9484902');
     const player = (name: string) => dialog.getByRole('button', { name, exact: true });

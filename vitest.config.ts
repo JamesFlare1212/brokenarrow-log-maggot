@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 import { availableParallelism } from 'node:os';
@@ -13,6 +13,11 @@ export default defineConfig({
     },
   },
   test: {
+    ...(process.env.BA_VITEST_JSON_REPORT && {
+      reporters: [...configDefaults.reporters, 'json'],
+      outputFile: process.env.BA_VITEST_JSON_REPORT,
+    }),
+    globalSetup: ['tests/setup-real-profiles.ts'],
     setupFiles: ['tests/setup-dom.ts'],
     include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx'],
     environment: 'node',

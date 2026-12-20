@@ -83,7 +83,7 @@ describe('two score labels plus two match titles', () => {
       const button = screen.getByRole('button');
       expect(button.getAttribute('data-slot')).toBe('badge');
       expect(button.getAttribute('data-variant')).toBe(variant);
-      fireEvent.pointerMove(button, { pointerType: 'mouse' });
+      fireEvent.pointerEnter(button, { pointerType: 'mouse' });
       await act(async () => vi.advanceTimersByTime(400));
       const tooltip = explanation();
       const content = tooltip.firstElementChild?.innerHTML;
@@ -123,14 +123,14 @@ describe('two score labels plus two match titles', () => {
       <MatchAwards titles={[]} scoreLabels={[{ id: 'damage', score: 100, threshold: 100 }]} />,
     );
     fireEvent.click(screen.getByRole('button', { name: '火力投送' }));
-    expect(screen.getByText('本局未记录相关战斗数值。')).toBeTruthy();
+    expect(explanation().textContent).toContain('本局未记录相关战斗数值。');
     rerender(
       <MatchAwards
         titles={[]}
         scoreLabels={[{ id: 'damage', score: 100, threshold: 100, evidence: { damageDealt: 0 } }]}
       />,
     );
-    expect(screen.getByText('本局造成伤害 0 点，承受伤害 — 点。')).toBeTruthy();
+    expect(explanation().textContent).toContain('本局造成伤害 0 点，承受伤害 — 点。');
   });
   it.each([
     [1200, '∞'],
@@ -201,7 +201,7 @@ describe('two score labels plus two match titles', () => {
     vi.useFakeTimers();
     render(<MatchAwards titles={titles} scoreLabels={labels} />);
     const button = screen.getByRole('button', { name: '击杀王' });
-    fireEvent.pointerMove(button, { pointerType: 'mouse' });
+    fireEvent.pointerEnter(button, { pointerType: 'mouse' });
     await act(async () => vi.advanceTimersByTime(400));
     const tooltip = explanation();
     expect(tooltip.textContent).toContain('完整终局，两队合评');
@@ -219,7 +219,7 @@ describe('two score labels plus two match titles', () => {
     expect(explanation().getAttribute('data-slot')).toBe('popover-content');
     expect(explanation().textContent).toContain('击杀价值 6,965 点，击杀 52 个单位');
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('tooltip', { hidden: true })).toBeNull();
+    expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
   it('shows full names in tooltips on focus and click while keeping accessible badge names', async () => {
@@ -327,6 +327,6 @@ describe('two score labels plus two match titles', () => {
 function explanation() {
   return (
     document.querySelector<HTMLElement>('[data-slot="popover-content"]') ??
-    screen.getByRole('tooltip', { hidden: true })
+    screen.getByRole('tooltip')
   );
 }

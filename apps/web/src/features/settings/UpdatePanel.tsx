@@ -1,5 +1,6 @@
 import { Progress } from '@/components/ui/progress';
 
+import { blocksUpdateInstall } from '@ba/contracts';
 import { useApp } from '../../app/state';
 import { useI18n } from '../../hooks/useI18n';
 import { Button, Notice } from '../../components/ui';
@@ -11,8 +12,7 @@ export function UpdatePanel() {
   const update = state.updates;
   const blocked =
     update.status === 'downloaded' &&
-    (Boolean(state.session.current && !state.session.current.endedAt) ||
-      ['starting', 'recording', 'stopping'].includes(state.recording.phase));
+    blocksUpdateInstall(state.session, state.watcher, state.recording);
   const status = blocked
     ? t('updateBlocked')
     : t('update.' + update.status, {
@@ -22,13 +22,13 @@ export function UpdatePanel() {
 
   return (
     <div
-      className="settings-update-row flex min-w-0 flex-col gap-3 @min-[32rem]/about-settings:flex-row @min-[32rem]/about-settings:items-start"
+      className="settings-update-row flex min-w-0 flex-col gap-3 @min-[32rem]/about-settings:flex-row @min-[32rem]/about-settings:items-center"
       aria-label={t('appUpdates')}
     >
-      <div className="settings-about-copy flex min-w-0 flex-1 flex-col gap-1.5 [&_p]:text-sm [&_p]:text-muted-foreground [&_p]:wrap-anywhere">
+      <div className="settings-about-copy flex min-w-0 flex-1 flex-col gap-1 [&_p]:text-[0.8125rem] [&_p]:text-muted-foreground [&_p]:wrap-anywhere">
         <div className="settings-about-title flex flex-wrap items-baseline gap-2">
-          <span className="text-sm text-muted-foreground">{t('version')}</span>
-          <code className="text-base font-medium tabular-nums">v{update.currentVersion}</code>
+          <span className="text-sm font-medium">{t('version')}</span>
+          <code className="text-sm tabular-nums">v{update.currentVersion}</code>
         </div>
         <p role="status">{update.mode === 'disabled' ? t('updateUnavailable') : status}</p>
         {update.mode === 'portable' && <p>{t('updatePortable')}</p>}

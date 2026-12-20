@@ -1,57 +1,50 @@
 'use client';
 
-import * as React from 'react';
+import type * as React from 'react';
+import {
+  Tooltip as TooltipPrimitive,
+  TooltipContent as TooltipContentPrimitive,
+  TooltipTrigger,
+} from '@ui-sdk/react/tooltip';
 import { cn } from '@/lib/utils';
 import { glassTooltipSurfaceClasses } from '@/lib/surfaces';
-import { Tooltip as TooltipPrimitive } from 'radix-ui';
 import { popoverSurfaceClasses } from './popover';
 
-function TooltipProvider({
-  delayDuration = 0,
+function Tooltip({ delay = 0, ...props }: React.ComponentProps<typeof TooltipPrimitive>) {
+  return <TooltipPrimitive delay={delay} {...props} />;
+}
+
+function TooltipContent({
+  className,
+  container = typeof document === 'undefined' ? undefined : document.body,
+  side = 'top',
+  align = 'center',
+  alignOffset = 0,
+  sideOffset,
+  variant = 'default',
   ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
+}: Omit<React.ComponentProps<typeof TooltipContentPrimitive>, 'children' | 'className'> & {
+  children?: React.ReactNode;
+  className?: string;
+  variant?: 'default' | 'popover';
+}) {
   return (
-    <TooltipPrimitive.Provider
-      data-slot="tooltip-provider"
-      delayDuration={delayDuration}
+    <TooltipContentPrimitive
+      container={container}
+      side={side}
+      align={align}
+      alignOffset={alignOffset}
+      sideOffset={sideOffset ?? (variant === 'default' ? 10 : 0)}
+      className={cn(
+        variant === 'popover'
+          ? popoverSurfaceClasses
+          : 'z-50 inline-flex w-fit max-w-xs items-center gap-1.5 px-3 py-1.5 text-xs has-data-[slot=kbd]:pr-1.5 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-(--radius-detail) **:data-[slot=kbd]:[corner-shape:squircle]',
+        glassTooltipSurfaceClasses,
+        className,
+      )}
       {...props}
     />
   );
 }
 
-function Tooltip({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Root>) {
-  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />;
-}
-
-function TooltipTrigger({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />;
-}
-
-function TooltipContent({
-  className,
-  sideOffset,
-  children,
-  variant = 'default',
-  ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Content> & { variant?: 'default' | 'popover' }) {
-  return (
-    <TooltipPrimitive.Portal>
-      <TooltipPrimitive.Content
-        data-slot="tooltip-content"
-        sideOffset={sideOffset ?? (variant === 'default' ? 10 : 0)}
-        className={cn(
-          variant === 'popover'
-            ? popoverSurfaceClasses
-            : 'z-50 inline-flex w-fit max-w-xs items-center gap-1.5 px-3 py-1.5 text-xs has-data-[slot=kbd]:pr-1.5 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm',
-          glassTooltipSurfaceClasses,
-          className,
-        )}
-        {...props}
-      >
-        {children}
-      </TooltipPrimitive.Content>
-    </TooltipPrimitive.Portal>
-  );
-}
-
-export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger };
+export { Tooltip, TooltipContent, TooltipTrigger };

@@ -1,7 +1,26 @@
 'use client';
 
+import { panelShapeClasses } from '@/lib/surfaces';
 import * as React from 'react';
 import { cn } from '@/lib/utils';
+
+export const tableFrameClasses = cn(
+  panelShapeClasses,
+  'min-w-0 overflow-hidden border border-border [--table-inset:var(--frame-stroke)]',
+);
+
+export const tableViewportClasses =
+  "rounded-[calc(var(--radius-panel)-var(--table-inset,0px))] [corner-shape:squircle] has-[+.table-overflow-hint]:rounded-b-none [&>[data-slot='table-container']]:overflow-visible focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring focus-visible:outline-offset-[-2px]";
+
+export const dataTableFrameClasses = cn(
+  tableFrameClasses,
+  'data-table-surface flex min-h-0 flex-1 flex-col',
+);
+
+export const dataTableScrollClasses = cn(
+  tableViewportClasses,
+  "table-wrap data-table-scroll min-h-0 min-w-0 flex-1 overflow-auto [scrollbar-gutter:stable] [scroll-padding-block:3rem_1rem] [.report_&]:max-h-120 [&_[data-slot='table-head']]:px-4 [&_[data-slot='table-cell']]:px-4 [&_[data-slot='table-cell']]:py-2.5",
+);
 
 function Table({
   className,
@@ -19,21 +38,26 @@ function Table({
     while (viewport.parentElement && !/(auto|scroll)/.test(getComputedStyle(viewport).overflow))
       viewport = viewport.parentElement;
 
-    const update = () => {
-      const cells = stickyFirstColumn
+    let previousLeft = NaN;
+    let previousTop = NaN;
+    const update = (layoutChanged: boolean) => {
+      const { scrollLeft, scrollTop } = viewport;
+      const columnsChanged = stickyFirstColumn && (layoutChanged || scrollLeft !== previousLeft);
+      const headerChanged = stickyHeader && (layoutChanged || scrollTop !== previousTop);
+      previousLeft = scrollLeft;
+      previousTop = scrollTop;
+      const cells = columnsChanged
         ? Array.from(element.rows).flatMap((row) => Array.from(row.cells))
         : [];
-      const pinnedRight = stickyFirstColumn
+      const pinnedRight = columnsChanged
         ? (element.rows[0]?.cells[0]?.getBoundingClientRect().right ?? 0)
         : 0;
       const clips = cells.map((cell) => {
         const rect = cell.getBoundingClientRect();
-        return stickyFirstColumn && cell.cellIndex > 0
-          ? Math.min(rect.width, Math.max(0, pinnedRight - rect.left))
-          : 0;
+        return cell.cellIndex > 0 ? Math.min(rect.width, Math.max(0, pinnedRight - rect.left)) : 0;
       });
       const body = element.tBodies[0];
-      const bodyRect = stickyHeader ? body?.getBoundingClientRect() : undefined;
+      const bodyRect = headerChanged ? body?.getBoundingClientRect() : undefined;
       const bodyTop = bodyRect
         ? Math.min(
             bodyRect.height,
@@ -49,19 +73,21 @@ function Table({
       cells.forEach((cell, index) =>
         cell.style.setProperty('--table-clip-left', `${clips[index]}px`),
       );
-      body?.style.setProperty('--table-clip-top', `${bodyTop}px`);
+      if (bodyRect) body!.style.setProperty('--table-clip-top', `${bodyTop}px`);
     };
-    update();
-    const resize = new ResizeObserver(update);
+    const layout = () => update(true);
+    const scroll = () => update(false);
+    layout();
+    const resize = new ResizeObserver(layout);
     resize.observe(element);
     resize.observe(viewport);
-    const mutation = new MutationObserver(update);
+    const mutation = new MutationObserver(layout);
     mutation.observe(element, { childList: true, subtree: true });
-    viewport.addEventListener('scroll', update, { passive: true });
+    viewport.addEventListener('scroll', scroll, { passive: true });
     return () => {
       resize.disconnect();
       mutation.disconnect();
-      viewport.removeEventListener('scroll', update);
+      viewport.removeEventListener('scroll', scroll);
       element
         .querySelectorAll<HTMLElement>('th, td')
         .forEach((cell) => cell.style.removeProperty('--table-clip-left'));
@@ -71,14 +97,18 @@ function Table({
   return (
     <div
       data-slot="table-container"
-      className="relative w-full overflow-x-auto rounded-(--radius-panel) [corner-shape:squircle]"
+      className={cn(panelShapeClasses, 'relative w-full overflow-x-auto')}
     >
       <table
         ref={table}
         data-slot="table"
         data-sticky-header={stickyHeader || undefined}
         data-sticky-first-column={stickyFirstColumn || undefined}
-        className={cn('group/table w-full caption-bottom text-sm', className)}
+        className={cn(
+          'group/table w-full caption-bottom text-sm',
+          stickyHeader && 'border-separate border-spacing-0',
+          className,
+        )}
         {...props}
       />
     </div>
@@ -144,7 +174,7 @@ const tableHeadClasses =
   'h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground [&:has([role=checkbox])]:pr-0';
 
 const pinnedCellClasses =
-  'group-data-[sticky-first-column=true]/table:[clip-path:inset(0_0_0_var(--table-clip-left,0px))] group-data-[sticky-first-column=true]/table:first:sticky group-data-[sticky-first-column=true]/table:first:left-0 group-data-[sticky-first-column=true]/table:first:z-1';
+  'group-data-[sticky-header=true]/table:[border-bottom-width:inherit] group-data-[sticky-header=true]/table:[border-bottom-color:inherit] group-data-[sticky-first-column=true]/table:[clip-path:inset(0_0_0_var(--table-clip-left,0px))] group-data-[sticky-first-column=true]/table:first:sticky group-data-[sticky-first-column=true]/table:first:left-0 group-data-[sticky-first-column=true]/table:first:z-1';
 
 function TableHead({ className, ...props }: React.ComponentProps<'th'>) {
   return (

@@ -11,23 +11,23 @@ describe('shared filter toggle variant', () => {
   it('keeps a checked accent and border distinct from the lighter hover state', async () => {
     const user = userEvent.setup();
     render(
-      <ToggleGroup type="single" variant="filter" defaultValue="all">
+      <ToggleGroup variant="filter" defaultValue={['all']}>
         <ToggleGroupItem value="all">All</ToggleGroupItem>
         <ToggleGroupItem value="loss">Loss</ToggleGroupItem>
       </ToggleGroup>,
     );
-    const all = screen.getByRole('radio', { name: 'All' });
-    const loss = screen.getByRole('radio', { name: 'Loss' });
-    expect(all.getAttribute('aria-checked')).toBe('true');
-    expect(all.className).toContain('data-[state=on]:bg-accent');
-    expect(all.className).toContain('data-[state=on]:border-ring');
+    const all = screen.getByRole('button', { name: 'All' });
+    const loss = screen.getByRole('button', { name: 'Loss' });
+    expect(all.getAttribute('aria-pressed')).toBe('true');
+    expect(all.className).toContain('data-pressed:bg-accent');
+    expect(all.className).toContain('data-pressed:border-ring');
     expect(loss.className).toContain('hover:bg-muted/40');
     await user.hover(loss);
-    expect(all.getAttribute('aria-checked')).toBe('true');
-    expect(loss.getAttribute('aria-checked')).toBe('false');
+    expect(all.getAttribute('aria-pressed')).toBe('true');
+    expect(loss.getAttribute('aria-pressed')).toBe('false');
     await user.click(loss);
-    expect(loss.getAttribute('aria-checked')).toBe('true');
-    expect(all.getAttribute('aria-checked')).toBe('false');
+    expect(loss.getAttribute('aria-pressed')).toBe('true');
+    expect(all.getAttribute('aria-pressed')).toBe('false');
   });
 
   it('leaves existing outline controls unchanged', () => {
@@ -35,6 +35,6 @@ describe('shared filter toggle variant', () => {
     expect(existing).toContain('border-input');
     expect(existing).toContain('hover:bg-muted');
     expect(existing).not.toContain('hover:bg-muted/40');
-    expect(existing).not.toContain('data-[state=on]:bg-accent');
+    expect(existing).not.toContain('data-pressed:bg-accent');
   });
 });

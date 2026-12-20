@@ -2,24 +2,33 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { join, resolve } from 'node:path';
+import type { ReplayStream } from '@ba/contracts';
+import { buildReplayTimeline } from '@ba/shared';
 
-export function recordedTimelineMatch() {
-  const archive = resolve('tests/fixtures/batrace/offline');
-  const manifest = JSON.parse(readFileSync(join(archive, 'manifest.json'), 'utf8')) as {
-    files: Array<{ path: string; sha256: string }>;
-  };
-  const file = manifest.files.find((file) => file.path === 'responses-044.json.gz')!;
-  const bytes = readFileSync(join(archive, file.path));
-  const actual = createHash('sha256').update(bytes).digest('hex');
-  if (
-    actual !== file.sha256 ||
-    actual !== 'f7baaa744d93937771e067cf3d5551da32fa9accaaf87ef51b45ea6c5fce3cd1'
-  )
-    throw new Error('Timeline fixture checksum mismatch');
-  const records = JSON.parse(gunzipSync(bytes).toString('utf8')) as Array<{
-    key: string;
-    at: number;
-    value: unknown;
-  }>;
-  return records.find((record) => record.key === 'match:9485138')!;
+const directory = resolve('tests/fixtures/game-api');
+const bytes = readFileSync(join(directory, 'responses.json.gz'));
+const manifest = JSON.parse(readFileSync(join(directory, 'manifest.json'), 'utf8'));
+if (createHash('sha256').update(bytes).digest('hex') !== manifest.sha256)
+  throw new Error('Invalid official replay capture');
+const entries = JSON.parse(gunzipSync(bytes, { maxOutputLength: 64 * 1024 ** 2 }).toString()) as {
+  key: string;
+  at: number;
+  status: number;
+  value?: unknown;
+  saved?: { sha256: string; value: ReplayStream };
+  service: string;
+  path: string;
+}[];
+export const responses = new Map(entries.map((entry) => [entry.key, entry]));
+export function recordedReplay(fid = '10205642', { withoutStream = false } = {}) {
+  const raw = responses.get('official:meta:' + fid)!;
+  const record = responses.get('official:stream:v1:' + fid);
+  const stream = withoutStream
+    ? undefined
+    : ((record?.value ?? record?.saved?.value) as ReplayStream | undefined);
+  const result = buildReplayTimeline(raw.value, stream);
+  if (result.status !== 'ready')
+    throw new Error('Replay ' + fid + ' unavailable: ' + result.reason);
+  if (stream) result.data.streamOrigin = record?.saved ? 'download' : 'service';
+  return { raw, stream, data: result.data };
 }

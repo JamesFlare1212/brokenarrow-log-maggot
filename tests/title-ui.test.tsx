@@ -23,8 +23,8 @@ describe('match title badges', () => {
     vi.useFakeTimers();
     render(<MatchAwards titles={titles} />);
     const reaper = screen.getByRole('button', { name: '收割机' });
-    fireEvent.pointerMove(reaper, { pointerType: 'mouse' });
-    expect(screen.queryByRole('tooltip', { hidden: true })).toBeNull();
+    fireEvent.pointerEnter(reaper, { pointerType: 'mouse' });
+    expect(screen.queryByRole('tooltip')).toBeNull();
     await act(async () => vi.advanceTimersByTime(400));
     const tooltip = explanation();
     expect(tooltip.querySelector('.match-award-tooltip-name')?.textContent).toBe('收割机');
@@ -35,11 +35,11 @@ describe('match title badges', () => {
     expect(reaper.getAttribute('aria-describedby')).toBe(tooltip.id);
     expect(reaper.getAttribute('aria-expanded')).toBe('false');
     fireEvent.pointerLeave(reaper);
-    fireEvent.pointerMove(tooltip, { pointerType: 'mouse' });
+    fireEvent.pointerEnter(tooltip, { pointerType: 'mouse' });
     await act(async () => vi.advanceTimersByTime(200));
     expect(explanation()).toBe(tooltip);
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('tooltip', { hidden: true })).toBeNull();
+    expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
   it('shows the same conditions on keyboard focus and dismisses them without activation', async () => {
@@ -48,7 +48,7 @@ describe('match title badges', () => {
     await user.tab();
     expect(explanation().textContent).toContain('21.84%');
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('tooltip', { hidden: true })).toBeNull();
+    expect(screen.queryByRole('tooltip')).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: '收割机' }));
     await user.tab();
     const tooltip = explanation();
@@ -63,15 +63,17 @@ describe('match title badges', () => {
     const reaper = screen.getByRole('button', { name: '收割机' });
     await user.click(reaper);
     expect(reaper.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByText('本局摧毁分占全场 31%，为全场最高。')).toBeTruthy();
+    expect(explanation().textContent).toContain('本局摧毁分占全场 31%，为全场最高。');
     expect(document.getElementById(reaper.getAttribute('aria-controls')!)?.textContent).toContain(
       '31%',
     );
     await user.click(screen.getByRole('button', { name: '大腿' }));
-    expect(screen.queryByText('本局摧毁分占全场 31%，为全场最高。')).toBeNull();
-    expect(screen.getByText('本局赢方净交换最高：摧毁 6000 − 损失 1000 = 5000。')).toBeTruthy();
+    expect(explanation().textContent).not.toContain('本局摧毁分占全场 31%，为全场最高。');
+    expect(explanation().textContent).toContain(
+      '本局赢方净交换最高：摧毁 6000 − 损失 1000 = 5000。',
+    );
     fireEvent.click(screen.getByRole('button', { name: '大腿' }));
-    expect(screen.queryByText('本局赢方净交换最高：摧毁 6000 − 损失 1000 = 5000。')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.querySelector('button button')).toBeNull();
   });
 
@@ -157,6 +159,6 @@ describe('match title badges', () => {
 function explanation() {
   return (
     document.querySelector<HTMLElement>('[data-slot="popover-content"]') ??
-    screen.getByRole('tooltip', { hidden: true })
+    screen.getByRole('tooltip')
   );
 }

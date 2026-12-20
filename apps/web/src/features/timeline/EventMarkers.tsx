@@ -1,223 +1,235 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef } from 'react';
+import {
+  ArrowLeftRight,
+  ChevronRight,
+  Crosshair,
+  ShieldOff,
+  Star,
+  ChevronLeft,
+} from 'lucide-react';
+import type { TimelineMoment } from '@ba/contracts';
 import { Button } from '@/components/ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { useI18n } from '@/hooks/useI18n';
+import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
-import { clock, clusterMoments, markerLabels, type Moment } from './model';
+import { clock, fmt, roi, teamName, within, type TimeRange } from './model';
+import { Menu, TeamDot, useTimeline } from './presentation';
+import { MomentRow, momentListClass, momentRowClass } from './OverviewLayout';
 
-const interval = (moment: Moment) =>
-  `${clock(moment.start)}${moment.end !== moment.start ? `–${clock(moment.end)}` : ''}`;
-
-function EventMark({
-  moments,
-  percent,
-  selected,
-  onLocate,
-}: {
-  moments: Moment[];
-  percent: number;
-  selected: string | null;
-  onLocate: (moment: Moment) => void;
-}) {
-  const { t } = useI18n();
-  const [open, setOpen] = useState(false);
-  const navigated = useRef(false);
-  const moment = moments[0]!;
-  const active = moments.some((item) => item.id === selected);
-  const labels = markerLabels(moments, t);
-  const position = { '--event-position': `${percent}%` } as CSSProperties;
-  const classes =
-    'pointer-events-auto absolute top-0 left-(--event-position) -translate-x-1/2 pointer-coarse:min-h-(--control-touch) pointer-coarse:min-w-(--control-touch) max-w-full px-2';
-  if (moments.length === 1) {
-    return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant={active ? 'secondary' : 'ghost'}
-            className={classes}
-            style={position}
-            aria-label={t('timeline.locateMarker', {
-              unit: moment.playerId ? moment.unit : labels[0]!,
-              title: moment.title,
-              interval: interval(moment),
-            })}
-            aria-current={active ? 'true' : undefined}
-            onClick={() => onLocate(moment)}
-          >
-            <span
-              className={cn(
-                'truncate underline decoration-2 underline-offset-4',
-                moment.team === 0
-                  ? 'decoration-info decoration-solid'
-                  : 'decoration-warning decoration-dashed',
-              )}
-            >
-              {labels[0]}
-            </span>
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent className="max-w-72">
-          <div className="flex flex-col gap-1 text-sm">
-            <strong>
-              {moment.unit} · {moment.title}
-            </strong>
-            <span>
-              {interval(moment)} · {t(moment.team === 0 ? 'timeline.alpha' : 'timeline.bravo')}
-              {moment.playerId ? ` · ${moment.player}` : ''}
-            </span>
-          </div>
-        </TooltipContent>
-      </Tooltip>
-    );
+const icons = {
+  'turning-point': ArrowLeftRight,
+  'kill-streak': Crosshair,
+  'loss-burst': ShieldOff,
+  'best-trade': Star,
+};
+function momentText(moment: TimelineMoment, t: ReturnType<typeof useTimeline>['t']) {
+  const side = teamName(moment.team);
+  switch (moment.eventType) {
+    case 'turning-point':
+      return {
+        title: t('timeline.takesLead', { side, value: fmt(Math.abs(moment.to!)) }),
+        detail: t('timeline.reversal', {
+          start: fmt(Math.abs(moment.from!)),
+          value: fmt(moment.value),
+        }),
+      };
+    case 'kill-streak':
+      return {
+        title: moment.player,
+        detail: t('timeline.streak', { count: moment.sorties.length, value: fmt(moment.value) }),
+      };
+    case 'loss-burst':
+      return {
+        title: t('timeline.heavyLoss', { side, value: fmt(moment.value) }),
+        detail: t('timeline.lostUnits', { count: moment.sorties.length }),
+      };
+    case 'best-trade':
+      return {
+        title: moment.unit + ' · ' + roi(moment.sorties[0]!),
+        detail:
+          moment.player +
+          ' · ' +
+          t('timeline.trade', { cost: fmt(moment.sorties[0]!.cost), value: fmt(moment.value) }),
+      };
   }
-  return (
-    <Popover
-      open={open}
-      onOpenChange={(value) => {
-        if (value) navigated.current = false;
-        setOpen(value);
-      }}
-    >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <PopoverTrigger asChild>
-            <Button
-              variant={active ? 'secondary' : 'outline'}
-              className={cn(classes, 'px-1', labels.length > 1 && 'h-auto py-1')}
-              style={position}
-              aria-label={t('timeline.clusterAction', {
-                count: moments.length,
-                labels: labels.join(' · '),
-                interval: `${clock(Math.min(...moments.map((item) => item.start)))}–${clock(Math.max(...moments.map((item) => item.end)))}`,
-              })}
-            >
-              <span className="flex min-w-0 flex-col">
-                {labels.map((label) => (
-                  <span className="truncate" key={label}>
-                    {label}
-                  </span>
-                ))}
-              </span>
-            </Button>
-          </PopoverTrigger>
-        </TooltipTrigger>
-        <TooltipContent className="max-w-72">
-          {t('timeline.chooseMarker', { units: moments.map((item) => item.unit).join(' · ') })}
-        </TooltipContent>
-      </Tooltip>
-      <PopoverContent
-        side="top"
-        className="max-h-[min(28rem,var(--radix-popover-content-available-height))] w-80 max-w-[calc(100vw-32px)] overflow-y-auto"
-        aria-label={t('timeline.momentCount', { count: moments.length })}
-        onCloseAutoFocus={(event) => {
-          if (navigated.current) event.preventDefault();
-        }}
-      >
-        <div className="flex flex-col gap-2">
-          <h3 className="text-sm font-medium">
-            {t('timeline.momentCount', { count: moments.length })}
-          </h3>
-          {moments.map((item) => (
-            <Button
-              key={item.id}
-              variant="ghost"
-              className="h-auto pointer-coarse:min-h-(--control-touch) w-full justify-start whitespace-normal p-2 text-left"
-              onClick={() => {
-                navigated.current = true;
-                setOpen(false);
-                onLocate(item);
-              }}
-              aria-label={t('timeline.locateEvent', { unit: item.unit, interval: interval(item) })}
-            >
-              <span className="flex min-w-0 flex-col gap-1">
-                <span className="break-all font-medium">{item.unit}</span>
-                <span className="text-sm text-foreground/80 tabular-nums">
-                  {interval(item)} · {t(item.team === 0 ? 'timeline.alpha' : 'timeline.bravo')} ·{' '}
-                  {item.title}
-                </span>
-              </span>
-            </Button>
-          ))}
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
 }
-
+export function inWindow(moment: TimelineMoment, range: TimeRange) {
+  return within(range, moment.start) && within(range, moment.end);
+}
 export function EventMarkers({
   moments,
-  start,
-  end,
-  selected,
-  onLocate,
-  overview = false,
+  active,
+  onSelect,
 }: {
-  moments: Moment[];
-  start: number;
-  end: number;
-  selected: string | null;
-  onLocate: (moment: Moment) => void;
-  overview?: boolean;
+  moments: TimelineMoment[];
+  active: TimelineMoment | undefined;
+  onSelect: (value: TimelineMoment) => void;
 }) {
-  const { t, locale } = useI18n();
-  const rail = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  const [font, setFont] = useState('500 14px sans-serif');
-  const metrics = useMemo(() => {
-    if (typeof document === 'undefined') return null;
-    const canvas = document.createElement('canvas').getContext('2d');
-    if (canvas) canvas.font = font;
-    return canvas;
-  }, [font]);
-  useLayoutEffect(() => {
-    let disposed = false;
-    const update = () => {
-      if (disposed || !rail.current) return;
-      setWidth(rail.current.getBoundingClientRect().width);
-      const style = getComputedStyle(rail.current);
-      setFont(`500 ${style.fontSize} ${style.fontFamily}`);
-    };
-    update();
-    const observer = new ResizeObserver(update);
-    if (rail.current) observer.observe(rail.current);
-    void document.fonts?.ready.then(update);
-    return () => {
-      disposed = true;
-      observer.disconnect();
-    };
-  }, [locale]);
-  const measure = (items: Moment[]) =>
-    Math.min(
-      width,
-      Math.max(
-        44,
-        ...markerLabels(items, t).map(
-          (label) =>
-            (metrics?.measureText(label).width ?? label.length * 14) + (items.length > 1 ? 10 : 18),
-        ),
-      ),
-    );
-  const groups = clusterMoments(moments, start, end, width, 4, measure);
+  const {
+    t,
+    data,
+    full,
+    clear,
+    eventFilter: { kind, player },
+    setEventFilter,
+  } = useTimeline();
+  const setPlayer = (player: string) => setEventFilter((v) => ({ ...v, player }));
+  const setKind = (kind: string) => setEventFilter((v) => ({ ...v, kind }));
+  const list = useRef<HTMLDivElement>(null);
+  const visible = moments.filter(
+    (m) =>
+      (kind === 'all' || m.kind === kind) &&
+      (player === 'all' || m.playerId === player || m.sorties.some((u) => u.playerId === player)),
+  );
+  const offset = visible.findIndex((m) => m.id === active?.id);
+  useEffect(() => {
+    const container = list.current;
+    const selected = container?.querySelector<HTMLElement>('[aria-pressed=true]');
+    if (!container || !selected) return;
+    const outer = container.getBoundingClientRect(),
+      item = selected.getBoundingClientRect();
+    if (item.top < outer.top || item.bottom > outer.bottom)
+      container.scrollTop += item.top - outer.top - 8;
+  }, [active?.id, player, kind]);
   return (
-    <div
-      ref={rail}
-      role="group"
-      aria-label={t('timeline.markers')}
-      className={cn(
-        'pointer-events-none absolute top-0 h-13',
-        overview ? 'right-3 left-14' : 'right-3.5 left-14',
+    <Card size="sm" className="min-w-0 gap-2.5 py-4 @[59rem]/replay:[contain:size]">
+      <div className="flex flex-wrap items-center justify-between gap-1 px-4">
+        <h3 className="flex items-center gap-2 text-base font-semibold">
+          {t('timeline.moments')}
+          <span className="min-w-[2ch] text-xs font-normal tabular-nums text-muted-foreground">
+            {visible.length}
+          </span>
+        </h3>
+        <div className="flex items-center gap-1">
+          <Menu
+            className="max-w-30"
+            label={t('timeline.filterPlayer')}
+            value={player}
+            onChange={setPlayer}
+            items={[
+              ['all', t('timeline.allPlayers')],
+              ...data.players.map((p) => [p.id, p.name] as const),
+            ]}
+          />
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={t('timeline.prev')}
+            disabled={!visible.length}
+            onClick={() => onSelect(visible[offset <= 0 ? visible.length - 1 : offset - 1]!)}
+          >
+            <ChevronLeft />
+          </Button>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={t('timeline.next')}
+            disabled={!visible.length}
+            onClick={() => onSelect(visible[(offset + 1) % visible.length]!)}
+          >
+            <ChevronRight />
+          </Button>
+        </div>
+      </div>
+      <div
+        className="flex flex-wrap items-center gap-1 border-b border-border px-3 pb-2.5"
+        role="group"
+        aria-label={t('timeline.filterType')}
+      >
+        {['all', 'turn', 'highlight', 'loss'].map((key) => (
+          <Button
+            key={key}
+            variant={kind === key ? 'secondary' : 'ghost'}
+            size="sm"
+            className={cn('px-2.5 text-xs', kind !== key && 'text-muted-foreground')}
+            aria-pressed={kind === key}
+            onClick={() => setKind(key)}
+          >
+            {t('timeline.' + key)}
+          </Button>
+        ))}
+      </div>
+      {!full && (
+        <p className="px-4 text-xs text-muted-foreground">{t('timeline.completeMoments')}</p>
       )}
-    >
-      {groups.map((group) => (
-        <EventMark
-          key={group.moments.map((item) => item.id).join('|')}
-          moments={group.moments}
-          percent={group.percent}
-          selected={selected}
-          onLocate={onLocate}
-        />
-      ))}
-    </div>
+      <div
+        ref={list}
+        data-testid="moment-list"
+        className={momentListClass}
+        role="region"
+        aria-label={t('timeline.moments')}
+        tabIndex={0}
+      >
+        {!visible.length && (
+          <div className="flex flex-1 flex-col items-center justify-center gap-2 px-3 py-6 text-sm text-muted-foreground">
+            {t('timeline.noMoments')}
+            {(!full || player !== 'all' || kind !== 'all') && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  clear();
+                  setKind('all');
+                  setPlayer('all');
+                }}
+              >
+                {t('timeline.reset')}
+              </Button>
+            )}
+          </div>
+        )}
+        {visible.map((moment) => {
+          const Icon = icons[moment.eventType],
+            chosen = active?.id === moment.id;
+          const { title, detail } = momentText(moment, t);
+          return (
+            <button
+              key={moment.id}
+              data-testid="moment"
+              aria-pressed={chosen}
+              onClick={() => onSelect(moment)}
+              className={cn(
+                momentRowClass,
+                'group transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring',
+                chosen
+                  ? 'border-foreground/25 bg-foreground/[.075] shadow-xs'
+                  : 'border-transparent hover:bg-foreground/[.035]',
+              )}
+            >
+              <MomentRow
+                time={clock(moment.start)}
+                icon={
+                  <Icon
+                    className={cn('size-4', chosen ? 'text-foreground' : 'text-muted-foreground')}
+                    aria-hidden
+                  />
+                }
+                type={
+                  <>
+                    <TeamDot team={moment.team} />
+                    {t('timeline.' + moment.eventType)}
+                    <ChevronRight
+                      className={cn(
+                        'ml-auto size-3.5',
+                        !chosen && 'opacity-0 group-hover:opacity-70',
+                      )}
+                    />
+                  </>
+                }
+                title={
+                  <span className="truncate" title={title}>
+                    {title}
+                  </span>
+                }
+                detail={
+                  <span className="truncate" title={detail}>
+                    {detail}
+                  </span>
+                }
+              />
+            </button>
+          );
+        })}
+      </div>
+    </Card>
   );
 }

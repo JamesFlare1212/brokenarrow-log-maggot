@@ -12,23 +12,34 @@ export function browserFixtures(): Plugin {
     async configureServer(server) {
       const require = createRequire(import.meta.url);
       delete require.cache[require.resolve('../../server/dist/index.cjs')];
-      const { createBrowserFixtures } =
+      const { createBrowserFixtures, gameReplayDirectory } =
         require('../../server/dist/index.cjs') as typeof import('../../server/src');
       const packagePath = fileURLToPath(new URL('../../../package.json', import.meta.url));
+      const fixtureDirectory = fileURLToPath(
+        new URL('../../../tests/fixtures/real/', import.meta.url),
+      );
+      const fixtureManifests = [
+        'manifest.json',
+        '../game-api/manifest.json',
+        '../batrace/offline/manifest.json',
+      ].map((file) => resolve(fixtureDirectory, file));
       const version = () =>
         (JSON.parse(readFileSync(packagePath, 'utf8')) as { version: string }).version;
       fixtures = await createBrowserFixtures(
-        fileURLToPath(new URL('../../../tests/fixtures/real', import.meta.url)),
+        fixtureDirectory,
         fileURLToPath(new URL('../../../.test-data/web-dev', import.meta.url)),
         version,
         (event) => server.ws.send('ba:fixture-event', event),
+        undefined,
+        process.env.BA_TEST_CAPTURE_ONLY === '1' ? undefined : gameReplayDirectory(),
       );
-      server.watcher.add(packagePath);
-      const reloadVersion = (path: string) => {
-        if (resolve(path) === packagePath) server.ws.send({ type: 'full-reload' });
+      server.watcher.add([packagePath, ...fixtureManifests]);
+      const reload = (path: string) => {
+        if (fixtureManifests.includes(resolve(path))) void server.restart();
+        else if (resolve(path) === packagePath) server.ws.send({ type: 'full-reload' });
       };
-      server.watcher.on('change', reloadVersion);
-      server.httpServer?.once('close', () => server.watcher.off('change', reloadVersion));
+      server.watcher.on('change', reload);
+      server.httpServer?.once('close', () => server.watcher.off('change', reload));
       server.config.logger.info(`Browser fixture profile: ${fixtures.directory}`);
       server.middlewares.use('/__fixtures/rpc', async (request, response) => {
         response.setHeader('Content-Type', 'application/json; charset=utf-8');

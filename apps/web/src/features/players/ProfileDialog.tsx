@@ -85,6 +85,12 @@ export function ProfileDialog({ id, name }: { id: string; name: string }) {
       className="dialog-wide profile-dialog panel-dialog w-[calc(100%_-_3rem)] max-w-288 sm:max-w-288 h-[min(var(--profile-overview-height,48rem),_calc(100svh_-_var(--window-controls-height)_-_3rem))] viewport-max-767:w-[calc(100%_-_1.5rem)]"
       headerActions={
         <>
+          {p?.trace && p.trace.count !== null && p.trace.count > 0 && (
+            <Badge tone="warning">
+              {t('trace.badge', { count: p.trace.count })}
+              {p.trace.failedAt !== null && ' · ' + t('stale')}
+            </Badge>
+          )}
           {p?.banned && <Badge tone="danger">{t('banned')}</Badge>}
           <Button
             variant="ghost"
@@ -131,6 +137,7 @@ export function ProfileDialog({ id, name }: { id: string; name: string }) {
         id={id}
         profile={p}
         report={r}
+        previewReport={report.previewData?.id === id ? report.previewData : null}
         profilePending={profilePending}
         reportPending={reportPending}
       />

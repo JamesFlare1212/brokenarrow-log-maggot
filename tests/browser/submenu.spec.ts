@@ -62,7 +62,7 @@ for (const mode of ['light', 'dark'] as const) {
         const item = page.getByRole('menuitem', { name: 'Open report', exact: true });
         await expectPaintedItem(item);
         await item.click();
-        await expect(page.getByRole('status')).toHaveText('Selections: 1');
+        await expect(page.getByRole('status', { name: 'Selections' })).toHaveText('Selections: 1');
         await expect(trigger).toBeFocused();
       });
 
@@ -93,6 +93,9 @@ for (const mode of ['light', 'dark'] as const) {
         await page.keyboard.press('ArrowRight');
         await expect(item).toBeFocused();
         await page.keyboard.press('Escape');
+        await expect(more).toBeFocused();
+        await expect(item).toBeHidden();
+        await page.keyboard.press('Escape');
         await expect(trigger).toBeFocused();
         await expect(content).toBeHidden();
         await page.keyboard.press('Enter');
@@ -102,7 +105,7 @@ for (const mode of ['light', 'dark'] as const) {
         await page.keyboard.press('ArrowRight');
         await expect(item).toBeFocused();
         await page.keyboard.press('Enter');
-        await expect(page.getByRole('status')).toHaveText('Selections: 1');
+        await expect(page.getByRole('status', { name: 'Selections' })).toHaveText('Selections: 1');
         await expect(trigger).toBeFocused();
       });
     });

@@ -38,18 +38,28 @@ export function timestamp(value: unknown): number | null {
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
+const dates = new Map<Locale, Intl.DateTimeFormat>();
+const numbers = new Map<number, Intl.NumberFormat>();
 export function formatTime(value: number | null, locale: Locale = 'zh'): string {
-  return value == null || value <= 0
-    ? '—'
-    : new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : locale, {
-        dateStyle: 'short',
-        timeStyle: 'short',
-      }).format(value);
+  if (value == null || value <= 0) return '—';
+  let format = dates.get(locale);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : locale, {
+      dateStyle: 'short',
+      timeStyle: 'short',
+    });
+    dates.set(locale, format);
+  }
+  return format.format(value);
 }
 export function formatMetric(value: Metric, digits = 2): string {
-  return value == null
-    ? '—'
-    : new Intl.NumberFormat('en', { maximumFractionDigits: digits }).format(value);
+  if (value == null) return '—';
+  let format = numbers.get(digits);
+  if (!format) {
+    format = new Intl.NumberFormat('en', { maximumFractionDigits: digits });
+    numbers.set(digits, format);
+  }
+  return format.format(value);
 }
 export function formatDelta(value: Metric): string {
   return value == null ? '—' : `${value > 0 ? '+' : ''}${value.toFixed(2)}`;
