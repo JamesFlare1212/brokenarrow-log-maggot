@@ -11,6 +11,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Icon as LoadoutIcon, isIconName } from '@ba/unit-icons/dynamic';
 import { Badge, Dialog } from '@/components/ui';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -57,6 +58,12 @@ function UnitRecord({
   const end = unitEnd(unit, data.duration);
   const duration = end === null ? '—' : clock(end - unit.spawn);
   const whole = range.start === 0 && range.end === data.duration;
+  const options = unit.options.map((id) => {
+    const entry = data.optionDetails?.[id];
+    const choice = entry?.unitId === unit.unitId ? entry : undefined;
+    return { id, choice, icon: isIconName(choice?.icon) ? choice.icon : null };
+  });
+  const showIcons = options.some(({ icon }) => icon);
   return (
     <div className="@container/record flex min-w-0 flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -178,7 +185,7 @@ function UnitRecord({
           )}
         </div>
       </div>
-      {unit.options.length > 0 && (
+      {options.length > 0 && (
         <details key={unit.id} className="group/loadout -mt-1 text-xs" data-testid="unit-loadout">
           <summary
             className={cn(
@@ -188,41 +195,34 @@ function UnitRecord({
           >
             <ChevronRight className="size-3.5 shrink-0 group-open/loadout:rotate-90" />
             <span className="shrink-0 font-medium text-foreground">
-              {t('timeline.loadout')} · {unit.options.length}
+              {t('timeline.loadout')} · {options.length}
             </span>
             <span className="truncate group-open/loadout:invisible">
-              {unit.options
-                .map((id) => {
-                  const choice = data.optionDetails?.[id];
-                  return choice?.unitId === unit.unitId ? choice[locale] : '#' + id;
-                })
-                .join(' · ')}
+              {options.map(({ id, choice }) => choice?.[locale] ?? '#' + id).join(' · ')}
             </span>
           </summary>
           <div className={cn(controlShapeClasses, 'mt-2 divide-y divide-border bg-muted/40 px-3')}>
-            {unit.options.map((id, i) => {
-              const entry = data.optionDetails?.[id],
-                choice = entry?.unitId === unit.unitId ? entry : undefined;
-              return (
-                <div
-                  key={id + ':' + i}
-                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-2.5 tabular-nums"
-                >
-                  <span className="grid gap-1 wrap-anywhere">
-                    <span className="text-muted-foreground">
-                      {choice?.[locale === 'zh' ? 'slotZh' : 'slotEn']}{' '}
-                      <span className="font-mono">#{id}</span>
-                    </span>
-                    {choice && <span className="font-medium">{choice[locale]}</span>}
+            {options.map(({ id, choice, icon }, i) => (
+              <div key={id + ':' + i} className="flex items-center gap-2.5 py-2.5 tabular-nums">
+                {showIcons && (
+                  <span className="w-12 shrink-0 text-muted-foreground" aria-hidden>
+                    {icon && <LoadoutIcon name={icon} width={48} height={24} />}
                   </span>
-                  {choice && (
-                    <span title={t('timeline.optionCost')} className="text-muted-foreground">
-                      {signed(choice.cost)}
-                    </span>
-                  )}
-                </div>
-              );
-            })}
+                )}
+                <span className="grid min-w-0 flex-1 gap-1 wrap-anywhere">
+                  <span className="text-muted-foreground">
+                    {choice?.[locale === 'zh' ? 'slotZh' : 'slotEn']}{' '}
+                    <span className="font-mono">#{id}</span>
+                  </span>
+                  {choice && <span className="font-medium">{choice[locale]}</span>}
+                </span>
+                {choice && (
+                  <span title={t('timeline.optionCost')} className="shrink-0 text-muted-foreground">
+                    {signed(choice.cost)}
+                  </span>
+                )}
+              </div>
+            ))}
           </div>
           <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
             {t('timeline.optionCost')}

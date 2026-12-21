@@ -13,8 +13,8 @@ importers:
         version: 6.8.11
     devDependencies:
       '@ba/unit-icons':
-        specifier: github:JamesFlare1212/BA-icons#c55c564ff3088419dba4de6944969b89cc2ba223
-        version: https://codeload.github.com/JamesFlare1212/BA-icons/tar.gz/c55c564ff3088419dba4de6944969b89cc2ba223(react@19.3.1)
+        specifier: github:JamesFlare1212/BA-icons#ad5cce8317669965ffb3a263dac9608fd2eff1a2
+        version: https://codeload.github.com/JamesFlare1212/BA-icons/tar.gz/ad5cce8317669965ffb3a263dac9608fd2eff1a2(react@19.3.1)
       '@playwright/test':
         specifier: 1.65.0
         version: 1.65.0
@@ -106,8 +106,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/shared
       '@ba/unit-icons':
-        specifier: github:JamesFlare1212/BA-icons#c55c564ff3088419dba4de6944969b89cc2ba223
-        version: https://codeload.github.com/JamesFlare1212/BA-icons/tar.gz/c55c564ff3088419dba4de6944969b89cc2ba223(react@19.3.1)
+        specifier: github:JamesFlare1212/BA-icons#ad5cce8317669965ffb3a263dac9608fd2eff1a2
+        version: https://codeload.github.com/JamesFlare1212/BA-icons/tar.gz/ad5cce8317669965ffb3a263dac9608fd2eff1a2(react@19.3.1)
       '@fontsource-variable/geist':
         specifier: ^5.3.0
         version: 5.3.0
@@ -175,9 +175,9 @@ packages:
   '@asamuzakjp/css-color@3.2.0':
     resolution: {integrity: sha512-K1A6z8tS3XsmCMM86xoWdn7Fkdn9m6RSVtocUrJYIwZnFVkng/PvkEoWtOWmP+Scc6saYWHWZYbndEEXxl24jw==}
 
-  '@ba/unit-icons@https://codeload.github.com/JamesFlare1212/BA-icons/tar.gz/c55c564ff3088419dba4de6944969b89cc2ba223':
-    resolution: {gitHosted: true, integrity: sha512-+zT0gjrWsTOU2wRqb7BWso6YW3qKU4TVEu4VS9b4fmGJdtC8hjqAafNOpwRymEJDbmBkwjL0gf+X8XqRoPE/iw==, tarball: https://codeload.github.com/JamesFlare1212/BA-icons/tar.gz/c55c564ff3088419dba4de6944969b89cc2ba223}
-    version: 1.3.0
+  '@ba/unit-icons@https://codeload.github.com/JamesFlare1212/BA-icons/tar.gz/ad5cce8317669965ffb3a263dac9608fd2eff1a2':
+    resolution: {gitHosted: true, integrity: sha512-NBJ4fM5+2ONkZaKpSZjJBmwGyqgyUmFbuk6saJ3lzAwXA+0Kf7TWPoKV48a2WOAjSU1GCoe7lsktp/5UtXv4lA==, tarball: https://codeload.github.com/JamesFlare1212/BA-icons/tar.gz/ad5cce8317669965ffb3a263dac9608fd2eff1a2}
+    version: 2.0.0
     peerDependencies:
       react: ^18.3.0 || ^19.0.0
 
@@ -3073,7 +3073,7 @@ snapshots:
       '@csstools/css-tokenizer': 3.0.4
       lru-cache: 10.4.3
 
-  '@ba/unit-icons@https://codeload.github.com/JamesFlare1212/BA-icons/tar.gz/c55c564ff3088419dba4de6944969b89cc2ba223(react@19.3.1)':
+  '@ba/unit-icons@https://codeload.github.com/JamesFlare1212/BA-icons/tar.gz/ad5cce8317669965ffb3a263dac9608fd2eff1a2(react@19.3.1)':
     dependencies:
       react: 19.3.1
 

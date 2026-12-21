@@ -1,4 +1,5 @@
-import { UnitIcon, isUnitIconName } from '@ba/unit-icons/dynamic';
+import { Icon } from '@ba/unit-icons/dynamic';
+import { isUnitIconName } from '@/lib/unit-icons';
 import type { Unit } from './model';
 
 export const silhouetteClass = 'h-auto w-9 shrink-0 @[40rem]/ledger:w-11 @[55rem]/ledger:w-14';
@@ -11,7 +12,7 @@ export function UnitSilhouette({
 }) {
   const key = unit.icon;
   return key && isUnitIconName(key) ? (
-    <UnitIcon name={key} data-unit-class={unit.unitClass ?? 'unknown'} className={className} />
+    <Icon name={key} data-unit-class={unit.unitClass ?? 'unknown'} className={className} />
   ) : (
     <svg
       data-unit-class="unknown"

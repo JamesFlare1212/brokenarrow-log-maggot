@@ -20,6 +20,7 @@ type Option = {
   variant?: number;
   suffix?: string;
   icon?: string;
+  optionIcon?: string;
 };
 const units: Readonly<Record<string, Definition>> = catalog.units;
 const slots: Readonly<Record<string, Slot>> = catalog.slots;
@@ -85,6 +86,7 @@ export function resolveLoadout(
       if (details && !details[key])
         details[key] = {
           unitId: id,
+          icon: choice.optionIcon,
           slotZh: slot.zh,
           slotEn: slot.en,
           zh: choice.zh,

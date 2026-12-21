@@ -2,7 +2,8 @@ import { cn } from '@/lib/utils';
 import { panelShapeClasses } from '@/lib/surfaces';
 import { useId, useRef, useState, type CSSProperties } from 'react';
 import type { PlayerProfile, PlayerReport } from '@ba/contracts';
-import { UnitIcon, isUnitIconName } from '@ba/unit-icons/dynamic';
+import { Icon } from '@ba/unit-icons/dynamic';
+import { isUnitIconName } from '@/lib/unit-icons';
 import { formatMetric } from '@ba/shared';
 import { Badge, Button, Empty } from '../../components/ui';
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -136,7 +137,7 @@ export function PlayerPreferences({
                             {String(index + 1).padStart(2, '0')}
                           </span>
                           {unit?.icon && isUnitIconName(unit.icon) ? (
-                            <UnitIcon
+                            <Icon
                               name={unit.icon}
                               size={36}
                               className="shrink-0 text-muted-foreground"

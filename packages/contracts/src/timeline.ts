@@ -36,6 +36,7 @@ export type TimelineUnitClass =
 
 export interface TimelineOption {
   unitId: string;
+  icon?: string;
   slotZh: string;
   slotEn: string;
   zh: string;

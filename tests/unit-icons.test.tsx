@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as icons from '@ba/unit-icons';
-import { isUnitIconName, preloadUnitIcon } from '@ba/unit-icons/dynamic';
+import { iconNames } from '@ba/unit-icons/catalog';
+import { isIconName, preloadIcon } from '@ba/unit-icons/dynamic';
+import { isUnitIconName } from '@/lib/unit-icons';
 import manifest from '@ba/unit-icons/icons.json';
 import catalog from '../packages/shared/src/units/catalog.json';
 import { catalogUnit, resolveLoadout, unitCatalogVersion } from '@ba/shared';
@@ -9,24 +11,27 @@ import { recordedReplay } from './timeline-fixture';
 import { matchesFilter, noFilter } from '../apps/web/src/features/timeline/model';
 
 describe('BA-Units and React silhouettes', () => {
-  it('ships every source silhouette as a typed, independently renderable path', async () => {
+  it('loads every published icon and keeps unit silhouettes separate from equipment', async () => {
     const names = Object.values(manifest.names);
-    expect(names).toHaveLength(672);
-    expect(Object.keys(icons).filter(isUnitIconName).sort()).toEqual([...names].sort());
+    expect(iconNames.units).toHaveLength(672);
+    expect(names).toHaveLength(1466);
+    expect(Object.values(iconNames).flat().sort()).toEqual([...names].sort());
+    expect(Object.keys(icons).filter(isIconName).sort()).toEqual([...names].sort());
     for (const name of names) {
-      if (!isUnitIconName(name)) throw Error('No icon for ' + name);
+      if (!isIconName(name)) throw Error('No icon for ' + name);
       const Icon = icons[name];
       expect(Icon.displayName).toBe(name);
-      expect(await preloadUnitIcon(name)).toBe(Icon);
+      expect(await preloadIcon(name)).toBe(Icon);
       const svg = renderToStaticMarkup(<Icon className="unit" size={56} />);
       expect(svg).toContain('aria-hidden="true"');
-      expect(svg).toContain('width="56" height="28"');
+      if (isUnitIconName(name)) expect(svg).toContain('width="56" height="28"');
       expect(svg).toContain('fill="currentColor"');
       expect(svg).toMatch(/<path d="M[0-9mMlLcCsSqQtTvVhHaAzZ .,+-]+[Zz]"/);
       expect(svg).not.toMatch(/<image|<script|base64|data:image|href=|foreignObject/i);
     }
-    expect(isUnitIconName('__proto__')).toBe(false);
-    expect(isUnitIconName('constructor')).toBe(false);
+    expect(isUnitIconName('WeaponKab500Icon')).toBe(false);
+    expect(isIconName('__proto__')).toBe(false);
+    expect(isIconName('constructor')).toBe(false);
   });
   it('labels informative glyphs, overrides SVG dimensions, and escapes text', () => {
     const svg = renderToStaticMarkup(
@@ -52,6 +57,7 @@ describe('BA-Units and React silhouettes', () => {
       const slot = catalog.slots[String(value.slot) as keyof typeof catalog.slots];
       const selected = resolveLoadout(String(slot.unit), [id]);
       expect(selected && isUnitIconName(selected.icon)).toBe(true);
+      if ('optionIcon' in value) expect(isIconName(value.optionIcon)).toBe(true);
       expect(value.zh && value.en).toBeTruthy();
     }
     expect(resolveLoadout('22', ['15'])).toMatchObject({
@@ -88,12 +94,18 @@ describe('BA-Units and React silhouettes', () => {
       options: ['1105', '1112'],
     });
     expect(catalogUnit('44')?.baseCost).toBe(225);
+    expect(data.optionDetails?.['1607']?.icon).toBe('AmmoSmerchIcon');
+    expect(data.optionDetails?.['2189']?.icon).toBe('UiAmmoTypeIcon');
+    expect(data.optionDetails?.['309']?.icon).toBe('UiArmorIcon');
+    expect(data.optionDetails?.['370']?.icon).toBeUndefined();
     expect(data.optionDetails?.['1105']).toMatchObject({
+      icon: 'WeaponKab500Icon',
       slotEn: 'Forward bay',
       slotZh: '前弹舱',
       cost: 90,
     });
     expect(data.optionDetails?.['1112']).toMatchObject({
+      icon: 'WeaponKh58UshkIcon',
       cost: 80,
       zh: expect.stringContaining('Kh-58UShK'),
     });

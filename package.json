@@ -1,6 +1,6 @@
 {
   "name": "broken-arrow-log-assistant",
-  "version": "4.7.0",
+  "version": "4.7.1",
   "private": true,
   "type": "module",
   "description": "Broken Arrow Log Assistant — local match analysis, decks and recordings",
@@ -39,7 +39,7 @@
     "pack:desktop": "pnpm build && electron-builder --dir --publish never"
   },
   "devDependencies": {
-    "@ba/unit-icons": "github:JamesFlare1212/BA-icons#c55c564ff3088419dba4de6944969b89cc2ba223",
+    "@ba/unit-icons": "github:JamesFlare1212/BA-icons#ad5cce8317669965ffb3a263dac9608fd2eff1a2",
     "@playwright/test": "1.65.0",
     "@testing-library/react": "16.3.3",
     "@testing-library/user-event": "14.6.10",

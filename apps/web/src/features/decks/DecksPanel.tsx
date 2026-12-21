@@ -1,7 +1,7 @@
 import { Input } from '@/components/ui/input';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import ChromeDeckOutlineIcon from '@ba/unit-icons/icons/ChromeDeckOutlineIcon';
 import {
-  Layers as faLayerGroup,
   FileText as faFileLines,
   FolderOpen as faFolderOpen,
   RefreshCw as faArrowsRotate,
@@ -327,7 +327,7 @@ function DeckDirectory() {
           </CardHeader>
           <CardContent>
             <Empty
-              icon={<Icon icon={faLayerGroup} />}
+              icon={<ChromeDeckOutlineIcon />}
               description={t('decksDescription')}
               action={<Button onClick={() => openSettings('connection')}>{t('settings')}</Button>}
             >
@@ -361,7 +361,7 @@ function DeckDirectory() {
                     setBackupNames(front);
                   }}
                 >
-                  <Icon icon={faLayerGroup} size={16} aria-hidden="true" />
+                  <ChromeDeckOutlineIcon size={16} />
                   {t('backupSelected')}
                 </Button>
                 <Button

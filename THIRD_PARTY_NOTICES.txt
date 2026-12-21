@@ -1,7 +1,7 @@
 Third-party notices
 ===================
 
-Broken Arrow replay maps, unit catalog and vector silhouettes
+Broken Arrow replay maps, unit catalog and icons
 
 The in-game minimap images, map sizes and objective references used in
 the loss heatmap are sourced from JohnJinHM/BAX, revision
@@ -12,9 +12,11 @@ The locally compiled unit and equipment catalog is derived from the
 published data export of JohnJinHM/BA-Units, game version 1.3.0.
 https://github.com/JohnJinHM/BA-Units/tree/97c654cff94f037fe6a13f0dc807b5fe4e86bcf9/output
 
-The React icon package contains monochrome vector outlines redrawn
-from the in-game unit thumbnail PNGs distributed by JohnJinHM/BA-ReCard.
-https://github.com/JohnJinHM/BA-ReCard/tree/7764fc33ab41790e36182222bbbb0372a6fbb242/public/assets/thumbnails
+BA Icons 2.0.0 by JamesFlare1212 provides hand-drawn SVGs for units,
+weapons, ammunition, attributes, interface controls and flags based
+on the game assets distributed by JohnJinHM/BA-ReCard.
+https://github.com/JamesFlare1212/BA-icons/blob/ad5cce8317669965ffb3a263dac9608fd2eff1a2/NOTICE.md
+https://github.com/JohnJinHM/BA-ReCard/tree/7764fc33ab41790e36182222bbbb0372a6fbb242/public/assets
 
 Broken Arrow, its maps, unit names, designs, images and other game
 materials belong to their respective rights holders. The following

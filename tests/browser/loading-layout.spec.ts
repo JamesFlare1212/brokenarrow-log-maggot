@@ -248,6 +248,8 @@ test('keeps the real terrain visible while the larger stream is pending and pres
   await options.locator('summary').click();
   await expect(options).toContainText('前弹舱');
   await expect(options).toContainText('Kh-58UShK');
+  await expect(options.locator('svg[data-icon="WeaponKab500Icon"]')).toBeVisible();
+  await expect(options.locator('svg[data-icon="WeaponKh58UshkIcon"]')).toBeVisible();
   await expect(options).toContainText('+80');
 });
 

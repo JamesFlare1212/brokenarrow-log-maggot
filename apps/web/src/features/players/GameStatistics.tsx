@@ -2,6 +2,7 @@ import { controlShapeClasses } from '@/lib/surfaces';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChartColumn, RefreshCw } from 'lucide-react';
+import { FlagRandomIcon, FlagRusIcon, FlagUsaIcon } from '@ba/unit-icons/categories/flags';
 import type { GameStatistics, PlayerReport } from '@ba/contracts';
 import { formatMetric, formatTime } from '@ba/shared';
 import { useApp } from '@/app/state';
@@ -13,6 +14,33 @@ import { LoadingStatus } from '@/components/LoadingState';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
+
+const flags = new Map([
+  ['Russia', FlagRusIcon],
+  ['USA', FlagUsaIcon],
+  ['Random', FlagRandomIcon],
+]);
+
+function Faction({ name }: { name: string }) {
+  const Flag = flags.get(name);
+  if (!Flag) return name;
+  return (
+    <span className="inline-flex items-center gap-1.5 align-middle">
+      <Flag size={24} />
+      {name}
+    </span>
+  );
+}
+
+function Pairing({ name }: { name: string }) {
+  const [left, right, extra] = name.split(' × ');
+  if (!left || !right || extra !== undefined) return name;
+  return (
+    <>
+      <Faction name={left} /> × <Faction name={right} />
+    </>
+  );
+}
 
 export function OfficialStats({
   report,
@@ -232,7 +260,9 @@ export function GameStatisticsButton({ onSelect }: { onSelect: (id: string) => v
                               key={name}
                               className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1.5"
                             >
-                              <span className="wrap-anywhere">{name}</span>
+                              <span className="wrap-anywhere">
+                                {k === 'countries' ? <Pairing name={name} /> : name}
+                              </span>
                               <span className="font-medium tabular-nums">
                                 {formatMetric(count, 0)}
                               </span>

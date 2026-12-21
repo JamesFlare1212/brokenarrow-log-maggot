@@ -93,7 +93,8 @@ JSON 接口主机为 `https://bot.batrace.top`。下表列出业务请求；健�
 
 - 先显示元数据能支持的视图，再补回放流。只解压格式 1 ZIP 的 `manifest.json`、`metadata.json`、`replay_model.json` 和 `stream/session.bin`，校验成员、长度、CRC、比赛身份、地图和时间。不把原始 ZIP、检查点或任意文件写入本地。传输上限为 JSON 16 MiB、ZIP 64 MiB。
 - 服务器提供的两条公开下载路径共享同一缓存键。下载失效后，[下载目录读取器](../apps/server/src/replays/downloads.ts)只检查当前用户的 `AppData\LocalLow\SteelBalalaikaStudio\BrokenArrow\Downloads\Replays`，只读打开同局 `fight_<id>.replay.zip` 或带地区前缀的文件。文件必须为公开官方回放，并通过编号、地图、开局时间、总时长和全部击毁记录校验。明确私有、未开放或访问被拒绝时不继续读取。正在写入、损坏和不匹配文件均跳过。「重新读取」会重新扫描目录，浏览器接口不接受本地路径。
-- [BA-Units 1.3.0](https://github.com/JohnJinHM/BA-Units/tree/97c654cff94f037fe6a13f0dc807b5fe4e86bcf9/output) 是单位及配装的本地静态目录，按配装槽归属匹配改名、改型、后缀和图标。目录参考加价与回放的 `UnitInfos.Cost` 分开。单位剪影来自 [BA-ReCard](https://github.com/JohnJinHM/BA-ReCard/tree/7764fc33ab41790e36182222bbbb0372a6fbb242/public/assets/thumbnails) 的 672 张 PNG，经[离线导入器](https://github.com/JamesFlare1212/BA-icons/blob/c55c564ff3088419dba4de6944969b89cc2ba223/scripts/import-unit-icons.py)生成独立的 [React SVG 组件](https://github.com/JamesFlare1212/BA-icons)。
+- [BA-Units 1.3.0](https://github.com/JohnJinHM/BA-Units/tree/97c654cff94f037fe6a13f0dc807b5fe4e86bcf9/output) 是单位及配装的本地静态目录，按配装槽归属匹配改名、改型和后缀。目录参考加价与回放的 `UnitInfos.Cost` 分开。
+- 图标使用 [BA-icons 2.0.0](https://github.com/JamesFlare1212/BA-icons/tree/v2.0.0)。单位剪影只取单位分类，配装图标按选项、所属单位及炮塔数据匹配。多种弹药无法区分时使用通用图标，空配装不显示图标。
 - 在场价值每秒记录双方实际配装价格的合计，部署时增加，被毁或回收时减少。缺少准确回收时刻的单位保留在明细中，曲线排除该次部署并注明数量。图上的转折点要求 90 秒内领先方互换，端点差距各至少 100 点，差值变化至少 500 点，且新领先方 30 秒后仍领先。高光包括玩家 60 秒内至少三次敌方击毁和单次部署高回报。
 - 击毁记录按部署实例分组，也可按时间排列。同一秒击毁同型号单位仍是独立事件。未识别的击毁方保留为空，友伤不计战果。左、右分值分别表示攻击单位和被毁单位的配装价格。单位归属按部署玩家记录。
 - 净战果为时段内击毁敌军的价值减去自身在该时段被毁的配装价格，存活和回收不扣费。按相邻预设时段分段时，边界事件只计一次。不假设维护费。「投入与战果」统计所选时段内击毁过敌军或自身被击毁的部署。两种情况均满足时只计一次。零击杀且被毁的单位，其击毁价值为 0，净战果为负的配装价格。散点、零值分布、帕累托前沿、计数和坐标范围共用过滤结果。横纵轴均按所选刻度连续显示，保留符合条件的极端值。
