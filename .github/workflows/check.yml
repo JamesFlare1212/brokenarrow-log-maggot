@@ -3,61 +3,102 @@ on:
   push:
     branches: ['main']
   pull_request:
+  workflow_call:
+
 permissions:
   contents: read
+
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: validate-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
+
 jobs:
-  check:
+  application:
     runs-on: windows-latest
-    timeout-minutes: 20
-    env:
-      electron_config_cache: ${{ github.workspace }}/.test-data/electron-cache
+    timeout-minutes: 30
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v6
-        with:
-          version: 10.34.6
-      - name: Set up Node.js 24 (LTS)
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
-      - name: Restore Electron downloads
-        id: electron-cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ env.electron_config_cache }}
-          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: electron-${{ runner.os }}-${{ runner.arch }}-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Save Electron downloads
-        if: steps.electron-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ${{ env.electron_config_cache }}
-          key: ${{ steps.electron-cache.outputs.cache-primary-key }}
-      - name: Check formatting
-        run: pnpm format:check
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: pnpm format:check
       - name: Run application checks and production builds
+        env:
+          BA_VITEST_JSON_REPORT: ${{ runner.temp }}/vitest.json
         run: pnpm check
-      - name: Install Chromium for browser tests
-        run: pnpm exec playwright install chromium
-      - name: Run browser interaction regressions
-        run: pnpm test:ui
-      - name: Upload browser failure artifacts
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: browser-test-results
-          path: .test-data/playwright/
-          if-no-files-found: ignore
-          include-hidden-files: true
+      - name: List all browser tests before partitioning
+        env:
+          BA_BROWSER_INVENTORY: '1'
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/inventory.json
+        run: pnpm test:ui --list --reporter=json
       - name: Run Electron smoke test
         run: node scripts/smoke.mjs
       - name: Run real-data Electron smoke test
         run: node scripts/smoke.mjs --real
+      - uses: actions/upload-artifact@v7
+        with:
+          name: results-application
+          path: |
+            ${{ runner.temp }}/vitest.json
+            ${{ runner.temp }}/inventory.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  browser:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [corners, visual, replay, interaction]
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: pnpm exec playwright install chromium
+      - name: Run browser interaction regressions
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/${{ matrix.suite }}.json
+        run: pnpm test:ui --project=${{ matrix.suite }} '--reporter=list,json'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: results-${{ matrix.suite }}
+          path: ${{ runner.temp }}/${{ matrix.suite }}.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+      - name: Upload browser failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-test-results-${{ matrix.suite }}-${{ github.run_attempt }}
+          path: .test-data/playwright/
+          if-no-files-found: ignore
+          include-hidden-files: true
+
+  check:
+    needs: [application, browser]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require all test jobs
+        if: needs.application.result != 'success' || needs.browser.result != 'success'
+        run: exit 1
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: results-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/results
+      - name: Verify coverage and combine test reports
+        run: node scripts/release-validation.mjs --merge "$RUNNER_TEMP/results"
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
+        with:
+          name: validation-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/results/vitest.json
+            ${{ runner.temp }}/results/playwright.json
+          if-no-files-found: error
+          overwrite: true

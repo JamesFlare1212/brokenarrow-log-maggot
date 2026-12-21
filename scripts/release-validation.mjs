@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 function array(value) {
@@ -82,7 +82,49 @@ function playwright(report) {
   return `Playwright: ${passed} passed, ${expectedFailures} failed as expected, ${flaky} flaky, ${skipped} skipped.`;
 }
 
-const [notesPath, reportDir, runUrl] = process.argv.slice(2);
+function* testNames(suites, path = []) {
+  for (const suite of array(suites)) {
+    const parents = [...path, suite.title];
+    for (const spec of array(suite.specs)) {
+      assert.equal(array(spec.tests).length, 1, 'Each browser test must run in exactly one group');
+      yield JSON.stringify([spec.file, ...parents, spec.title]);
+    }
+    yield* testNames(suite.suites ?? [], parents);
+  }
+}
+
+const [notesPath, reportDir, runUrl, validationUrl] = process.argv.slice(2);
+const readReport = (name) => JSON.parse(readFileSync(join(reportDir, `${name}.json`), 'utf8'));
+if (notesPath === '--merge') {
+  const inventory = readReport('inventory');
+  assert.deepEqual(inventory.errors, []);
+  const expected = [...testNames(inventory.suites)].sort();
+  assert(
+    expected.length > 0 && new Set(expected).size === expected.length,
+    'Invalid browser inventory',
+  );
+  const reports = readdirSync(reportDir)
+    .filter((file) => file.endsWith('.json') && !['vitest.json', 'inventory.json'].includes(file))
+    .map((file) => readReport(file.slice(0, -5)));
+  const stats = { expected: 0, unexpected: 0, flaky: 0, skipped: 0 };
+  for (const report of reports) {
+    playwright(report);
+    for (const key of Object.keys(stats)) stats[key] += report.stats[key];
+  }
+  const suites = reports.flatMap((report) => report.suites);
+  assert.deepEqual(
+    [...testNames(suites)].sort(),
+    expected,
+    'Missing, duplicate or unexpected browser tests',
+  );
+  const combined = { suites, stats, errors: [] };
+  const summary = [vitest(readReport('vitest')), playwright(combined)].join('\n\n');
+  writeFileSync(join(reportDir, 'playwright.json'), JSON.stringify(combined), { flag: 'wx' });
+  console.log(summary);
+  if (process.env.GITHUB_STEP_SUMMARY)
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + '\n');
+  process.exit(0);
+}
 assert.match(
   runUrl,
   /^https:\/\/[\w.-]+\/[\w.-]+\/[\w.-]+\/actions\/runs\/[1-9]\d*\/attempts\/[1-9]\d*$/,
@@ -93,7 +135,8 @@ assert.deepEqual(
   headings.map(([, title]) => title.trim()),
   ['Changes', 'Downloads', 'Validation'],
 );
-const readReport = (name) => JSON.parse(readFileSync(join(reportDir, `${name}.json`), 'utf8'));
+if (validationUrl)
+  assert.match(validationUrl, /^https:\/\/[\w.-]+\/[\w.-]+\/[\w.-]+\/actions\/runs\/[1-9]\d*$/);
 const body = [
   notes.slice(0, headings[2].index) + '## Validation',
   '',
@@ -101,6 +144,7 @@ const body = [
   `- ${playwright(readReport('playwright'))}`,
   '- Formatting, type checking, UI design checks and production builds passed.',
   '- Verified update artifacts, including the installer SHA-512. Both packaged Electron smoke tests passed (standard and real-data).',
+  ...(validationUrl ? [`- [Validation on main](${validationUrl})`] : []),
   `- [Actions run: build logs and validation reports](${runUrl})`,
   '',
 ].join('\n');

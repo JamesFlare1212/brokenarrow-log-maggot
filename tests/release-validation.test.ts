@@ -7,10 +7,18 @@ import { scripts } from '../package.json';
 
 it('packages the checked build once, with standalone dist and both packaged smoke gates', () => {
   const workflow = readFileSync('.github/workflows/build.yml', 'utf8');
+  const validate = readFileSync('.github/workflows/check.yml', 'utf8');
+  expect(validate).toContain('run: pnpm check');
+  expect(validate).toContain('node scripts/release-validation.mjs --merge');
+  expect(workflow).toContain('uses: ./.github/workflows/check.yml');
+  expect(workflow).toContain("needs.validate.result == 'success'");
+  expect(workflow).toContain(
+    "needs.validate.result == 'skipped' && needs.source.outputs.run-id != ''",
+  );
   const commands = [...workflow.matchAll(/^ +run: (.+)$/gm)].map((match) => match[1]!.trim());
   expect(
     commands.filter((command) => /^pnpm (?:check|build|dist(?:\b|:)|smoke:packaged)/.test(command)),
-  ).toEqual(['pnpm check', 'pnpm dist:built', 'pnpm smoke:packaged', 'pnpm smoke:packaged --real']);
+  ).toEqual(['pnpm build', 'pnpm dist:built', 'pnpm smoke:packaged', 'pnpm smoke:packaged --real']);
   expect(scripts.check.split(' && ').at(-1)).toBe('pnpm build');
   expect(scripts.dist).toBe('pnpm build && pnpm dist:built');
   expect(scripts['dist:built']).toBe('electron-builder --win --publish never');
@@ -59,6 +67,50 @@ const browserReport = {
 const prefix = '## Changes\r\n\r\n- A change.\r\n\r\n## Downloads\r\n\r\n- A file.\r\n\r\n';
 const notes = prefix + '## Validation\r\n\r\n- Historical count.\r\n';
 const url = 'https://github.com/example/example/actions/runs/123/attempts/2';
+
+it('requires exactly one result per discovered browser test, even when totals match', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'browser-reports-'));
+  try {
+    const write = (file: string, data: unknown) =>
+      writeFileSync(join(directory, file + '.json'), JSON.stringify(data));
+    const report = (...titles: string[]) => ({
+      errors: [],
+      suites: [
+        {
+          title: 'example.spec.ts',
+          specs: titles.map((title) => ({
+            file: 'example.spec.ts',
+            title,
+            ok: true,
+            tests: [browserTest('expected', 'passed', 'passed')],
+          })),
+        },
+      ],
+      stats: { expected: titles.length, unexpected: 0, flaky: 0, skipped: 0 },
+    });
+    const merge = () =>
+      spawnSync(
+        process.execPath,
+        [resolve('scripts/release-validation.mjs'), '--merge', directory],
+        { encoding: 'utf8', env: { ...process.env, GITHUB_STEP_SUMMARY: '' } },
+      );
+    write('vitest', vitestReport);
+    write('inventory', report('A', 'B'));
+    write('visual', report('A'));
+    expect(merge().status).toBe(1);
+    write('interaction', report('A'));
+    expect(merge().status).toBe(1);
+    expect(existsSync(join(directory, 'playwright.json'))).toBe(false);
+    write('interaction', report('B'));
+    const result = merge();
+    expect(result.status, result.stderr).toBe(0);
+    expect(
+      JSON.parse(readFileSync(join(directory, 'playwright.json'), 'utf8')).stats.expected,
+    ).toBe(2);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
 
 function generate(vitest: unknown, playwright: unknown) {
   const dir = mkdtempSync(join(tmpdir(), 'release-validation-'));

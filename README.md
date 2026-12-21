@@ -60,6 +60,8 @@ Web 组件使用 shadcn/ui 的 `ui-sdk-nova`（`@ui-sdk/react`）。新增组件
 | ------------------------ | ----------------------------------------- |
 | `pnpm data:capture:game` | 联网补采缺失的官方和 BATrace API 响应     |
 | `pnpm format:check`      | 检查格式                                  |
+| `pnpm lint`              | 检查连续圆角、组件样式和文档链接          |
+| `pnpm test:corners`      | 在 Chromium 实测四角一致性和嵌套间距      |
 | `pnpm check`             | 类型、界面规范、Vitest 回归和三个生产构建 |
 | `pnpm test:ui`           | 在 Chromium 操作真实界面                  |
 | `pnpm smoke`             | 验证真实 Electron、原生桥和窗口           |
@@ -71,6 +73,12 @@ Web 组件使用 shadcn/ui 的 `ui-sdk-nova`（`@ui-sdk/react`）。新增组件
 普通和真实数据 Electron 冒烟只清理本次创建的临时 profile；传 `--keep` 可保留它供诊断。在确认支持 Electron 软件 AV1 编码和 MP4 播放的 Windows runner 上，可将仓库 Actions 变量 `BA_RECORDING_SMOKE` 设为 `1`，使录制验收失败阻止打包。它使用合成信号，不采集桌面或麦克风；未启用时，发布流程不验证录制。
 
 首次运行浏览器测试前执行 `pnpm exec playwright install chromium`；也可设置 `BA_BROWSER_CHANNEL=chrome` 使用本机 Chrome。设置 `BA_BROWSER_TEST_PORT` 可在指定空闲端口启动独立测试服务，不复用开发中的页面。失败时从 `.test-data/playwright/` 查看截图，使用 `pnpm exec playwright show-trace <path-to-trace.zip>` 打开追踪文件。
+
+## 持续集成
+
+[完整验证](.github/workflows/check.yml)在 Windows 上并行运行应用检查和四组浏览器测试。各组使用独立的可写测试数据，圆角组禁用重试。新增的浏览器测试默认进入交互组。四组的执行清单必须与未分组的完整清单逐项一致，每项只运行在一组中。单独复现时使用 `pnpm test:ui --project=组名`，组名为 `corners`、`visual`、`replay` 或 `interaction`。
+
+发布标签只复用本仓库 `main` 推送中同一提交的成功验证报告。报告缺失、过期或无法确认来源时重新完整验证。发布包始终从标签源码构建，并独立校验更新文件和打包后的应用。
 
 ## 应用更新与发布
 

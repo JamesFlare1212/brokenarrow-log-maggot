@@ -1,0 +1,39 @@
+name: Continuous corners
+
+on:
+  push:
+    branches-ignore: [main]
+    tags-ignore: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  corners:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: Lint shared shapes and component overrides
+        run: pnpm lint
+      - name: Check that invalid styles are rejected
+        run: pnpm exec vitest run tests/ui-design.test.ts
+      - name: Install Chromium
+        run: pnpm exec playwright install chromium
+      - name: Verify rendered corner geometry
+        run: pnpm test:corners
+      - name: Upload browser failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: continuous-corners
+          path: .test-data/playwright/
+          include-hidden-files: true
+          if-no-files-found: ignore
