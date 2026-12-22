@@ -19,12 +19,12 @@ export function AboutSettings() {
       className="@container/about-settings flex flex-col gap-6"
     >
       <SettingsSection id="settings-update" title={t('appUpdates')}>
-        <div className="px-4 py-3.5">
+        <div className="p-(--card-control-inset)">
           <UpdatePanel />
         </div>
       </SettingsSection>
       <SettingsSection id="settings-links" title={t('projectLinks')}>
-        <div className="flex min-w-0 flex-col gap-3 px-4 py-3.5 @min-[32rem]/about-settings:flex-row @min-[32rem]/about-settings:items-center">
+        <div className="flex min-w-0 flex-col gap-3 p-(--card-control-inset) @min-[32rem]/about-settings:flex-row @min-[32rem]/about-settings:items-center">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <span className={cn(detailShapeClasses, 'shrink-0 overflow-hidden')}>
               <BrandLogo size={32} />

@@ -76,13 +76,14 @@ const PlayerDisclosure = memo(function PlayerDisclosure({
             ref={trigger}
             type="button"
             variant="overlay"
+            data-joined="flush"
             size="sm"
             aria-label={player.name || '#' + player.id}
             aria-haspopup="menu"
             aria-keyshortcuts="Shift+F10"
             aria-expanded={expanded}
             aria-controls={expanded ? controls : undefined}
-            className="match-player-toggle absolute inset-0 size-full rounded-none focus-visible:inset-ring-2 focus-visible:inset-ring-ring active:not-aria-[haspopup]:translate-y-0"
+            className="match-player-toggle absolute inset-0 size-full focus-visible:inset-ring-2 focus-visible:inset-ring-ring active:not-aria-[haspopup]:translate-y-0"
             onClick={() => onToggle(player.id)}
             onContextMenu={(event) => event.currentTarget.focus({ preventScroll: true })}
           />
@@ -395,9 +396,10 @@ function MatchTeamTable({ label, children }: { label: string; children: ReactNod
     <div className="match-team-data min-w-0">
       <div
         ref={viewport}
+        data-joined="top"
         className={cn(
           tableViewportClasses,
-          'match-team-table rounded-t-none [--player-name-inset:--spacing(9)] overflow-x-auto [&_table]:min-w-[var(--match-table-width,35rem)] [&_table]:table-auto [&_th]:px-2.5 [&_th]:text-right [&_th]:tabular-nums [&_th]:h-9 [&_th]:text-[0.75rem] [&_th]:font-normal [&_th]:text-muted-foreground [&_td]:px-2.5 [&_td]:text-right [&_td]:tabular-nums [&_td]:py-1 [&_td]:text-[0.8125rem] [&_th:first-child]:text-left [&_th:first-child]:ps-(--player-name-inset) [&_td[data-column=player]]:ps-(--player-name-inset) [&_td:first-child]:text-left [&_tbody_tr]:h-11 [&_[data-self]]:bg-accent/50 [&_[data-self]>.match-player-cell]:before:pointer-events-none [&_[data-self]>.match-player-cell]:before:absolute [&_[data-self]>.match-player-cell]:before:inset-y-0 [&_[data-self]>.match-player-cell]:before:start-0 [&_[data-self]>.match-player-cell]:before:z-10 [&_[data-self]>.match-player-cell]:before:w-[3px] [&_[data-self]>.match-player-cell]:before:bg-ring',
+          'match-team-table [--player-name-inset:--spacing(9)] overflow-x-auto [&_table]:min-w-[var(--match-table-width,35rem)] [&_table]:table-auto [&_th]:px-2.5 [&_th]:text-right [&_th]:tabular-nums [&_th]:h-9 [&_th]:text-[0.75rem] [&_th]:font-normal [&_th]:text-muted-foreground [&_td]:px-2.5 [&_td]:text-right [&_td]:tabular-nums [&_td]:py-1 [&_td]:text-[0.8125rem] [&_th:first-child]:text-left [&_th:first-child]:ps-(--player-name-inset) [&_td[data-column=player]]:ps-(--player-name-inset) [&_td:first-child]:text-left [&_tbody_tr]:h-11 [&_[data-self]]:bg-accent/50 [&_[data-self]>.match-player-cell]:before:pointer-events-none [&_[data-self]>.match-player-cell]:before:absolute [&_[data-self]>.match-player-cell]:before:inset-y-0 [&_[data-self]>.match-player-cell]:before:start-0 [&_[data-self]>.match-player-cell]:before:z-10 [&_[data-self]>.match-player-cell]:before:w-[3px] [&_[data-self]>.match-player-cell]:before:bg-ring',
         )}
         tabIndex={0}
         role="region"

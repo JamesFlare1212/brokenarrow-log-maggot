@@ -1,9 +1,15 @@
 import { cn } from './utils';
 
+export const chartMarkShapeClasses =
+  'rounded-[calc(var(--radius-detail)/4)] [corner-shape:squircle]';
 export const detailShapeClasses = 'rounded-(--radius-detail) [corner-shape:squircle]';
 export const controlShapeClasses = 'rounded-(--radius-control) [corner-shape:squircle]';
 export const contentShapeClasses = 'rounded-(--radius-content) [corner-shape:squircle]';
+export const iconFrameShapeClasses =
+  'rounded-[min(var(--radius-content),var(--icon-frame-size)/2)] [corner-shape:squircle]';
 export const panelShapeClasses = 'rounded-(--radius-panel) [corner-shape:squircle]';
+export const joinedSurfaceClasses =
+  'data-[joined=top]:rounded-t-none data-[joined=start]:rounded-s-[calc(var(--radius-control)-var(--frame-stroke))] [corner-shape:squircle]';
 export const inheritedShapeClasses = 'rounded-[inherit] [corner-shape:inherit]';
 
 export const segmentedControlClasses =

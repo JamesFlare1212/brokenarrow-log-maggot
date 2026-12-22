@@ -10,6 +10,7 @@ import { Database } from '../apps/server/src/storage/database';
 import { BatraceClient, OfflineCacheMiss } from '../apps/server/src/network/client';
 import { GameApi } from '../apps/server/src/network/game-api';
 import { gameStatistics } from '../apps/server/src/network/statistics';
+import { StatusService } from '../apps/server/src/network/status';
 import { gameRoutes } from '../apps/server/src/network/game-routes';
 import { TraceService } from '../apps/server/src/players/traces';
 
@@ -36,7 +37,8 @@ describe('official API offline data', () => {
     const real = JSON.parse(await readFile(resolve('tests/fixtures/real/manifest.json'), 'utf8'));
     for (const fid of real.matchFids) expect(inventory.has(gameRoutes.meta(fid).key)).toBe(true);
     const recipes = Object.values(gameRoutes).filter((route) => typeof route !== 'function');
-    for (const recipe of recipes) expect(inventory.get(recipe.key)).toMatchObject(recipe);
+    for (const { key, path, service } of recipes)
+      expect(inventory.get(key)).toMatchObject({ key, path, service });
     expect(
       records.filter((r) => r.key.startsWith('official:stream:') && r.value).length,
     ).toBeGreaterThanOrEqual(10);
@@ -50,6 +52,19 @@ describe('official API offline data', () => {
     const { db, client, api, fetch } = setup();
     await seedGameFixtures(db, source);
     const before = db.sql.prepare('SELECT total_changes() AS n').get();
+    const health = await new StatusService(db, client, false).probe();
+    expect(health).toMatchObject({ state: 'unknown', recorded: true });
+    expect(health.checks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ endpoint: 'meta', ok: true }),
+        expect.objectContaining({ endpoint: 'board', status: 401, ok: false }),
+      ]),
+    );
+    expect(health.checks).toHaveLength(31);
+    expect(health.checks.find((check) => check.endpoint === 'download')).toMatchObject({
+      head: true,
+      status: 200,
+    });
     expect((await api.lookup('steam:76561198107137733'))?.value).toMatchObject({ name: 'Zola' });
     expect((await api.lookup('market:76561198107137733'))?.value).toMatchObject({ name: 'Zola' });
     expect(array(object((await api.recent('8863', true)).value).matches)).toHaveLength(10);

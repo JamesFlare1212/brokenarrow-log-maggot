@@ -11,10 +11,9 @@ import {
   Star,
 } from 'lucide-react';
 import { lossStep, plotLayout } from './plot-layout';
-import { PlotTotals } from './OverviewLayout';
+import { overviewGridClass, PlotCard, PlotTotals } from './OverviewLayout';
 import { Insight, Contributions } from './Insight';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Dialog } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { useTimeline, useWidth } from './presentation';
@@ -487,26 +486,29 @@ export function TimelinePlot({ missing }: { missing: number }) {
     : range;
   return (
     <div className="grid min-w-0 gap-3.5">
-      <div className="grid min-w-0 items-stretch gap-3.5 @[59rem]/replay:grid-cols-[minmax(0,1fr)_minmax(19rem,29%)]">
-        <Card className="min-w-0 gap-3 px-5 py-4 @max-[34rem]/replay:px-3">
-          {active && (
-            <Insight
-              moment={active}
-              onClear={() => seek(second)}
-              onStep={(step) => {
-                const i = visible.indexOf(active);
-                choose(visible[(i + visible.length + step) % visible.length]!);
-              }}
-              onZoom={() => {
-                const pad = Math.max(8, Math.round((detail.end - detail.start) / 5));
-                setRange({
-                  start: Math.max(0, detail.start - pad),
-                  end: Math.min(data.duration, detail.end + pad),
-                });
-                choose(active);
-              }}
-            />
-          )}
+      <div className={overviewGridClass}>
+        <PlotCard
+          heading={
+            active && (
+              <Insight
+                moment={active}
+                onClear={() => seek(second)}
+                onStep={(step) => {
+                  const i = visible.indexOf(active);
+                  choose(visible[(i + visible.length + step) % visible.length]!);
+                }}
+                onZoom={() => {
+                  const pad = Math.max(8, Math.round((detail.end - detail.start) / 5));
+                  setRange({
+                    start: Math.max(0, detail.start - pad),
+                    end: Math.min(data.duration, detail.end + pad),
+                  });
+                  choose(active);
+                }}
+              />
+            )
+          }
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div
               role="group"
@@ -582,7 +584,7 @@ export function TimelinePlot({ missing }: { missing: number }) {
             )}
           </div>
           {active && <Contributions moment={active} />}
-        </Card>
+        </PlotCard>
         <EventMarkers moments={moments} active={active} onSelect={choose} />
       </div>
       <TimelineDeaths

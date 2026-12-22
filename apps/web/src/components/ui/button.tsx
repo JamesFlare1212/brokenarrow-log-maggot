@@ -7,6 +7,7 @@ import { Button as ButtonPrimitive } from '@ui-sdk/react/button';
 const buttonVariants = cva(
   [
     controlShapeClasses,
+    'in-data-[slot=card]:data-[joined=flush]:rounded-none in-[table]:data-[joined=flush]:rounded-none',
     '[--badge-height:--spacing(5)] [--badge-inset:calc((var(--button-height)-var(--badge-height))/2)] has-[>[data-slot=badge]:last-child]:pe-[calc(var(--badge-inset)-var(--frame-stroke))] [&>[data-slot=badge]:last-child]:h-(--badge-height) [&>[data-slot=badge]:last-child]:rounded-[max(0px,min(var(--radius-control),var(--button-height)/2)-var(--badge-inset))]',
     '[--avatar-inset:--spacing(1.5)] has-[>[data-slot=avatar][data-square]:first-child]:rounded-[calc(var(--radius-detail)+var(--avatar-inset))] has-[>[data-slot=avatar][data-square]:first-child]:py-[calc(var(--avatar-inset)-var(--frame-stroke))] has-[>[data-slot=avatar][data-square]:first-child]:ps-[calc(var(--avatar-inset)-var(--frame-stroke))]',
     "group/button inline-flex shrink-0 items-center justify-center h-(--button-height) border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -67,4 +68,18 @@ function Button({
   );
 }
 
-export { Button, buttonVariants };
+function SplitButtonGroup({ className, ...props }: React.ComponentProps<'div'>) {
+  return (
+    <div
+      role="group"
+      data-slot="split-button-group"
+      className={cn(
+        'inline-flex [&_button:not([data-menu-trigger])]:rounded-e-none [&_button[data-menu-trigger]]:rounded-s-none [&_button[data-menu-trigger]]:border-s-0',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export { Button, buttonVariants, SplitButtonGroup };

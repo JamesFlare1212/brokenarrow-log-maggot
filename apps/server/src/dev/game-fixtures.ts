@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import type { ReplayStream } from '@ba/contracts';
+import { healthPaths, type ApiHealth, type HealthEndpoint, type ReplayStream } from '@ba/contracts';
 import { buildReplayTimeline, normalizeMatch, object, text } from '@ba/shared';
 import type { Database } from '../storage/database';
 import { gameOrigins, gameRoutes, type GameRoute } from '../network/game-routes';
@@ -10,7 +10,7 @@ import { projectConfig } from '../config';
 import { saveTrace } from '../players/traces';
 import { applyArchiveExamples } from './archive-examples';
 
-interface GameRecord extends GameRoute {
+interface GameRecord extends Omit<GameRoute, 'endpoint'> {
   at: number;
   status: number;
   value?: unknown;
@@ -18,7 +18,35 @@ interface GameRecord extends GameRoute {
   saved?: { sha256: string; value: ReplayStream };
 }
 
-export async function loadGameFixtures(directory: string) {
+function recordedHealth(sample: unknown): ApiHealth {
+  const { at, statuses } = object(sample);
+  if (typeof at !== 'number' || !Number.isSafeInteger(at) || at <= 0)
+    throw new Error('Invalid health capture timestamp');
+  const checks: ApiHealth['checks'] = Object.entries(object(statuses)).map(([id, status]) => {
+    if (
+      !Object.hasOwn(healthPaths, id) ||
+      typeof status !== 'number' ||
+      !Number.isInteger(status) ||
+      status < 100 ||
+      status > 599
+    )
+      throw new Error('Invalid health capture');
+    const endpoint = id as HealthEndpoint;
+    const ok = status >= 200 && status < 300;
+    return {
+      endpoint,
+      path: healthPaths[endpoint],
+      status,
+      ok,
+      ms: 0,
+      head: endpoint === 'download' || endpoint === 'archive',
+      failure: ok ? undefined : 'http',
+    };
+  });
+  return { state: 'unknown', recorded: true, at, checks };
+}
+
+async function loadGameCapture(directory: string) {
   const manifest = JSON.parse(await readFile(join(directory, 'manifest.json'), 'utf8'));
   const local = JSON.parse(await readFile(join(directory, '../real/manifest.json'), 'utf8'));
   const bytes = await readFile(join(directory, 'responses.json.gz'));
@@ -103,7 +131,11 @@ export async function loadGameFixtures(directory: string) {
     streams.some((entry) => !replays.includes(entry.fid))
   )
     throw new Error('Game API replay inventory mismatch');
-  return records;
+  return { records, health: manifest.health && recordedHealth(manifest.health) };
+}
+
+export async function loadGameFixtures(directory: string) {
+  return (await loadGameCapture(directory)).records;
 }
 
 export async function seedGameFixtures(db: Database, directory: string) {
@@ -112,12 +144,13 @@ export async function seedGameFixtures(db: Database, directory: string) {
     return null;
   });
   if (!directoryExists) return;
-  const records = await loadGameFixtures(directory);
+  const { records, health } = await loadGameCapture(directory);
   const owner = db.state<string | null>('activeAccountId', null);
   const examples = db.state('realDataFixture', null) ? applyArchiveExamples(records, owner) : [];
   const failures: Record<string, { message: string; status: number; at: number }> = {};
   const ttl = projectConfig.cache.ttlMs;
   db.transaction(() => {
+    if (health) db.setState('recordedApiHealth', health);
     for (const { key, at, status, value, service, saved } of records) {
       if (value === undefined) {
         failures[key] = { message: 'Recorded HTTP ' + status, status, at };

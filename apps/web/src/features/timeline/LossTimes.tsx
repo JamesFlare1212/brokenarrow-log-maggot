@@ -1,4 +1,9 @@
-import { contentShapeClasses, detailShapeClasses, controlShapeClasses } from '@/lib/surfaces';
+import {
+  chartMarkShapeClasses,
+  contentShapeClasses,
+  detailShapeClasses,
+  controlShapeClasses,
+} from '@/lib/surfaces';
 import { useMemo, useState, useLayoutEffect, type KeyboardEvent } from 'react';
 import { Clock3, ChevronRight, MoveHorizontal } from 'lucide-react';
 import { Card } from '@/components/ui/card';
@@ -405,7 +410,7 @@ export function LossTimes({
                 {[0, 0.17, 0.33, 0.5, 0.66, 0.83, 1].map((v) => (
                   <span
                     key={v}
-                    className="h-2.5 w-4 rounded-xs"
+                    className={cn(chartMarkShapeClasses, 'h-2.5 w-4')}
                     style={{ background: heatColor(v) }}
                   />
                 ))}

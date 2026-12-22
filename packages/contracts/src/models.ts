@@ -199,6 +199,7 @@ export interface CommunityTrace {
   count: number | null;
   checkedAt: number | null;
   failedAt: number | null;
+  encountered: boolean;
   lastEncounterAt: number | null;
   banned: boolean;
 }
@@ -235,6 +236,8 @@ export interface PlayerProfile {
   info: MiniInfo | null;
 }
 export interface ApiHealthCheck {
+  endpoint?: import('./health').HealthEndpoint;
+  head?: boolean;
   path: string;
   ok: boolean;
   ms: number;
@@ -243,6 +246,7 @@ export interface ApiHealthCheck {
   rayId?: string;
 }
 export interface ApiHealth {
+  recorded?: boolean;
   state: 'unknown' | 'ok' | 'partial' | 'down';
   at: number;
   checks: Array<ApiHealthCheck & { fallback?: ApiHealthCheck }>;

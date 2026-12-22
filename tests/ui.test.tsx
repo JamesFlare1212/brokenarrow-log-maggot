@@ -50,7 +50,7 @@ import { ReplaysPanel } from '../apps/web/src/features/replays/ReplaysPanel';
 import { DecksPanel } from '../apps/web/src/features/decks/DecksPanel';
 import { SidebarProvider } from '../apps/web/src/components/ui/sidebar';
 import { Button, Dialog } from '../apps/web/src/components/ui';
-import { BatraceStatus } from '../apps/web/src/components/BatraceStatus';
+import { ApiStatus } from '../apps/web/src/components/ApiStatus';
 import { UpdatePanel } from '../apps/web/src/features/settings/UpdatePanel';
 import { UpdateButton } from '../apps/web/src/features/settings/UpdateButton';
 import { MatchArchive } from '../apps/web/src/features/matches/MatchArchive';
@@ -247,17 +247,17 @@ afterEach(() => {
   expect(missingHandlers.splice(0)).toEqual([]);
 });
 
-describe('BATrace status indicator', () => {
+describe('API status indicator', () => {
   it('shows every endpoint before the first check and runs checks inside the details without duplicate requests', async () => {
     const pending = deferred<RpcOutputs['api.health']>();
     const onCheck = vi.fn(() => pending.promise);
     const native = nativeFixture(bootstrapForApp());
-    render(<BatraceStatus health={{ state: 'unknown', at: 0, checks: [] }} onCheck={onCheck} />, {
+    render(<ApiStatus health={{ state: 'unknown', at: 0, checks: [] }} onCheck={onCheck} />, {
       wrapper: wrapper(native.api),
     });
-    fireEvent.click(await screen.findByRole('button', { name: 'BATrace · 未知' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'API · 未知' }));
     const details = within(explanation());
-    expect(details.getAllByText('未检查')).toHaveLength(5);
+    expect(details.getAllByText('未检查')).toHaveLength(31);
     expect(details.getByText('/api/players/search')).toBeTruthy();
     expect(details.getByText('/api/match')).toBeTruthy();
     const check = details.getByRole('button', { name: 'API 健康检查' });
@@ -278,7 +278,7 @@ describe('BATrace status indicator', () => {
         ].map((path) => ({ path, ok: true, ms: 12, status: 200 })),
       }),
     );
-    expect(screen.getByRole('button', { name: 'BATrace · 服务可用' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'API · 服务可用' })).toBeTruthy();
     expect(details.getAllByText('HTTP 200 · 12 ms')).toHaveLength(5);
     expect(check.getAttribute('aria-busy')).toBe('false');
   });
@@ -286,7 +286,7 @@ describe('BATrace status indicator', () => {
   it('names the match detail API and preserves its block diagnostics beside the page fallback', async () => {
     const native = nativeFixture(bootstrapForApp());
     render(
-      <BatraceStatus
+      <ApiStatus
         health={{
           state: 'partial',
           at: Date.now(),
@@ -305,7 +305,7 @@ describe('BATrace status indicator', () => {
       />,
       { wrapper: wrapper(native.api) },
     );
-    fireEvent.click(await screen.findByRole('button', { name: 'BATrace · 服务部分可用' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'API · 服务部分可用' }));
     const tooltip = within(explanation());
     for (const text of [
       '对局详情',
@@ -325,7 +325,7 @@ describe('BATrace status indicator', () => {
     async (ok) => {
       const native = nativeFixture(bootstrapForApp());
       render(
-        <BatraceStatus
+        <ApiStatus
           health={{
             state: ok ? 'partial' : 'down',
             at: Date.now(),
@@ -344,7 +344,7 @@ describe('BATrace status indicator', () => {
         { wrapper: wrapper(native.api) },
       );
       const trigger = await screen.findByRole('button', {
-        name: `BATrace · ${ok ? '服务部分可用' : '服务不可用'}`,
+        name: `API · ${ok ? '服务部分可用' : '服务不可用'}`,
       });
       expect(trigger.querySelector('[data-slot=badge]')?.getAttribute('data-variant')).toBe(
         ok ? 'warning' : 'destructive',
@@ -394,8 +394,8 @@ describe('BATrace status indicator', () => {
         },
       ],
     };
-    const view = render(<BatraceStatus health={health} />, { wrapper: wrapper(native.api) });
-    const trigger = await screen.findByRole('button', { name: 'BATrace · 服务部分可用' });
+    const view = render(<ApiStatus health={health} />, { wrapper: wrapper(native.api) });
+    const trigger = await screen.findByRole('button', { name: 'API · 服务部分可用' });
     expect(screen.queryByRole('tooltip')).toBeNull();
     await user.click(trigger);
     const tooltip = explanation();
@@ -420,7 +420,7 @@ describe('BATrace status indicator', () => {
     expect(explanation()).toBeTruthy();
     await user.click(document.body);
     expect(screen.queryByRole('dialog')).toBeNull();
-    view.rerender(<BatraceStatus health={{ state: 'unknown', at: 0, checks: [] }} />);
+    view.rerender(<ApiStatus health={{ state: 'unknown', at: 0, checks: [] }} />);
     await user.click(trigger);
     expect(within(explanation()).getByText('尚无检查结果。')).toBeTruthy();
   });
@@ -430,7 +430,7 @@ describe('BATrace status indicator', () => {
     initial.health = { state: 'unknown', at: 0, checks: [] };
     const native = nativeFixture(initial);
     const { container } = render(<App />, { wrapper: wrapper(native.api) });
-    await screen.findByText('BATrace');
+    await screen.findByText('API');
     const badge = container.querySelector('[data-slot=popover-trigger]')!;
     expect(badge.textContent).toContain('未知');
     expect(badge.querySelector('.sr-only')).toBeNull();
@@ -1446,7 +1446,7 @@ describe('settings pages and automatic saving', () => {
         },
       });
       history.replaceState(null, '', '#settings/appearance');
-      render(<App />, { wrapper: wrapper(native.api) });
+      render(<App />, { wrapper: wrapper(native.api), reactStrictMode: true });
       const label = (key: string) => translate(locale, key);
       fireEvent.keyDown(await screen.findByRole('slider', { name: label('glassOpacity') }), {
         key: 'End',
@@ -1454,12 +1454,13 @@ describe('settings pages and automatic saving', () => {
       await screen.findByText('Global save unavailable');
       fireEvent.click(screen.getByRole('tab', { name: label('recordingSettings') }));
       await screen.findByRole('tabpanel', { name: label('recordingSettings') });
-      const status = document.querySelector('.settings-page-toolbar .settings-save-state')!;
+      const status = document.querySelector('.settings-page .settings-save-state')!;
       await waitFor(() => expect(status.textContent).toBe(label('settingsSaveFailed')));
       expect(within(screen.getByRole('dialog')).getByRole('alert').textContent).toContain(
         'Global save unavailable',
       );
       expect(native.backend.config.glassOpacity).toBe(initial.config.glassOpacity);
+      expect(native.calls.filter(({ method }) => method === 'config.update')).toHaveLength(1);
       available = true;
       fireEvent.click(
         screen.getByRole('button', {
@@ -1468,6 +1469,9 @@ describe('settings pages and automatic saving', () => {
       );
       await waitFor(() => expect(status.textContent).toBe(label('settingsAutoSaved')));
       expect(screen.queryByText('Global save unavailable')).toBeNull();
+      expect(native.calls.filter(({ method }) => method === 'config.update')).toHaveLength(
+        recovery === 'retry' ? 2 : 1,
+      );
       expect(native.backend.config.glassOpacity).toBe(
         recovery === 'retry' ? 100 : initial.config.glassOpacity,
       );
@@ -1493,7 +1497,7 @@ describe('settings pages and automatic saving', () => {
       expect(native.calls.some((call) => call.method === 'config.update')).toBe(true),
     );
     fireEvent.click(screen.getByRole('tab', { name: '录像设置' }));
-    const status = document.querySelector('.settings-page-toolbar .settings-save-state')!;
+    const status = document.querySelector('.settings-page .settings-save-state')!;
     expect(status.textContent).toBe(translate('zh', 'settingsSaving'));
     await act(async () =>
       saved.resolve(configSchema.parse({ ...initial.config, glassOpacity: 100 })),
@@ -1518,7 +1522,7 @@ describe('settings pages and automatic saving', () => {
     const panel = within(await screen.findByRole('tabpanel', { name: '录像设置' }));
     fireEvent.click(panel.getByRole('switch', { name: '自动录制' }));
     await panel.findByText('Recording save unavailable');
-    const status = document.querySelector('.settings-page-toolbar .settings-save-state')!;
+    const status = document.querySelector('.settings-page .settings-save-state')!;
     await waitFor(() => expect(status.textContent).toBe(translate('zh', 'settingsSaveFailed')));
     available = true;
     fireEvent.click(panel.getByRole('button', { name: '重试保存' }));
@@ -2803,7 +2807,7 @@ describe('user interaction regressions', () => {
     await screen.findByRole('button', { name: 'Unmet player #9001' });
     const list = screen.getByRole('table', { name: '封禁追踪' });
     const viewport = list.closest<HTMLElement>('[aria-busy]')!;
-    fireEvent.click(screen.getByRole('button', { name: '遇到过的封禁玩家' }));
+    fireEvent.click(screen.getByRole('switch', { name: '只看相遇' }));
     expect(viewport.getAttribute('aria-busy')).toBe('true');
     expect(screen.getByRole('table', { name: '封禁追踪' })).toBe(list);
     expect(within(list).getAllByRole('row').slice(1)).toHaveLength(2);
@@ -2828,8 +2832,8 @@ describe('user interaction regressions', () => {
     });
     render(<BansPanel />, { wrapper: wrapper(native.api) });
     await screen.findByText('第 1–20 条，共 45 条');
-    const filter = screen.getByRole('button', { name: '遇到过的封禁玩家' });
-    expect(filter.getAttribute('aria-pressed')).toBe('false');
+    const filter = screen.getByRole('switch', { name: '只看相遇' });
+    expect(filter.getAttribute('aria-checked')).toBe('false');
     const list = screen.getByRole('table', { name: '封禁追踪' });
     expect(within(list).getAllByRole('row').slice(1)).toHaveLength(20);
     expect(
@@ -2847,13 +2851,13 @@ describe('user interaction regressions', () => {
       screen.getByRole('link', { name: '下一页' }).getAttribute('aria-disabled') === 'true',
     ).toBe(true);
     fireEvent.click(filter);
-    expect(filter.getAttribute('aria-pressed')).toBe('true');
+    expect(filter.getAttribute('aria-checked')).toBe('true');
     await screen.findByRole('button', { name: 'Banned player 0 #9000' });
     expect(within(list).getAllByRole('row').slice(1)).toHaveLength(3);
     expect(screen.queryByRole('navigation', { name: '封禁追踪' })).toBeNull();
     filter.focus();
-    fireEvent.click(screen.getByRole('button', { name: translate('zh', 'allBans') }));
-    expect(filter.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(filter);
+    expect(filter.getAttribute('aria-checked')).toBe('false');
     await screen.findByText('第 1–20 条，共 45 条');
     fireEvent.click(screen.getByRole('link', { name: '第 3 页' }));
     rows = rows.slice(0, 25);
@@ -2877,15 +2881,13 @@ describe('user interaction regressions', () => {
     await screen.findByText('Won map');
     const trigger = screen.getByRole('button', { name: translate('zh', 'archiveFilters') });
     await user.click(trigger);
-    await user.click(screen.getByRole('button', { name: translate('zh', 'winsOnly') }));
+    await user.click(screen.getByRole('tab', { name: translate('zh', 'winsOnly') }));
     expect(screen.queryByText('Lost map')).toBeNull();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(document.activeElement).toBe(trigger));
     await user.click(trigger);
     expect(
-      screen
-        .getByRole('button', { name: translate('zh', 'winsOnly') })
-        .getAttribute('aria-pressed'),
+      screen.getByRole('tab', { name: translate('zh', 'winsOnly') }).getAttribute('aria-selected'),
     ).toBe('true');
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: translate('zh', 'listView') }));
@@ -2931,7 +2933,7 @@ describe('user interaction regressions', () => {
     fireEvent.click(gridToggle);
     const currentViewport = screen.getByRole('list', { name: '对局档案' }).parentElement!;
     currentViewport.scrollTop = 150;
-    fireEvent.click(screen.getByRole('button', { name: '胜利' }));
+    fireEvent.click(screen.getByRole('tab', { name: '胜利' }));
     expect(currentViewport.scrollTop).toBe(0);
     expect(screen.getByText('第 1–28 条，共 28 条')).toBeTruthy();
     expect(native.calls.filter((call) => call.method === 'matches.list')).toHaveLength(1);
@@ -3165,11 +3167,11 @@ describe('user interaction regressions', () => {
       'page',
     );
     table.scrollTop = 500;
-    fireEvent.click(screen.getByRole('button', { name: '胜利' }));
+    fireEvent.click(screen.getByRole('tab', { name: '胜利' }));
     expect(table.scrollTop).toBe(0);
     expect(screen.getByRole('link', { name: '第 1 页' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByText('样本数: 263')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '全部结果' }));
+    fireEvent.click(screen.getByRole('tab', { name: '全部结果' }));
     fireEvent.click(screen.getByRole('link', { name: '第 11 页' }));
     const user = userEvent.setup();
     await user.click(screen.getByRole('combobox', { name: '账号' }));
@@ -3254,10 +3256,10 @@ describe('user interaction regressions', () => {
     expect(screen.queryByText('Unknown result A')).toBeNull();
     expect(screen.queryByText('Unknown result B')).toBeNull();
     expect(screen.getByText('Spectator result')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '胜利' }));
+    fireEvent.click(screen.getByRole('tab', { name: '胜利' }));
     expect(screen.getByText('样本数: 6')).toBeTruthy();
     expect(toggle.getAttribute('aria-checked') === 'true').toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: '全部结果' }));
+    fireEvent.click(screen.getByRole('tab', { name: '全部结果' }));
     const user = userEvent.setup();
     await user.click(screen.getByRole('combobox', { name: '账号' }));
     await user.click(screen.getByRole('option', { name: 'Unknown account · #2' }));
@@ -3551,7 +3553,7 @@ describe('user interaction regressions', () => {
     const scroll = document.querySelector<HTMLElement>('.workspace-scroll')!;
     fireEvent.scroll(scroll, { target: { scrollTop: 180 } });
     const navigation = screen.getByRole('navigation', { name: '工作空间' });
-    fireEvent.click(screen.getByRole('button', { name: '失败' }));
+    fireEvent.click(screen.getByRole('tab', { name: '失败' }));
     await screen.findByText(
       `样本数: ${capturedMatches.filter((m) => m.outcome === 'loss').length}`,
     );
@@ -3567,7 +3569,7 @@ describe('user interaction regressions', () => {
       window.location.hash = 'archive';
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
-    expect(screen.getByRole('button', { name: '失败' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('tab', { name: '失败' }).getAttribute('aria-selected')).toBe('true');
     expect(scroll.scrollTop).toBe(180);
     expect(document.activeElement).toBe(document.getElementById('main-content'));
     fireEvent.click(within(navigation).getByRole('button', { name: '玩家查询' }));
@@ -5352,7 +5354,7 @@ describe('application loading layouts', () => {
         fireEvent.click(await screen.findByRole('button', { name: '列表视图' }));
       const table = await screen.findByRole('table');
       const header = table.querySelector('thead');
-      const columns = kind === 'archive' ? 8 : 5;
+      const columns = kind === 'archive' ? 8 : 4;
       expect(table.getAttribute('aria-busy')).toBe('true');
       expect(table.querySelectorAll('th')).toHaveLength(columns);
       expect(table.querySelectorAll('tbody tr')).toHaveLength(kind === 'archive' ? 50 : 20);
@@ -5726,7 +5728,7 @@ describe('match detail navigation and disclosure', () => {
     render(<App />, { wrapper: wrapper(native.api) });
     await screen.findByText('First victory');
     fireEvent.click(screen.getByRole('button', { name: '列表视图' }));
-    fireEvent.click(screen.getByRole('button', { name: '胜利' }));
+    fireEvent.click(screen.getByRole('tab', { name: '胜利' }));
     const table = screen.getByRole('table', { name: '对局档案' });
     const viewport = table.closest<HTMLElement>('.archive-table')!;
     viewport.scrollTop = 120;
@@ -5745,7 +5747,7 @@ describe('match detail navigation and disclosure', () => {
     expect(screen.getByRole('button', { name: '下一局' }).hasAttribute('disabled')).toBe(true);
     fireEvent.click(screen.getByRole('link', { name: '对局档案' }));
     await screen.findByRole('table', { name: '对局档案' });
-    expect(screen.getByRole('button', { name: '胜利' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('tab', { name: '胜利' }).getAttribute('aria-selected')).toBe('true');
     expect(viewport.scrollTop).toBe(120);
     expect(document.activeElement).toBe(opener);
     expect(native.calls.filter((call) => call.method === 'matches.list')).toHaveLength(1);

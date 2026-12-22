@@ -1,4 +1,5 @@
 export * from './models';
+export * from './health';
 export * from './rpc';
 export * from './browser-fixture';
 export * from './cache';

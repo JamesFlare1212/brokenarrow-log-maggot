@@ -16,6 +16,7 @@ import { Slider } from '@/components/ui/slider';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ThemePreviewCircle, previewColorsFor } from './ThemePreviewCircle';
 import { ThemeWireframe } from './ThemeWireframe';
+import { SettingsSection } from './SettingsSection';
 
 export function AppearanceSettings({
   draft,
@@ -38,7 +39,7 @@ export function AppearanceSettings({
       >
         <h3
           tabIndex={-1}
-          className="appearance-section-title px-4 text-base font-semibold leading-snug"
+          className="appearance-section-title px-(--panel-control-inset) text-base font-semibold leading-snug"
           id="settings-mode-heading"
         >
           {t('appearanceThemes')}
@@ -93,7 +94,7 @@ export function AppearanceSettings({
         aria-labelledby="appearance-themes-heading"
       >
         <h3
-          className="appearance-section-title px-4 text-base font-semibold leading-snug"
+          className="appearance-section-title px-(--panel-control-inset) text-base font-semibold leading-snug"
           id="appearance-themes-heading"
         >
           {t('appearanceColorScheme')}
@@ -181,76 +182,61 @@ export function AppearanceSettings({
           })}
         </div>
       </section>
-      <section
-        className="appearance-section flex min-w-0 flex-col gap-3"
-        aria-labelledby="appearance-glass-heading"
-      >
-        <h3
-          className="appearance-section-title px-4 text-base font-semibold leading-snug"
-          id="appearance-glass-heading"
-        >
-          {t('appearanceGlass')}
-        </h3>
-        <Card variant="settings">
-          <div className="px-4 py-3.5">
-            <FieldGroup>
-              <Field
-                orientation="horizontal"
-                className="appearance-opacity-field has-[>[data-slot=field-content]]:items-center grid grid-cols-[minmax(0,_1fr)_minmax(14rem,_20rem)] items-center gap-6 appearance-max-36:grid-cols-1 appearance-max-36:gap-4"
-              >
-                <FieldContent className="min-w-0">
-                  <div className="flex items-center gap-1">
-                    <FieldLabel id="glass-opacity-label" htmlFor="glass-opacity">
-                      {t('glassOpacity')}
-                    </FieldLabel>
-                    <TooltipButton
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={resetOpacityLabel}
-                      tooltip={resetOpacityLabel}
-                      disabled={draft.glassOpacity === GLASS_OPACITY.default}
-                      onClick={() => change({ glassOpacity: GLASS_OPACITY.default })}
-                    >
-                      <RotateCcw data-icon="inline-start" aria-hidden="true" />
-                    </TooltipButton>
-                  </div>
-                  <FieldDescription className="text-[0.8125rem]">
-                    {t('glassOpacityHint')}
-                  </FieldDescription>
-                </FieldContent>
-                <div className="appearance-opacity-control flex min-w-0 items-center gap-3.5">
-                  <Badge
-                    variant="secondary"
-                    className="h-7 min-w-14 tabular-nums"
-                    aria-hidden="true"
+      <SettingsSection id="appearance-glass-heading" title={t('appearanceGlass')}>
+        <div className="p-(--card-control-inset)">
+          <FieldGroup>
+            <Field
+              orientation="horizontal"
+              className="appearance-opacity-field has-[>[data-slot=field-content]]:items-center grid grid-cols-[minmax(0,_1fr)_minmax(14rem,_20rem)] items-center gap-6 appearance-max-36:grid-cols-1 appearance-max-36:gap-4"
+            >
+              <FieldContent className="min-w-0">
+                <div className="flex items-center gap-1">
+                  <FieldLabel id="glass-opacity-label" htmlFor="glass-opacity">
+                    {t('glassOpacity')}
+                  </FieldLabel>
+                  <TooltipButton
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={resetOpacityLabel}
+                    tooltip={resetOpacityLabel}
+                    disabled={draft.glassOpacity === GLASS_OPACITY.default}
+                    onClick={() => change({ glassOpacity: GLASS_OPACITY.default })}
                   >
-                    {draft.glassOpacity}%
-                  </Badge>
-                  <Slider
-                    id="glass-opacity"
-                    className="min-h-6"
-                    min={GLASS_OPACITY.min}
-                    max={GLASS_OPACITY.max}
-                    step={GLASS_OPACITY.step}
-                    value={draft.glassOpacity}
-                    aria-labelledby="glass-opacity-label"
-                    format={(value) => `${value}%`}
-                    onValueChange={(value) => {
-                      change({ glassOpacity: value }, 180);
-                    }}
-                  />
+                    <RotateCcw data-icon="inline-start" aria-hidden="true" />
+                  </TooltipButton>
                 </div>
-              </Field>
-            </FieldGroup>
-          </div>
-        </Card>
-      </section>
+                <FieldDescription className="text-[0.8125rem]">
+                  {t('glassOpacityHint')}
+                </FieldDescription>
+              </FieldContent>
+              <div className="appearance-opacity-control flex min-w-0 items-center gap-3.5">
+                <Badge variant="secondary" className="h-7 min-w-14 tabular-nums" aria-hidden="true">
+                  {draft.glassOpacity}%
+                </Badge>
+                <Slider
+                  id="glass-opacity"
+                  className="min-h-6"
+                  min={GLASS_OPACITY.min}
+                  max={GLASS_OPACITY.max}
+                  step={GLASS_OPACITY.step}
+                  value={draft.glassOpacity}
+                  aria-labelledby="glass-opacity-label"
+                  format={(value) => `${value}%`}
+                  onValueChange={(value) => {
+                    change({ glassOpacity: value }, 180);
+                  }}
+                />
+              </div>
+            </Field>
+          </FieldGroup>
+        </div>
+      </SettingsSection>
       <section
         className="appearance-section flex min-w-0 flex-col gap-3"
         aria-labelledby="appearance-elo-heading"
       >
         <h3
-          className="appearance-section-title px-4 text-base font-semibold leading-snug"
+          className="appearance-section-title px-(--panel-control-inset) text-base font-semibold leading-snug"
           id="appearance-elo-heading"
         >
           {t('eloColorScheme')}

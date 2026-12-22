@@ -11,7 +11,6 @@ import {
   Undo2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Icon as LoadoutIcon, isIconName } from '@ba/unit-icons/dynamic';
 import { Badge, Dialog } from '@/components/ui';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -24,7 +23,6 @@ import {
   signed,
   tradeValue,
   showInTrade,
-  unitEnd,
   unitState,
   within,
   ink,
@@ -33,10 +31,10 @@ import {
 } from './model';
 import { Menu, NoResults, ReplayFilters, UnitName, useTimeline } from './presentation';
 import { magnitude } from './scales';
-import { LifeBand } from './Lifetimes';
+import { UnitLifetime } from './Lifetimes';
 import { KillLedger } from './KillLedger';
 import { UnitSilhouette } from './UnitSilhouette';
-import { useI18n } from '@/hooks/useI18n';
+import { UnitLoadout } from './UnitLoadout';
 
 function UnitRecord({
   unit,
@@ -49,21 +47,12 @@ function UnitRecord({
   onFollow: (unit: Unit) => void;
   compact?: boolean;
 }) {
-  const { locale } = useI18n();
   const { index, t, data, locate } = useTimeline();
   const all = index.kills.get(unit.id) ?? [];
   const kills = all.filter((e) => within(range, e.second));
   const death = index.losses.get(unit.id);
   const netValue = tradeValue(unit, 'net', range);
-  const end = unitEnd(unit, data.duration);
-  const duration = end === null ? '—' : clock(end - unit.spawn);
   const whole = range.start === 0 && range.end === data.duration;
-  const options = unit.options.map((id) => {
-    const entry = data.optionDetails?.[id];
-    const choice = entry?.unitId === unit.unitId ? entry : undefined;
-    return { id, choice, icon: isIconName(choice?.icon) ? choice.icon : null };
-  });
-  const showIcons = options.some(({ icon }) => icon);
   return (
     <div className="@container/record flex min-w-0 flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -159,21 +148,7 @@ function UnitRecord({
         </span>
       </div>
       <div className="grid gap-1">
-        <div className="flex justify-between gap-2 text-xs tabular-nums text-muted-foreground">
-          <span>
-            {t('timeline.deployed')} {clock(unit.spawn)}
-          </span>
-          <span>
-            {t('timeline.duration')} <b className="font-medium text-foreground">{duration}</b>
-          </span>
-          <span>
-            {t('timeline.' + unitState(unit))} {end === null ? '—' : clock(end)}
-          </span>
-        </div>
-        <div className="relative mx-2">
-          <div className="absolute inset-x-0 top-1/2 h-px bg-border" />
-          <LifeBand unit={unit} range={{ start: 0, end: data.duration }} />
-        </div>
+        <UnitLifetime unit={unit} />
         <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
           <span>
             {t('timeline.damage')} {fmt(unit.damage)}
@@ -185,50 +160,7 @@ function UnitRecord({
           )}
         </div>
       </div>
-      {options.length > 0 && (
-        <details key={unit.id} className="group/loadout -mt-1 text-xs" data-testid="unit-loadout">
-          <summary
-            className={cn(
-              controlShapeClasses,
-              'flex cursor-pointer list-none items-center gap-2 py-1 text-muted-foreground hover:text-foreground focus-visible:outline-ring',
-            )}
-          >
-            <ChevronRight className="size-3.5 shrink-0 group-open/loadout:rotate-90" />
-            <span className="shrink-0 font-medium text-foreground">
-              {t('timeline.loadout')} · {options.length}
-            </span>
-            <span className="truncate group-open/loadout:invisible">
-              {options.map(({ id, choice }) => choice?.[locale] ?? '#' + id).join(' · ')}
-            </span>
-          </summary>
-          <div className={cn(controlShapeClasses, 'mt-2 divide-y divide-border bg-muted/40 px-3')}>
-            {options.map(({ id, choice, icon }, i) => (
-              <div key={id + ':' + i} className="flex items-center gap-2.5 py-2.5 tabular-nums">
-                {showIcons && (
-                  <span className="w-12 shrink-0 text-muted-foreground" aria-hidden>
-                    {icon && <LoadoutIcon name={icon} width={48} height={24} />}
-                  </span>
-                )}
-                <span className="grid min-w-0 flex-1 gap-1 wrap-anywhere">
-                  <span className="text-muted-foreground">
-                    {choice?.[locale === 'zh' ? 'slotZh' : 'slotEn']}{' '}
-                    <span className="font-mono">#{id}</span>
-                  </span>
-                  {choice && <span className="font-medium">{choice[locale]}</span>}
-                </span>
-                {choice && (
-                  <span title={t('timeline.optionCost')} className="shrink-0 text-muted-foreground">
-                    {signed(choice.cost)}
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
-          <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
-            {t('timeline.optionCost')}
-          </p>
-        </details>
-      )}
+      {unit.options.length > 0 && <UnitLoadout unit={unit} />}
       <section className="grid gap-1.5">
         <div className="flex flex-wrap items-center gap-2">
           <Crosshair className="size-4" />
@@ -308,9 +240,9 @@ export function UnitDialog() {
             ? () => setInspect(null)
             : undefined
       }
-      className="sm:max-w-xl"
+      className="panel-dialog sm:max-w-xl"
     >
-      <div className="p-4 text-sm" key={unit.id}>
+      <div className="text-sm" key={unit.id}>
         {!full && (
           <div className="mb-4 flex gap-1" role="group" aria-label={t('timeline.timeWindow')}>
             <Button

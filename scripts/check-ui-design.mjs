@@ -44,10 +44,115 @@ function utilityWithoutModifiers(token) {
 function changesCorners(utility) {
   return (
     /^rounded(?:-|$)/.test(utility) ||
-    /^\[(?:corner-shape|border-(?:[\w-]+-)?radius|--radius-(?:detail|control|content|panel)):/.test(
+    /^\[(?:corner-shape|border-(?:[\w-]+-)?radius|--radius-(?:detail|control|content|panel)|--[\w-]+-radius|--(?:card-control|panel-control|panel-dialog)-inset):/.test(
       utility,
     )
   );
+}
+
+const cornerIssues = [];
+const radiusProperty =
+  /^(?:border(?:[A-Z]\w*)?Radius|corner(?:[A-Z]\w*)?Shape|border-(?:[\w-]+-)?radius|corner-(?:[\w-]+-)?shape)$/;
+const radiusVariable = /^--(?:radius(?:-[\w-]+)?|[\w-]+-radius|frame-stroke)$/;
+const shapeSource = /\b\w+(?:Shape|Surface)Classes\b|\[corner-shape:(?:squircle|inherit)\]/;
+const radiusToken = /--(?:radius-(?:detail|control|content|panel)|[\w-]+-radius)\b/;
+
+function roundGeometry(classes) {
+  const tokens = classes.split(/\s+/);
+  return (
+    tokens.some((token) =>
+      /^(?:size-\d+(?:\.\d+)?|aspect-square|[wh]-(?:0\.\d+|[12](?:\.\d+)?))$/.test(token),
+    ) ||
+    tokens.some(
+      (token) => /^w-\d+(?:\.\d+)?$/.test(token) && tokens.includes('h-' + token.slice(2)),
+    )
+  );
+}
+
+function joinedCorner(owner, token) {
+  switch (owner) {
+    case 'joinedSurfaceClasses':
+      return (
+        token === 'data-[joined=top]:rounded-t-none' ||
+        token.startsWith('data-[joined=start]:rounded-s-')
+      );
+    case 'buttonVariants':
+      return (
+        token === 'in-data-[slot=card]:data-[joined=flush]:rounded-none' ||
+        token === 'in-[table]:data-[joined=flush]:rounded-none'
+      );
+    case 'SplitButtonGroup':
+      return (
+        token === '[&_button:not([data-menu-trigger])]:rounded-e-none' ||
+        token === '[&_button[data-menu-trigger]]:rounded-s-none'
+      );
+    case 'tableViewportClasses':
+      return token === 'has-[+.table-overflow-hint]:rounded-b-none';
+    case 'InputGroupInput':
+    case 'InputGroupTextarea':
+    case 'badgeVariants':
+      return token === 'rounded-none';
+    case 'TabsTrigger':
+      return token === 'group-data-[variant=line]/tabs-list:rounded-none';
+    case 'CardHeader':
+      return token === 'rounded-t-(--card-inner-radius)';
+    case 'DialogFooter':
+    case 'AlertDialogFooter':
+      return token === 'rounded-b-[inherit]';
+    case 'SheetContent':
+      return (
+        token === 'rounded-none' ||
+        /^data-\[side=(bottom|top|left|right)\]:rounded-[tblr]-\(--radius-panel\)$/.test(token)
+      );
+    case 'ToggleGroupItem':
+      return (
+        token === 'group-data-[spacing=0]/toggle-group:rounded-none' ||
+        /^group-data-(horizontal|vertical)\/toggle-group:data-\[spacing=0\]:(first|last):rounded-[lrtb]-\(--radius-control\)$/.test(
+          token,
+        )
+      );
+    default:
+      return false;
+  }
+}
+
+function cornerViolation(token, continuous, owner, circular) {
+  const utility = utilityWithoutModifiers(token);
+  if (/^\[(?:border-(?:[\w-]+-)?radius|corner-[\w-]+-shape):/.test(utility))
+    return 'Use a shared continuous shape instead of a CSS radius override';
+  if (
+    /^\[corner-shape:/.test(utility) &&
+    !(
+      utility === '[corner-shape:squircle]' ||
+      utility === '[corner-shape:inherit]' ||
+      (circular && utility === '[corner-shape:round]')
+    )
+  )
+    return 'Use squircle for rectangular surfaces';
+  if (/^\[--(?:radius(?:-[\w-]+)?|frame-stroke):/.test(utility))
+    return 'Define corner tokens in the shared theme';
+  if (/^\[--[\w-]+-radius:/.test(utility) && (!owner || !radiusToken.test(utility.split(':')[1])))
+    return 'Derive component radii from shared corner tokens';
+  if (!/^rounded(?:-|$)/.test(utility)) return;
+  const [, side, value] = /^rounded-(?:([trblse]{1,2})-)?(.+)$/.exec(utility) ?? [];
+  if ((side || value === 'none') && !joinedCorner(owner, token))
+    return 'Only a shared, explicitly joined edge may change individual corners or remove the contour';
+  if (value === 'none') return;
+  if (value === 'full') {
+    if (
+      circular ||
+      ['Switch', 'Slider', 'Avatar', 'AvatarBadge', 'toggleVariants'].includes(owner) ||
+      (owner && token.includes('before:rounded-full'))
+    )
+      return;
+    return 'Reserve rounded-full for circles, narrow tracks and shared control marks';
+  }
+  if (
+    value !== '[inherit]' &&
+    (!radiusToken.test(value) || !/^(?:\(--[\w-]+\)|\[(?:var|calc|max|min)\(.+\)\])$/.test(value))
+  )
+    return 'Use a shared radius token or derive the radius from its inset';
+  if (!continuous) return 'Continuous corners need a shared shape or [corner-shape:squircle]';
 }
 
 function hasSurfaceOverride(classes) {
@@ -119,12 +224,16 @@ const consumerClassIssues = [];
 const paletteColor =
   /^(?:bg|text|border|ring|outline|fill|stroke|decoration|accent|caret)-(?:black\b|white\b|(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone)-\d+\b|\[#(?:[a-f\d]{3,8})\])/i;
 const retiredVariants = [];
-for (const path of jsxFiles) {
+for (const path of sourceFiles.filter((entry) => /\.tsx?$/.test(entry))) {
+  const file = relative(root, path).replaceAll('\\', '/');
+  const shared =
+    file.startsWith('apps/web/src/components/ui/') || file.endsWith('/lib/surfaces.ts');
   const source = await readFile(path, 'utf8');
   const ast = parsers.typescript.parse(source, { filepath: path });
   const aliases = new Set();
   const overlayAliases = new Set();
   const controlAliases = new Set();
+  const tabAliases = new Set();
   const classHelpers = new Set(['cn', 'clsx', 'classnames']);
   for (const statement of ast.body) {
     if (statement.type !== 'ImportDeclaration') continue;
@@ -137,14 +246,59 @@ for (const path of jsxFiles) {
         aliases.add(entry.local.name);
       if (entry.type === 'ImportSpecifier' && overlayNames.has(entry.imported.name))
         overlayAliases.add(entry.local.name);
+      if (
+        entry.type === 'ImportSpecifier' &&
+        ['TabsList', 'TabsTrigger'].includes(entry.imported.name)
+      )
+        tabAliases.add(entry.local.name);
       if (entry.type === 'ImportSpecifier' && controlNames.has(entry.imported.name))
         controlAliases.add(entry.local.name);
     }
   }
   const visited = new WeakSet();
-  const visit = (node) => {
+  const visit = (node, continuous = false, owner, roundParent = false) => {
     if (!node || typeof node !== 'object' || visited.has(node)) return;
     visited.add(node);
+    if (node.type === 'JSXElement') {
+      const attribute = (key) =>
+        node.openingElement.attributes.find((attr) => attr.name?.name === key)?.value;
+      const classes = staticClasses(attribute('className'), classHelpers).join(' ');
+      roundParent =
+        attribute('data-slot')?.value === 'preview-composer' ||
+        roundGeometry(classes) ||
+        (roundParent && /(?:^|\s)(?:inset(?:-y)?-0|h-full|h-\[\d+%\])(?:$|\s)/.test(classes));
+    }
+    if (shared && (node.type === 'FunctionDeclaration' || node.type === 'VariableDeclarator'))
+      owner = node.id?.name;
+    if (
+      node.type === 'CallExpression' &&
+      (classHelpers.has(node.callee.name) || node.callee.name === 'cva')
+    )
+      continuous = shapeSource.test(source.slice(...node.range));
+    const literal =
+      node.type === 'TemplateElement'
+        ? node.value.cooked
+        : node.type === 'Literal'
+          ? node.value
+          : null;
+    if (typeof literal === 'string' && /rounded|radius|corner-shape|frame-stroke/.test(literal)) {
+      const shape = continuous || shapeSource.test(literal);
+      const circular = roundParent || roundGeometry(literal);
+      for (const token of literal.split(/\s+/)) {
+        const reason = cornerViolation(token, shape, owner, circular);
+        if (reason) cornerIssues.push({ file, line: node.loc.start.line, token, reason });
+      }
+    }
+    if (node.type === 'Property') {
+      const prop = node.key.name ?? node.key.value;
+      if (radiusProperty.test(prop) || radiusVariable.test(prop))
+        cornerIssues.push({
+          file,
+          line: node.loc.start.line,
+          prop,
+          reason: 'Use shared shapes instead of inline corner styles',
+        });
+    }
     if (node.type === 'JSXOpeningElement') {
       const name = node.name.name;
       const attributes = node.attributes.filter((entry) => entry.type === 'JSXAttribute');
@@ -154,24 +308,36 @@ for (const path of jsxFiles) {
       };
       const className = attributes.find((attribute) => attribute.name.name === 'className')?.value;
       const entry = {
-        file: relative(root, path).replaceAll('\\', '/'),
+        file,
         line: node.loc?.start.line ?? source.slice(0, node.range?.[0] ?? 0).split('\n').length,
         component: name,
         classes: staticClasses(className, classHelpers).join(' '),
       };
       if (!entry.file.startsWith('apps/web/src/components/ui/')) {
         const classes = entry.classes.split(/\s+/).map(utilityWithoutModifiers);
-        if (
-          controlAliases.has(name) &&
-          classes.some(
-            (token) => changesCorners(token) && !/^rounded(?:-[a-z]+)?-none$/.test(token),
-          )
-        ) {
+        if (controlAliases.has(name) && classes.some(changesCorners)) {
           consumerClassIssues.push({
             ...entry,
             reason: 'Derive control corners inside the shared component',
           });
         }
+        if (
+          tabAliases.has(name) &&
+          (/\[role=['"]?tab['"]?\]/.test(entry.classes) || /hover:\S+!/.test(entry.classes))
+        )
+          consumerClassIssues.push({
+            ...entry,
+            reason: 'Keep tab sizing and interactive states in the shared tabs component',
+          });
+        if (
+          controlAliases.has(name) &&
+          textAttribute('data-joined') === 'flush' &&
+          !classes.some((utility) => utility === 'w-full' || utility === 'size-full')
+        )
+          consumerClassIssues.push({
+            ...entry,
+            reason: 'Flush controls must fill their parent edge',
+          });
         const colors = classes.filter((token) => paletteColor.test(token));
         if (colors.length)
           consumerClassIssues.push({ ...entry, reason: 'Use semantic colors', colors });
@@ -187,6 +353,7 @@ for (const path of jsxFiles) {
       }
       if (aliases.has(name)) {
         cardUses.push(entry);
+        if (textAttribute('variant') === 'settings') retiredVariants.push(entry);
         if (hasSurfaceOverride(entry.classes)) featureOverrides.push(entry);
       }
       if (overlayAliases.has(name)) {
@@ -200,8 +367,9 @@ for (const path of jsxFiles) {
       }
     }
     for (const child of Object.values(node)) {
-      if (Array.isArray(child)) child.forEach(visit);
-      else visit(child);
+      if (Array.isArray(child))
+        child.forEach((item) => visit(item, continuous, owner, roundParent));
+      else visit(child, continuous, owner, roundParent);
     }
   };
   visit(ast);
@@ -315,6 +483,20 @@ for (const path of cssFiles) {
       }
       for (const raw of selectors.length ? selectors : [`@${node.name}`]) {
         const selector = raw.replaceAll('"', "'");
+        for (const { prop, source } of declarations) {
+          if (
+            (radiusProperty.test(prop) && !selector.includes('::-webkit-scrollbar')) ||
+            (radiusVariable.test(prop) &&
+              !(sheet === 'styles/index.css' && (selector === ':root' || selector === '@theme')))
+          )
+            cornerIssues.push({
+              file,
+              line: source.start.line,
+              selector,
+              prop,
+              reason: 'Define continuous corners through shared shapes and theme tokens',
+            });
+        }
         const disallowed = declarations.filter(({ prop }) => {
           if (shadowHost) return ![':host', ':host::backdrop'].includes(selector);
           if (recorder) return !['html', 'body', '#capture'].includes(selector);
@@ -380,6 +562,7 @@ const result = {
   featureOverrides,
   overlayOverrides,
   consumerClassIssues,
+  cornerIssues,
   cssOverrides,
   cssBoundaryViolations,
   retiredVariants,
@@ -391,6 +574,7 @@ if (
   featureOverrides.length ||
   overlayOverrides.length ||
   consumerClassIssues.length ||
+  cornerIssues.length ||
   cssOverrides.length ||
   cssBoundaryViolations.length ||
   retiredVariants.length ||
@@ -402,6 +586,7 @@ if (
         featureOverrides,
         overlayOverrides,
         consumerClassIssues,
+        cornerIssues,
         cssOverrides,
         cssBoundaryViolations,
         retiredVariants,

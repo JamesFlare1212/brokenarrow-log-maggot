@@ -52,7 +52,7 @@ pnpm dev
 
 继续打开 [Baltiisk #10006426](http://127.0.0.1:5174/#archive/match/10006426/timeline) 或 [Oil refinery #10006836](http://127.0.0.1:5174/#archive/match/10006836/timeline)，选择「时间线 → 战损热力图」。前者有已保存的官方回放，后者可以按时段查看 379 条战损。按 `Ctrl + Shift + .` 可以隐藏或恢复开发工具浮窗。参见[离线 API 响应清单](tests/fixtures/game-api/README.md)。
 
-Web 组件使用 shadcn/ui 的 `ui-sdk-nova`（`@ui-sdk/react`）。新增组件时在 `apps/web` 下运行 `pnpm exec shadcn add <组件名>`；更新已有组件时保留项目的外观变体和交互。
+Web 组件使用 shadcn/ui 的 `ui-sdk-nova`（`@ui-sdk/react`），遵循[连续圆角规范](docs/continuous-corners.md)。新增组件时在 `apps/web` 下运行 `pnpm exec shadcn add <组件名>`。更新已有组件时保留项目的外观变体和交互。
 
 两种开发模式都为真实样本创建隔离的可写副本，不修改本机应用数据库。浏览器开发服务在导入新样本清单后重建副本。刷新粗查使用已录制的官方和 BATrace 响应，原始响应不可用时可回退到已保存的玩家摘要；两者均缺失时标明未缓存，不会补造胜率或 K/D。浏览器不提供原生目录选择、真实录制和安装更新。开发工具可模拟房间、录制、加载和缓存过期状态；这些控件不进入正式版。样本来源、校验及 `data:import`、`data:capture` 的用法见[真实数据说明](tests/fixtures/real/README.md)。
 

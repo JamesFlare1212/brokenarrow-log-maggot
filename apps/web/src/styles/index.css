@@ -90,6 +90,7 @@
   --radius-panel: calc(var(--radius-detail) * 4);
   --control-compact-radius: min(var(--radius-control), var(--control-compact) / 2);
   --control-standard-radius: min(var(--radius-control), var(--control-standard) / 2);
+  --panel-control-inset: calc(var(--radius-panel) - var(--control-standard-radius));
   --glass-opacity: 50%;
   --elo-increase: var(--success);
   --elo-decrease: var(--destructive);

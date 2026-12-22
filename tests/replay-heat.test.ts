@@ -6,8 +6,11 @@ import { lossWindows } from '../apps/web/src/features/timeline/loss-windows';
 import {
   battlefieldGrid,
   cellsFor,
+  circleLosses,
+  lossHotspots,
   located,
   paintDensity,
+  selectionLosses,
 } from '../apps/web/src/features/timeline/density';
 import maps from '../apps/web/src/features/timeline/map-reference.json';
 import { recordedReplay } from './timeline-fixture';
@@ -30,6 +33,8 @@ describe('game map and temporal loss heatmaps', () => {
       const box = grid.image!;
       const origin = grid.project({ x: 0, z: 0 });
       const corner = grid.project({ x: scene.width, z: scene.height });
+      expect(grid.unproject(corner.x, corner.y)).toEqual({ x: scene.width, z: scene.height });
+      expect(grid.unproject(origin.x, origin.y)).toEqual({ x: 0, z: 0 });
       expect(box.left).toBeGreaterThan(0);
       expect(box.top).toBeGreaterThan(0);
       expect(box.left * grid.columns).toBeCloseTo(origin.x);
@@ -41,6 +46,73 @@ describe('game map and temporal loss heatmaps', () => {
       );
     }
     expect(battlefieldGrid({ ...data, mapName: 'Test_map' }, []).image).toBeUndefined();
+  });
+  it('measures a 500 m radius across grid lines, including only the exact boundary and interior', () => {
+    const { data } = recordedReplay();
+    const deaths = indexReplay(data).events.filter(located);
+    const grid = battlefieldGrid(data, deaths);
+    const center = { x: 740, z: 3000 };
+    const events = [
+      [0, 0],
+      [300, 400],
+      [500, 0],
+      [0, -500.01],
+      [400, 400],
+    ].map(([dx, dz], i) => ({
+      ...deaths[i]!,
+      position: { ...deaths[i]!.position, x: center.x + dx!, z: center.z + dz! },
+    }));
+    expect(grid.cell(events[1]!.position)).not.toBe(grid.cell(center));
+    const area = circleLosses(grid, events, center);
+    expect(area.events).toEqual(events.slice(0, 3));
+    expect(circleLosses(grid, events, center, 400).events).toEqual(events.slice(0, 1));
+    expect(circleLosses(grid, events, center, 600).events).toEqual(events);
+    expect(area.value).toBe(events.slice(0, 3).reduce((sum, e) => sum + e.victim.cost, 0));
+    expect(circleLosses(grid, deaths, { x: 4720, z: 2710 })).toMatchObject({
+      value: 5550,
+      alpha: 2065,
+      bravo: 3485,
+      events: { length: 61 },
+    });
+    expect(circleLosses(grid, deaths, { x: 0, z: 0 })).toMatchObject({ value: 0, events: [] });
+    expect(lossHotspots(grid, deaths)[0]).toMatchObject({
+      key: 'H10',
+      value: 6300,
+      alpha: 2750,
+      bravo: 3550,
+    });
+    const hotspots = lossHotspots(grid, deaths, 600);
+    for (const [i, spot] of hotspots.entries()) {
+      expect(spot.value).toBeLessThanOrEqual(hotspots[i - 1]?.value ?? Infinity);
+      expect(spot.value).toBe(circleLosses(grid, deaths, spot.center, 600).value);
+    }
+  });
+  it('paints continuous round strokes without gaps, double counting or bridging strokes', () => {
+    const { data } = recordedReplay();
+    const deaths = indexReplay(data).events.filter(located);
+    const grid = battlefieldGrid(data, deaths);
+    const points = [
+      [2000, 1100],
+      [3100, 1000],
+      [2000, 1100.1],
+      [3000, 2000],
+      [2800, 3000],
+    ];
+    const events = points.map(([x, z], i) => ({
+      ...deaths[i]!,
+      position: { ...deaths[i]!.position, x: x!, z: z! },
+    }));
+    const a = { x: 1000, z: 1000 },
+      b = { x: 3000, z: 1000 },
+      c = { x: 3000, z: 3000 };
+    const strokes = [
+      [a, b, a, b],
+      [{ x: 1000, z: 3000 }, c],
+    ];
+    const area = selectionLosses(grid, events, { center: c, strokes }, 100);
+    expect(area.events).toEqual([events[0], events[1], events[4]]);
+    expect(area.value).toBe(area.events.reduce((sum, event) => sum + event.victim.cost, 0));
+    expect(selectionLosses(grid, events, { center: c, strokes }, 200).events).toHaveLength(4);
   });
   it('leaves zero density transparent in both scales and preserves the map below peaks', () => {
     const array = new Uint8ClampedArray(12);

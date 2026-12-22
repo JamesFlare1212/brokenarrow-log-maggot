@@ -445,7 +445,7 @@ export function createDevelopmentRuntime(
       if (removed) cacheAfterClear = stats;
       return { removed, stats };
     },
-    'api.health': () => data().bootstrap.health,
+    'api.health': (input) => base.invoke('api.health', input),
     'updates.check': () => data().bootstrap.updates,
     'diagnostics.report': () => null,
   };

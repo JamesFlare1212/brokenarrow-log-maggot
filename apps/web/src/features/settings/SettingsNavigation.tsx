@@ -1,4 +1,4 @@
-import { Fragment, useRef, type RefObject } from 'react';
+import { Fragment, useLayoutEffect, useRef, type RefObject } from 'react';
 import {
   Database,
   Info,
@@ -160,8 +160,35 @@ export function SettingsNavigation({
   const { t } = useI18n();
   const { recordingRetired, state } = useApp();
   const results = useRef<HTMLDivElement>(null);
+  const navigation = useRef<HTMLDivElement>(null);
   const words = query.toLowerCase().trim().split(/\s+/);
   const searching = !!query.trim();
+  useLayoutEffect(() => {
+    const container = navigation.current;
+    if (!container) return;
+    if (query.trim()) container.scrollTop = 0;
+    else container.querySelector('[aria-selected=true]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [query, show]);
+  useLayoutEffect(() => {
+    const list = navigation.current;
+    if (!list) return;
+    const update = () => {
+      list.toggleAttribute('data-more-above', list.scrollTop > 1);
+      list.toggleAttribute(
+        'data-more-below',
+        list.scrollHeight - list.clientHeight - list.scrollTop > 1,
+      );
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(list);
+    for (const child of list.children) observer.observe(child);
+    list.addEventListener('scroll', update);
+    update();
+    return () => {
+      list.removeEventListener('scroll', update);
+      observer.disconnect();
+    };
+  }, [searching]);
   const matches = (keys: string[]) => {
     const haystack = keys
       .flatMap((key) => [translate('zh', key), translate('en', key)])
@@ -182,11 +209,11 @@ export function SettingsNavigation({
     <div
       id="settings-sidebar"
       className={cn(
-        'settings-sidebar flex md:row-span-2 w-50 min-h-0 shrink-0 flex-col gap-2 border-r border-foreground/8 bg-sidebar p-2 max-[56rem]:w-46 viewport-max-767:w-full viewport-max-767:flex-1 viewport-max-767:border-0',
+        'settings-sidebar @container/navigation flex md:row-span-2 w-52 min-h-0 shrink-0 flex-col gap-[calc(var(--toolbar-inset)-var(--navigation-inset))] border-r border-foreground/8 bg-sidebar p-(--navigation-gutter) pt-(--toolbar-inset) viewport-max-767:w-full viewport-max-767:flex-1 viewport-max-767:border-0',
         !show && 'viewport-max-767:hidden',
       )}
     >
-      <InputGroup className="shrink-0 border-transparent bg-transparent hover:bg-foreground/5 focus-within:bg-background dark:bg-transparent dark:focus-within:bg-background">
+      <InputGroup className="mx-[calc(var(--toolbar-inset)-var(--navigation-gutter))] w-auto shrink-0 border-transparent bg-transparent hover:bg-foreground/5 focus-within:bg-background dark:bg-transparent dark:focus-within:bg-background">
         <InputGroupAddon align="inline-start">
           <Search aria-hidden="true" />
         </InputGroupAddon>
@@ -194,7 +221,7 @@ export function SettingsNavigation({
           ref={search}
           type="search"
           aria-label={t('settingsSearch')}
-          placeholder={t('settingsSearch')}
+          placeholder={t('search')}
           aria-keyshortcuts="/"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
@@ -220,80 +247,84 @@ export function SettingsNavigation({
           </InputGroupAddon>
         )}
       </InputGroup>
-      <TabsList
-        variant="navigation"
-        aria-label={t('settingsCategories')}
-        hidden={searching}
-        className="settings-tabs flex w-full min-h-0 flex-col items-stretch justify-start gap-0.5 overflow-y-auto overflow-x-hidden p-0.5 overscroll-contain [&>[role=tab]]:flex-none [&>[role=tab]]:h-9 [&>[role=tab]]:gap-2.5 [&>[role=tab]]:px-2.5 [&>[role=tab]>svg]:size-4 viewport-max-767:[&>[role=tab]]:h-11"
+      <div
+        ref={navigation}
+        className="-me-(--scrollbar-size) min-h-0 overflow-y-auto overscroll-contain scroll-py-4 data-[more-above]:[--fade-start:--spacing(4)] data-[more-below]:[--fade-end:--spacing(4)] mask-[linear-gradient(transparent,black_var(--fade-start,0px),black_calc(100%-var(--fade-end,0px)),transparent)] forced-colors:mask-none [&>*]:w-[100cqi] [&>*]:max-w-full"
       >
-        {items.map(({ id, icon: TabIcon, label, group }) => (
-          <Fragment key={id}>
-            {group && (
-              <span
-                aria-hidden="true"
-                className="mt-4 px-2.5 pb-1 text-xs font-medium text-muted-foreground"
-              >
-                {t(group)}
-              </span>
-            )}
-            <TabsTrigger
-              className="not-data-[selected]:hover:bg-foreground/5!"
-              value={id}
-              id={'settings-tab-' + id}
-              aria-controls={'settings-panel-' + id}
-              aria-label={t(label)}
-              onClick={() => select(id)}
-            >
-              <TabIcon aria-hidden="true" />
-              <span>{t(label)}</span>
-              {id === 'about' && (
+        <TabsList
+          variant="navigation"
+          aria-label={t('settingsCategories')}
+          hidden={searching}
+          className="settings-tabs"
+        >
+          {items.map(({ id, icon: TabIcon, label, group }) => (
+            <Fragment key={id}>
+              {group && (
                 <span
                   aria-hidden="true"
-                  className="ml-auto text-xs font-normal tabular-nums text-muted-foreground"
+                  className="mt-4 px-2 pb-1 text-xs font-medium text-muted-foreground"
                 >
-                  v{state.updates.currentVersion}
+                  {t(group)}
                 </span>
               )}
-            </TabsTrigger>
-          </Fragment>
-        ))}
-      </TabsList>
-      {searching && (
-        <div
-          className="flex min-h-0 flex-col gap-1 overflow-auto overscroll-contain p-1"
-          ref={results}
-          onKeyDown={(event) => {
-            if (!(event.target instanceof HTMLButtonElement)) return;
-            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-              event.preventDefault();
-              const next =
-                event.key === 'ArrowDown'
-                  ? event.target.nextElementSibling
-                  : (event.target.previousElementSibling ?? search.current);
-              if (next instanceof HTMLElement) next.focus();
-            }
-          }}
-        >
-          {hits.length === 0 && (
-            <p role="status" className="px-2 py-3 text-sm text-muted-foreground">
-              {t('settingsNotFound')}
-            </p>
-          )}
-          {hits.map(({ id, label, target, category }) => (
-            <Button
-              variant="ghost"
-              key={id + target}
-              className="h-auto w-full flex-col items-start gap-0.5 px-2.5 py-2 text-left whitespace-normal wrap-anywhere hover:bg-foreground/5"
-              onClick={() => select(id, target)}
-            >
-              <span>{t(label)}</span>
-              {category && (
-                <span className="text-xs font-normal text-muted-foreground">{t(category)}</span>
-              )}
-            </Button>
+              <TabsTrigger
+                value={id}
+                id={'settings-tab-' + id}
+                aria-controls={'settings-panel-' + id}
+                aria-label={t(label)}
+                onClick={() => select(id)}
+              >
+                <TabIcon aria-hidden="true" />
+                <span>{t(label)}</span>
+                {id === 'about' && (
+                  <span
+                    aria-hidden="true"
+                    className="ml-auto text-xs font-normal tabular-nums text-muted-foreground"
+                  >
+                    v{state.updates.currentVersion}
+                  </span>
+                )}
+              </TabsTrigger>
+            </Fragment>
           ))}
-        </div>
-      )}
+        </TabsList>
+        {searching && (
+          <div
+            className="flex flex-col gap-1 p-(--navigation-inset)"
+            ref={results}
+            onKeyDown={(event) => {
+              if (!(event.target instanceof HTMLButtonElement)) return;
+              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                const next =
+                  event.key === 'ArrowDown'
+                    ? event.target.nextElementSibling
+                    : (event.target.previousElementSibling ?? search.current);
+                if (next instanceof HTMLElement) next.focus();
+              }
+            }}
+          >
+            {hits.length === 0 && (
+              <p role="status" className="px-2 py-3 text-sm text-muted-foreground">
+                {t('settingsNotFound')}
+              </p>
+            )}
+            {hits.map(({ id, label, target, category }) => (
+              <Button
+                variant="ghost"
+                key={id + target}
+                className="h-auto w-full flex-col items-start gap-0.5 px-2.5 py-2 text-left whitespace-normal wrap-anywhere hover:bg-foreground/5"
+                onClick={() => select(id, target)}
+              >
+                <span>{t(label)}</span>
+                {category && (
+                  <span className="text-xs font-normal text-muted-foreground">{t(category)}</span>
+                )}
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

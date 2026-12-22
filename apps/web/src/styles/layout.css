@@ -15,6 +15,7 @@ body {
   --control-touch: 2.75rem;
   --content-gap: 16px;
   --toolbar-height: 3rem;
+  --navigation-inset: 0.25rem;
   --window-controls-height: 0px;
   --motion-fast: 140ms;
   --motion-normal: 220ms;
@@ -42,7 +43,7 @@ body {
   ::-webkit-scrollbar-track {
     margin: 4px;
   }
-  .panel-dialog > .dialog-body::-webkit-scrollbar-track:vertical {
+  .panel-dialog .dialog-body::-webkit-scrollbar-track:vertical {
     margin-block: 8px var(--panel-dialog-radius);
   }
   ::-webkit-scrollbar-thumb {

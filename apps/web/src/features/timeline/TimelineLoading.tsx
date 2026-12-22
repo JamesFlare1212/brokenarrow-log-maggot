@@ -1,7 +1,6 @@
 import { cn } from '@/lib/utils';
 import { ChevronLeft, ChevronRight, ChevronDown, Focus, Table2, X, ZoomIn } from 'lucide-react';
 import { Tabs } from '@/components/ui/tabs';
-import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LoadingStatus } from '@/components/LoadingState';
@@ -9,6 +8,9 @@ import { lossStep, plotLayout } from './plot-layout';
 import {
   contributorClass,
   MomentRow,
+  overviewGridClass,
+  PlotCard,
+  MomentsCard,
   momentListClass,
   momentRowClass,
   PlotTotals,
@@ -104,42 +106,42 @@ function WaitingAxes({ duration }: { duration?: number | null }) {
   );
 }
 function PlotLoading({ duration }: { duration?: number | null }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   return (
-    <Card
-      lang={locale}
-      className="@container/plot min-w-0 gap-3 px-5 py-4 @max-[34rem]/replay:px-3"
+    <PlotCard
+      heading={
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+          <div className="min-w-0 flex-[1_1_15rem] space-y-1.5">
+            <div className="flex h-4 items-center gap-2.5">
+              <Skeleton className="h-2.5 w-15" />
+              <Skeleton className="h-2.5 w-23" />
+              <Skeleton className="h-2.5 w-20" />
+            </div>
+            <div className="flex h-[1.55rem] items-center @max-[33rem]/replay:h-[1.375rem]">
+              <Skeleton className="h-4 w-4/5 max-w-72" />
+            </div>
+            <div className="flex h-[1.32rem] items-center @max-[31rem]/replay:[&:lang(en)]:h-[2.64rem]">
+              <Skeleton className="h-3 w-3/5 max-w-60" />
+            </div>
+          </div>
+          <div className="flex items-center gap-1">
+            <Button disabled size="icon-sm" variant="ghost" className="@[59rem]/replay:hidden">
+              <ChevronLeft />
+            </Button>
+            <Button disabled size="icon-sm" variant="ghost" className="@[59rem]/replay:hidden">
+              <ChevronRight />
+            </Button>
+            <Button disabled size="sm" variant="outline">
+              <Focus data-icon="inline-start" />
+              {t('timeline.zoom')}
+            </Button>
+            <Button disabled size="icon-sm" variant="ghost">
+              <X />
+            </Button>
+          </div>
+        </div>
+      }
     >
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-        <div className="min-w-0 flex-[1_1_15rem] space-y-1.5">
-          <div className="flex h-4 items-center gap-2.5">
-            <Skeleton className="h-2.5 w-15" />
-            <Skeleton className="h-2.5 w-23" />
-            <Skeleton className="h-2.5 w-20" />
-          </div>
-          <div className="flex h-[1.55rem] items-center @max-[33rem]/replay:h-[1.375rem]">
-            <Skeleton className="h-4 w-4/5 max-w-72" />
-          </div>
-          <div className="flex h-[1.32rem] items-center @max-[31rem]/replay:[&:lang(en)]:h-[2.64rem]">
-            <Skeleton className="h-3 w-3/5 max-w-60" />
-          </div>
-        </div>
-        <div className="flex items-center gap-1">
-          <Button disabled size="icon-sm" variant="ghost" className="@[59rem]/replay:hidden">
-            <ChevronLeft />
-          </Button>
-          <Button disabled size="icon-sm" variant="ghost" className="@[59rem]/replay:hidden">
-            <ChevronRight />
-          </Button>
-          <Button disabled size="sm" variant="outline">
-            <Focus data-icon="inline-start" />
-            {t('timeline.zoom')}
-          </Button>
-          <Button disabled size="icon-sm" variant="ghost">
-            <X />
-          </Button>
-        </div>
-      </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1">
           {['value', 'difference', 'change'].map((key) => (
@@ -179,17 +181,11 @@ function PlotLoading({ duration }: { duration?: number | null }) {
               {t('timeline.' + k)}
             </span>
           ))}
-          {[0, 1, 2].map((i) => (
+          {[0, 1].map((i) => (
             <div className="contents" key={i}>
               <span className="inline-flex items-center gap-1.5">
-                {i === 2 ? (
-                  t('timeline.net')
-                ) : (
-                  <>
-                    <TeamDot team={i} />
-                    {i ? 'Bravo' : 'Alpha'}
-                  </>
-                )}
+                <TeamDot team={i} />
+                {i ? 'Bravo' : 'Alpha'}
               </span>
               {[1, 2, 3].map((n) => (
                 <Skeleton className="h-2.5 w-8 justify-self-end" key={n} />
@@ -208,21 +204,15 @@ function PlotLoading({ duration }: { duration?: number | null }) {
           </div>
         </div>
       </div>
-    </Card>
+    </PlotCard>
   );
 }
 function MomentsLoading() {
   const { t } = useI18n();
   return (
-    <Card size="sm" className="min-w-0 gap-2.5 py-4 @[59rem]/replay:[contain:size]">
-      <div className="flex flex-wrap items-center justify-between gap-1 px-4">
-        <h3 className="flex items-center gap-2 text-base font-semibold">
-          {t('timeline.moments')}
-          <span className="inline-flex w-[2ch] items-center text-xs font-normal tabular-nums">
-            <Skeleton className="h-3 w-full" />
-          </span>
-        </h3>
-        <div className="flex items-center gap-1">
+    <MomentsCard
+      controls={
+        <>
           <Button size="sm" variant="outline" className="min-w-0 max-w-30" disabled>
             <span className="truncate">{t('timeline.allPlayers')}</span>
             <ChevronDown data-icon="inline-end" />
@@ -233,21 +223,9 @@ function MomentsLoading() {
           <Button size="icon-sm" variant="ghost" disabled>
             <ChevronRight />
           </Button>
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-1 border-b border-border px-3 pb-2.5">
-        {['all', 'turn', 'highlight', 'loss'].map((key) => (
-          <Button
-            key={key}
-            disabled
-            variant={key === 'all' ? 'secondary' : 'ghost'}
-            size="sm"
-            className="px-2.5 text-xs"
-          >
-            {t('timeline.' + key)}
-          </Button>
-        ))}
-      </div>
+        </>
+      }
+    >
       <div data-testid="waiting-moment-list" className={momentListClass}>
         {[55, 75, 66, 58, 77, 48, 73, 60, 52].map((w, i) => (
           <div key={i} className={momentRowClass + ' border-transparent'}>
@@ -271,7 +249,7 @@ function MomentsLoading() {
           </div>
         ))}
       </div>
-    </Card>
+    </MomentsCard>
   );
 }
 
@@ -285,7 +263,7 @@ export function TimelineLoading({ duration }: { duration?: number | null }) {
       <LoadingStatus />
       <Tabs value="overview" className="min-w-0 gap-3.5" aria-hidden>
         <TimelineToolbar />
-        <div className="grid min-w-0 items-stretch gap-3.5 text-sm @[59rem]/replay:grid-cols-[minmax(0,1fr)_minmax(19rem,29%)]">
+        <div className={overviewGridClass}>
           <PlotLoading duration={duration} />
           <MomentsLoading />
         </div>

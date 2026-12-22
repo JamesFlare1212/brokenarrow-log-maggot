@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectCorners, expectSettingsContentEdge } from './corner-geometry';
 import { recordingsRetired } from './recording-lifecycle';
 
 for (const width of [1024, 390]) {
@@ -36,8 +37,20 @@ for (const width of [1024, 390]) {
       if (name === 'teams')
         await expect(panels.last().locator('.match-player-cell').first()).toBeVisible();
       for (const panel of await panels.all()) {
-        await expect(panel).toHaveCSS('border-radius', name === 'recording' ? '27px' : '36px');
+        await expect(panel).toHaveCSS('border-radius', '36px');
         await expect(panel).toHaveCSS('corner-shape', 'superellipse(2)');
+      }
+      if (name === 'recording') {
+        const storage = panels.last();
+        await expectCorners(storage.locator('[data-slot=input-group]'), '[data-slot=card]', [
+          'BottomLeft',
+          'BottomRight',
+        ]);
+        await page.getByRole('tabpanel').evaluate((panel) => {
+          panel.scrollTop = panel.scrollHeight;
+        });
+        await expectSettingsContentEdge(storage, 'left');
+        await expectSettingsContentEdge(storage, 'right');
       }
       if (width === 1024) {
         await page.evaluate(() => document.fonts.ready);

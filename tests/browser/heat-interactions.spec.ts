@@ -37,6 +37,213 @@ test('the chosen interval, peak and selected player survive a narrow viewport an
   await expect(selected).toHaveAttribute('aria-label', /40:00–45:00/);
 });
 
+test('loss markers default on and ground tracks follow the scale independently of heat', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto('/#archive/match/10205642/timeline');
+  await page.getByTestId('view-map').click();
+  const root = page.getByTestId('replay-analysis');
+  const map = root.getByTestId('loss-map');
+  const markers = map.getByTestId('loss-markers').locator('circle');
+  const pins = root.getByRole('button', { name: '损失点', exact: true });
+  const clear = root.getByRole('button', { name: '清除', exact: true });
+  await expect(markers).toHaveCount(405);
+  await expect(pins).toHaveAttribute('aria-pressed', 'true');
+  await expect(clear).toBeHidden();
+  await pins.click();
+  await expect(markers).toHaveCount(0);
+  await clear.click();
+  await expect(markers).toHaveCount(405);
+  await root.getByTestId('map-heat-layer').click();
+  const opacity = () =>
+    map.locator('canvas').evaluate((el) => {
+      const canvas = el as HTMLCanvasElement;
+      const { width, height } = canvas;
+      const { data } = canvas.getContext('2d')!.getImageData(0, 0, width, height);
+      let sum = 0;
+      for (let i = 3; i < data.length; i += 4) sum += data[i]!;
+      return sum;
+    });
+  const tracks = root.getByRole('button', { name: '地面轨迹' });
+  await tracks.click();
+  await expect.poll(opacity).toBe(0);
+  await tracks.click();
+  await expect.poll(opacity).toBeGreaterThan(0);
+  const linear = await opacity();
+  await root.getByTestId('scale-log').click();
+  await expect.poll(opacity).toBeGreaterThan(linear);
+  await root.getByTestId('scale-linear').click();
+  await expect.poll(opacity).toBe(linear);
+});
+
+test('a map click selects the exact point and sums only replay losses within 500 world units', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 1077, height: 1312 });
+  const response = await request.post('/__fixtures/rpc', {
+    data: { method: 'matches.timeline', input: { fid: '10205642', includeStream: true } },
+  });
+  const { sorties, replayDeaths } = (await response.json()).value
+    .data as import('@ba/contracts').TimelineData;
+  await page.goto('/#archive/match/10205642/timeline');
+  await page.getByTestId('view-map').click();
+  const map = page.getByTestId('loss-map');
+  const ring = map.getByTestId('map-selection');
+  await expect(ring).toBeVisible();
+  const circle = ring.getByTestId('map-radius');
+  const bounds = (await map.boundingBox())!;
+  const diameter = await circle.evaluate((node) => {
+    const outline = node as SVGCircleElement;
+    const matrix = outline.getScreenCTM()!;
+    const width = 2 * outline.r.baseVal.value;
+    return { width: width * matrix.a, height: width * matrix.d };
+  });
+  expect(diameter.width).toBeCloseTo(bounds.width / 9, 1);
+  expect(diameter.height).toBeCloseTo(diameter.width, 1);
+  const clickAt = async (x: number, z: number) => {
+    const position = { x: (x * bounds.width) / 9000, y: ((9000 - z) * bounds.height) / 10500 };
+    await map.hover({ position });
+    await expect(map.getByTestId('map-hover')).toBeVisible();
+    await map.click({ position });
+    await expect(map.getByTestId('map-hover')).toHaveCount(0);
+    const [cx, cz] = await ring.evaluate(
+      (n) => [Number(n.getAttribute('data-x')), Number(n.getAttribute('data-z'))] as const,
+    );
+    expect(Math.abs(x - cx)).toBeLessThan(9000 / bounds.width + 1);
+    expect(Math.abs(z - cz)).toBeLessThan(10500 / bounds.height + 1);
+    const inside = replayDeaths.filter(
+      (e) => e.position && Math.hypot(e.position.x - cx, e.position.z - cz) <= 500,
+    );
+    const ids = new Set(inside.map((e) => e.victimId));
+    const cost = sorties.reduce((sum, u) => sum + (ids.has(u.id) ? u.cost : 0), 0);
+    await expect(ring).toHaveAttribute('data-count', String(ids.size));
+    await expect(page.getByTestId('circle-total')).toHaveText(cost.toLocaleString('en-US'));
+    await expect(page.getByTestId('map-loss')).toHaveCount(ids.size);
+    return cost;
+  };
+  const center = await clickAt(4720, 2710);
+  expect(center).toBeGreaterThan(0);
+  expect(await clickAt(5200, 2310)).not.toBe(center);
+  expect(await clickAt(300, 8650)).toBe(0);
+  const compact = page.getByTestId('map-active');
+  if (await compact.isVisible()) await compact.click();
+  await expect(page.getByText('圈内没有战损记录').filter({ visible: true })).toHaveCount(1);
+});
+
+test('the map snaps to visible objectives and keeps one diameter for the ruler, losses and preview', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto('/#archive/match/10205642/timeline');
+  await page.getByTestId('view-map').click();
+  const map = page.getByTestId('loss-map');
+  const ring = map.getByTestId('map-selection');
+  const slider = map.getByRole('slider');
+  await expect(ring).toBeVisible();
+  await map.scrollIntoViewIfNeeded();
+  const bounds = (await slider.boundingBox())!;
+  const nearC = {
+    x: (4720 * bounds.width) / 9000 + 9,
+    y: ((9000 - 2710) * bounds.height) / 10500,
+  };
+  const checkScale = async (radius: number, label: string) => {
+    await expect(ring).toHaveAttribute('data-radius', String(radius));
+    await expect(map.getByTestId('map-scale-label')).toHaveText(label);
+    const width = (node: Element) => {
+      const mark = node as SVGGraphicsElement;
+      return mark.getBBox().width * mark.getScreenCTM()!.a;
+    };
+    const diameter = await ring.getByTestId('map-radius').evaluate(width);
+    const ruler = await map.getByTestId('map-scale-bar').evaluate(width);
+    expect(diameter).toBeCloseTo((2 * radius * (await slider.boundingBox())!.width) / 9000, 1);
+    expect(ruler).toBeCloseTo(diameter, 1);
+  };
+  const center = () =>
+    ring.evaluate((el) => [Number(el.getAttribute('data-x')), Number(el.getAttribute('data-z'))]);
+  const initial = await center();
+  await slider.hover({ position: nearC });
+  const preview = map.getByTestId('map-preview-ring');
+  await expect(preview).toHaveAttribute('data-x', '4720');
+  await expect(preview).toHaveAttribute('data-z', '2710');
+  const top = (await map.boundingBox())!.y;
+  await page.mouse.wheel(0, -120);
+  await checkScale(600, '1.2 km');
+  expect(await center()).toEqual(initial);
+  await expect(preview).toHaveAttribute('data-count', '72');
+  await expect(preview).toHaveAttribute('data-value', '7040');
+  await slider.click({ position: nearC });
+  expect(await center()).toEqual([4720, 2710]);
+  await expect(page.getByTestId('circle-total')).toHaveText('7,040');
+  await expect(page.getByTestId('map-loss')).toHaveCount(72);
+  await page.mouse.wheel(0, 120);
+  await checkScale(500, '1 km');
+  expect(await center()).toEqual([4720, 2710]);
+  expect((await map.boundingBox())!.y).toBeCloseTo(top, 1);
+  await expect(page.getByTestId('circle-total')).toHaveText('5,550');
+  await expect(page.getByTestId('map-loss')).toHaveCount(61);
+  await slider.press('-');
+  await checkScale(400, '800 m');
+  await slider.click({ position: nearC, modifiers: ['Alt'] });
+  expect((await center())[0]).toBeGreaterThan(4800);
+  await page.getByRole('button', { name: '目标点', exact: true }).click();
+  await slider.click({ position: nearC });
+  expect((await center())[0]).toBeGreaterThan(4800);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: '半径缩小 100 m' }).click();
+  await checkScale(300, '600 m');
+  await page.getByRole('button', { name: /恢复默认半径/ }).click();
+  await checkScale(500, '1 km');
+});
+
+test('painting adds separate paths, updates live and preserves the selection until the next click', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto('/#archive/match/10205642/timeline');
+  await page.getByTestId('view-map').click();
+  const map = page.getByTestId('loss-map');
+  const area = map.getByTestId('map-selection');
+  await expect(area).toBeVisible();
+  await map.scrollIntoViewIfNeeded();
+  const frame = (await map.getByRole('slider').boundingBox())!;
+  const move = (x: number, z: number) =>
+    page.mouse.move(
+      frame.x + (x * frame.width) / 9000,
+      frame.y + ((9000 - z) * frame.height) / 10500,
+    );
+  await move(2000, 2710);
+  await page.mouse.down();
+  await move(7500, 2710);
+  await expect(area).toHaveAttribute('data-strokes', '1');
+  const cost = Number(await area.getAttribute('data-value'));
+  expect(cost).toBeGreaterThanOrEqual(5550);
+  await move(2000, 2710);
+  await page.mouse.up();
+  await expect(area).toHaveAttribute('data-value', String(cost));
+  await move(5200, 900);
+  await page.mouse.down();
+  await move(6200, 900);
+  await page.mouse.up();
+  await expect(area).toHaveAttribute('data-strokes', '2');
+  const combined = Number(await area.getAttribute('data-value'));
+  expect(combined).toBeGreaterThan(cost);
+  await expect(page.getByTestId('map-loss')).toHaveCount(
+    Number(await area.getAttribute('data-count')),
+  );
+  await page.mouse.wheel(0, -100);
+  await expect(area).toHaveAttribute('data-radius', '600');
+  expect(Number(await area.getAttribute('data-value'))).toBeGreaterThan(combined);
+  await page.getByTestId('view-life').click();
+  await page.getByTestId('view-map').click();
+  await expect(area).toHaveAttribute('data-strokes', '2');
+  await expect(area).toHaveAttribute('data-radius', '600');
+  await map.locator('[data-objective="C"]').click();
+  await expect(map.getByTestId('map-radius')).toBeVisible();
+  await expect(area).toHaveAttribute('data-value', '7040');
+});
+
 test('mobile recovery is visible and copies the complete local game folder without exposing a username', async ({
   page,
 }) => {
@@ -151,8 +358,12 @@ test.describe('touch interaction and sticky time labels', () => {
     await page.goto('/#archive/match/10006426/timeline');
     await page.getByTestId('view-map').tap();
     const map = page.getByTestId('loss-map');
-    await map.locator('[data-cell="I5"]').tap();
-    await expect(map.getByRole('slider')).toHaveAttribute('aria-valuetext', /I5.*9,710/);
+    await page.locator('[data-cell="I5"]').tap();
+    await expect(map.getByRole('slider')).toHaveAttribute('aria-valuetext', /I5.*12,030/);
+    await map.tap({ position: { x: 19, y: 30 } });
+    await expect(map.getByTestId('map-selection')).toHaveAttribute('data-value', '0');
+    await page.getByTestId('map-active').tap();
+    await expect(page.getByRole('dialog')).toContainText('No losses in this circle');
     await expect(map.getByTestId('map-hover')).toHaveCount(0);
   });
 });

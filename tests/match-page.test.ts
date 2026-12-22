@@ -7,6 +7,7 @@ import { parseMatchPage } from '../apps/server/src/network/match-page';
 import { TrackerService } from '../apps/server/src/players/tracker';
 import { Analyzer } from '../apps/server/src/players/analyzer';
 import { StatusService } from '../apps/server/src/network/status';
+import { availableHealthResponse } from './health-fixture';
 
 const id = '9227650';
 const capturedHtml = readFileSync(
@@ -207,7 +208,7 @@ describe('BATrace match detail health', () => {
     let mode: 'fallback' | 'down' | 'api' = 'fallback';
     const fetchImpl = vi.fn<typeof fetch>(async (url) => {
       if (String(url).endsWith(pagePath) && mode === 'fallback') return new Response(capturedHtml);
-      if (mode === 'api') return Response.json(capturedData);
+      if (mode === 'api') return availableHealthResponse(String(url), capturedData);
       return new Response('<html>Sorry, you have been blocked</html>', {
         status: 403,
         headers: { server: 'cloudflare', 'cf-ray': 'match-health-ray' },
@@ -220,7 +221,9 @@ describe('BATrace match detail health', () => {
     const statuses = new StatusService(db, client);
     const first = await statuses.probe();
     expect(first.state).toBe('partial');
-    expect(first.checks).toHaveLength(5);
+    expect(
+      first.checks.filter((check) => !check.endpoint && !check.path.startsWith('/api/analysis/')),
+    ).toHaveLength(5);
     expect(first.checks.find((check) => check.path === apiPath)).toMatchObject({
       ok: false,
       status: 403,

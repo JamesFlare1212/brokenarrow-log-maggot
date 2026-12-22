@@ -1,4 +1,4 @@
-import { detailShapeClasses, controlShapeClasses } from '@/lib/surfaces';
+import { detailShapeClasses, controlShapeClasses, joinedSurfaceClasses } from '@/lib/surfaces';
 import { Separator } from '@/components/ui/separator';
 import {
   InputGroup,
@@ -10,6 +10,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import {
   Card as ReplayCard,
+  cardControlInsets,
   CardHeader,
   CardTitle,
   CardContent,
@@ -42,8 +43,10 @@ const replayPlayClasses = cn(
   controlShapeClasses,
   'replay-play [.replay-grid_&]:w-full [.replay-grid_&]:flex-col [.replay-grid_&]:items-stretch [.replay-grid_&]:gap-0 [.replay-grid_&]:rounded-[calc(var(--radius-panel)-var(--frame-stroke))] [.replay-grid_&]:border-0 [.replay-grid_&]:focus-visible:inset-ring-2 [.replay-grid_&]:focus-visible:inset-ring-ring flex h-auto min-w-0 flex-1 items-center justify-start gap-4 p-0 text-left',
 );
-const replayThumbnailClasses =
-  'replay-thumbnail [.replay-list:not(.replay-grid)_&]:self-stretch [.replay-grid_&]:w-full [.replay-grid_&]:min-w-0 [.replay-grid_&>svg]:size-8 [.replay-grid_&>svg]:text-muted-foreground relative flex w-24 min-w-24 aspect-video items-center justify-center gap-2 [--duration-inset:--spacing(1)] rounded-[calc(var(--radius-detail)+var(--duration-inset))] [corner-shape:squircle] bg-muted [.replay-list:not(.replay-grid)_&]:rounded-s-[calc(var(--radius-control)-var(--frame-stroke))] [.replay-grid_&]:rounded-t-none';
+const replayThumbnailClasses = cn(
+  joinedSurfaceClasses,
+  'replay-thumbnail [.replay-list:not(.replay-grid)_&]:self-stretch [.replay-grid_&]:w-full [.replay-grid_&]:min-w-0 [.replay-grid_&>svg]:size-8 [.replay-grid_&>svg]:text-muted-foreground relative flex w-24 min-w-24 aspect-video items-center justify-center gap-2 [--duration-inset:--spacing(1)] rounded-[calc(var(--radius-detail)+var(--duration-inset))] [corner-shape:squircle] bg-muted',
+);
 
 function ReplaySurface({
   view,
@@ -78,7 +81,10 @@ function ReplaySkeleton({ view }: { view: 'grid' | 'list' }) {
     >
       <ReplaySurface view={view} title="">
         <div className={replayPlayClasses}>
-          <Skeleton className={replayThumbnailClasses} />
+          <Skeleton
+            data-joined={view === 'grid' ? 'top' : 'start'}
+            className={replayThumbnailClasses}
+          />
           <div className="replay-description [.replay-grid_&]:px-(--card-text-inset) [.replay-grid_&]:py-(--card-block-inset) [&_strong]:max-w-full [&_strong]:flex-wrap [&_strong]:flex [&_strong]:items-center [&_strong]:gap-2 [&_small]:whitespace-normal [&_small]:text-muted-foreground [&_small]:text-[0.75rem] flex min-w-0 flex-col items-start gap-1.5 flex-1 [.replay-list:not(.replay-grid)_&]:grid [.replay-list:not(.replay-grid)_&]:grid-cols-[minmax(0,_1fr)_auto] [.replay-list:not(.replay-grid)_&]:items-center [.replay-list:not(.replay-grid)_&>strong]:[grid-area:1_/_1] workspace-max-36:[.replay-list:not(.replay-grid)_&]:flex workspace-max-36:[.replay-list:not(.replay-grid)_&]:flex-col workspace-max-36:[.replay-list:not(.replay-grid)_&]:items-start">
             <strong>
               <Skeleton className="h-5 w-32 max-w-full" />
@@ -148,74 +154,90 @@ export function ReplaysPanel() {
             )}
           </CardMedia>
         </ReplayCard>
-        <Card title={t('recordingBehavior')} className="recording-status-card">
-          <div className="recording-controls flex flex-col gap-4">
-            <Toggle
-              id="auto-record"
-              label={t('autoRecord')}
-              labelClickable={false}
-              disabled={!canRecord}
-              checked={state.config.replayEnabled}
-              onChange={(value) => void patchConfig({ replayEnabled: value }).catch(() => {})}
-            />
-            {['starting', 'recording', 'stopping'].includes(recording.phase) && (
-              <div
-                role="status"
-                className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
-              >
-                <span>
-                  {t(
-                    recording.phase === 'starting'
-                      ? 'starting'
-                      : recording.phase === 'stopping'
-                        ? 'stopping'
-                        : 'recording',
-                  )}
-                </span>
-                {recording.phase === 'recording' && (
+        <ReplayCard
+          className={cn(cardControlInsets, 'recording-status-card')}
+          aria-label={t('recordingBehavior')}
+        >
+          <CardHeader>
+            <CardTitle role="heading" aria-level={2}>
+              {t('recordingBehavior')}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex min-w-0 flex-1 flex-col gap-4">
+            <div className="recording-controls my-auto flex flex-col gap-4">
+              <Toggle
+                id="auto-record"
+                label={t('autoRecord')}
+                labelClickable={false}
+                disabled={!canRecord}
+                checked={state.config.replayEnabled}
+                onChange={(value) => void patchConfig({ replayEnabled: value }).catch(() => {})}
+              />
+              {['starting', 'recording', 'stopping'].includes(recording.phase) && (
+                <div
+                  role="status"
+                  className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
+                >
                   <span>
-                    {formatDuration(recording.seconds)}
-                    {recording.codec && <> · {RECORDING_CODEC_LABELS[recording.codec]}</>}
+                    {t(
+                      recording.phase === 'starting'
+                        ? 'starting'
+                        : recording.phase === 'stopping'
+                          ? 'stopping'
+                          : 'recording',
+                    )}
                   </span>
-                )}
-              </div>
-            )}
-            <Button onClick={() => openModal({ type: 'recordingSettings' })}>
-              <Icon icon={faSliders} size={16} aria-hidden="true" />
-              {t('recordingSettings')}
-            </Button>
-          </div>
-          <Separator />
-          <footer className="replay-directory flex min-w-0 flex-col gap-2 [&_input]:min-w-0">
-            <Field id="replay-dir-readonly" label={t('saveDirectory')}>
-              <InputGroup>
-                <InputGroupInput
-                  id="replay-dir-readonly"
-                  value={state.config.replaySaveDir || t('defaultDirectory')}
-                  readOnly
-                />
-                <InputGroupAddon align="inline-end">
-                  <InputGroupButton
-                    size="icon-sm"
-                    aria-label={t('folder')}
-                    disabled={!access.method('replays.open')}
-                    onClick={openDirectory}
-                  >
-                    <Icon icon={faFolderOpen} />
-                  </InputGroupButton>
-                </InputGroupAddon>
-              </InputGroup>
-            </Field>
-          </footer>
-        </Card>
+                  {recording.phase === 'recording' && (
+                    <span>
+                      {formatDuration(recording.seconds)}
+                      {recording.codec && <> · {RECORDING_CODEC_LABELS[recording.codec]}</>}
+                    </span>
+                  )}
+                </div>
+              )}
+              <Button onClick={() => openModal({ type: 'recordingSettings' })}>
+                <Icon icon={faSliders} size={16} aria-hidden="true" />
+                {t('recordingSettings')}
+              </Button>
+            </div>
+            <Separator />
+            <footer className="replay-directory flex min-w-0 flex-col gap-2 [&_input]:min-w-0">
+              <Field id="replay-dir-readonly" label={t('saveDirectory')}>
+                <InputGroup>
+                  <InputGroupInput
+                    id="replay-dir-readonly"
+                    className="not-focus:text-ellipsis not-focus:text-left not-focus:[direction:rtl]"
+                    title={state.config.replaySaveDir || t('defaultDirectory')}
+                    value={state.config.replaySaveDir || t('defaultDirectory')}
+                    readOnly
+                  />
+                  <InputGroupAddon align="inline-end">
+                    <InputGroupButton
+                      size="icon-sm"
+                      aria-label={t('folder')}
+                      disabled={!access.method('replays.open')}
+                      onClick={openDirectory}
+                    >
+                      <Icon icon={faFolderOpen} />
+                    </InputGroupButton>
+                  </InputGroupAddon>
+                </InputGroup>
+              </Field>
+            </footer>
+          </CardContent>
+        </ReplayCard>
       </div>
       <Card
         title={t('recordingLibrary')}
         className="replay-library min-w-0"
         description={
           <span className="inline-flex items-center gap-2">
-            {t('storageUsed')}
-            {loading ? <Skeleton className="h-4 w-16" aria-hidden="true" /> : formatSize(total)}
+            <span>{t('storageUsed')}</span>
+            {loading ? (
+              <Skeleton className="h-4 w-16" aria-hidden="true" />
+            ) : (
+              <span>{formatSize(total)}</span>
+            )}
           </span>
         }
         actions={
@@ -338,7 +360,11 @@ export function ReplaysPanel() {
                       openModal({ type: 'replay', id: r.id, title: r.map || r.uploaderName })
                     }
                   >
-                    <span className={replayThumbnailClasses} aria-hidden="true">
+                    <span
+                      data-joined={view === 'grid' ? 'top' : 'start'}
+                      className={replayThumbnailClasses}
+                      aria-hidden="true"
+                    >
                       <Play size={18} />
                       <span
                         className={cn(

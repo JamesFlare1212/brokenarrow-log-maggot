@@ -24,7 +24,7 @@ function ArchiveTeamTitle({ team, localTeam }: { team: TeamId; localTeam?: TeamI
     <h4 className="archive-card-team-title flex items-center gap-2 mb-2.5 text-muted-foreground text-[0.875rem] font-semibold [&>span:last-child]:wrap-anywhere">
       {(team === 0 || team === 1) && (
         <span
-          className="team-indicator w-0.75 h-3.5 shrink-0 rounded-sm bg-info [.team-1_&]:bg-[oklch(from_var(--info)_l_c_25)]"
+          className="team-indicator w-0.75 h-3.5 shrink-0 rounded-full bg-info [.team-1_&]:bg-[oklch(from_var(--info)_l_c_25)]"
           aria-hidden="true"
         />
       )}

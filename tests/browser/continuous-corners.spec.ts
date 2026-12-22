@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { expectCorners } from './corner-geometry';
+import { expectCorners, expectPanelHeader } from './corner-geometry';
 
 async function surface(node: Locator, radius: number) {
   await expect(node).toHaveCSS('corner-shape', 'superellipse(2)');
@@ -68,6 +68,20 @@ for (const touch of [false, true]) {
       await expect(root.getByTestId('force-chart')).toBeVisible();
       await expect.poll(() => toolbar(root)).toEqual(before);
       await surface(root.getByTestId('moment').first(), 27);
+      const checkMoment = async () => {
+        if (!touch) {
+          const divider = (id: string) =>
+            root.getByTestId(id).evaluate((node) => node.getBoundingClientRect().bottom);
+          expect(await divider('moment-header')).toBeCloseTo(await divider('selected-moment'), 1);
+        }
+        await expectCorners(
+          root.getByTestId('moment-list').locator('[aria-pressed=true]'),
+          '[data-slot=card]',
+          ['BottomLeft', 'BottomRight'],
+          0.5,
+        );
+      };
+      await checkMoment();
       const loss = root.getByTestId('timeline-death-row').first();
       await expectCorners(loss.getByTestId('timeline-target'), '[data-testid=timeline-death-row]', [
         'TopLeft',
@@ -81,8 +95,11 @@ for (const touch of [false, true]) {
       await surface(top, 27);
       await top.click();
       const dialog = page.getByRole('dialog');
-      await surface(dialog, 36);
+      await expectPanelHeader(dialog, page.viewportSize()!.width);
+      await expect(dialog.locator('[data-slot=dialog-header] button')).toHaveCount(1);
+      await expect(dialog.locator('.dialog-body [data-slot=card]')).toHaveCount(0);
       await surface(dialog.getByTestId('net-equation'), 18);
+      await surface(dialog.getByTestId('unit-loadout').getByRole('list'), 18);
       await page.keyboard.press('Escape');
       await expect(dialog).toBeHidden();
       await root.getByTestId('view-scatter').click();
@@ -93,6 +110,10 @@ for (const touch of [false, true]) {
       await surface(root.getByTestId('kill-attacker').first(), 27);
       await surface(root.getByTestId('kill-detail').first(), 27);
       await root.getByTestId('view-overview').click();
+      const last = root.getByTestId('moment').last();
+      await last.press('Enter');
+      await expect(last).toBeFocused();
+      await checkMoment();
       await root
         .getByTestId('moment')
         .filter({ hasText: 'happy8chimi' })
@@ -135,6 +156,11 @@ for (const touch of [false, true]) {
       await page.getByRole('button', { name: /^(收录对局|Add match)$/ }).click();
       const dialog = page.getByRole('dialog');
       await surface(dialog, touch ? 32 : 36);
+      await expectCorners(
+        dialog.locator('[data-slot=dialog-header] button').last(),
+        '[role=dialog]',
+        ['TopRight'],
+      );
       const cancel = dialog.locator('[data-slot=dialog-actions] button').last();
       await expectCorners(cancel, '[role=dialog]', ['BottomRight']);
       await dialog.locator('#match-id').fill('abc');
@@ -195,6 +221,12 @@ for (const scale of [1.25, 1.5, 1.75]) {
           'TopRight',
           'BottomRight',
         ]);
+        await page.goto('/#settings/connection');
+        await expectCorners(
+          page.locator('[data-slot=input-group]:has(#settings-decks)'),
+          '[data-slot=card]',
+          ['BottomLeft', 'BottomRight'],
+        );
         await page.goto('/#bans');
         await expectCorners(page.locator('.bans-table'), '.data-table-surface', [
           'TopLeft',

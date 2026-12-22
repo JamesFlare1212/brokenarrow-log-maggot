@@ -24,9 +24,11 @@ import {
   DropdownMenuRadioItem,
 } from '@/components/ui/dropdown-menu';
 import { useI18n } from '@/hooks/useI18n';
+import { chartMarkShapeClasses } from '@/lib/surfaces';
 import { cn } from '@/lib/utils';
 import { UnitSilhouette } from './UnitSilhouette';
 import type { ScaleMode } from './scales';
+import { defaultLossRadius, type MapSelection } from './density';
 import { ReplayContext } from './replay-context';
 import {
   clock,
@@ -68,12 +70,13 @@ function useViewPreferences() {
   return {
     grouped: useState(true),
     metric: useState<'value' | 'change' | 'difference'>('value'),
-    lifePosition: useRef({ key: '', selected: null as string | null, page: 1, scroll: 0 }),
+    lifePosition: useState({ key: '', selected: null as string | null, index: 0 }),
     reportPosition: useRef({ key: '', selected: null as string | null, scroll: 0, size: 48 }),
-    area: useState(''),
+    area: useState<MapSelection | null>(null),
+    mapRadius: useState(defaultLossRadius),
+    scopedArea: useState<MapSelection | null>(null),
     lifeSort: useState('deploy'),
     lifeState: useState('all'),
-    lifeExpanded: useState(false),
     tradeMetric: useState<TradeMetric>('kills'),
     zeroGroup: useState<string | null>(null),
     scatterOnly: useState(false),
@@ -83,7 +86,7 @@ function useViewPreferences() {
     reportKills: useState(false),
     mapDomain: useState<'match' | 'selection' | null>(null),
     tracks: useState(true),
-    mapPins: useState(false),
+    mapPins: useState(true),
     mapMode: useState<'space' | 'time'>('space'),
     mapWindow: useState(''),
     lossStep: useState(0),
@@ -160,6 +163,7 @@ export function useReplayState(data: TimelineData) {
   };
   const showLosses = (label: string, ids: string[], period: TimeRange, unit?: Unit) => {
     prefs.mapMode[1]('space');
+    prefs.scopedArea[1](null);
     prefs.mapWindow[1]('');
     prefs.mapHeat[1](true);
     link({
@@ -189,7 +193,6 @@ export function useReplayState(data: TimelineData) {
   const locate = (unit: Unit, target: View, period: TimeRange) => {
     prefs.zeroGroup[1](null);
     if (target === 'map' && unit.death !== null) {
-      prefs.area[1]('');
       showLosses(
         unit.unit + ' · ' + clock(unit.death),
         [unit.id],
@@ -299,7 +302,7 @@ export function TeamDot({ team }: { team: number }) {
       aria-hidden="true"
       className={cn(
         'inline-block size-2 shrink-0',
-        team === 0 ? 'rounded-full' : 'rotate-45 rounded-[1px]',
+        team === 0 ? 'rounded-full' : [chartMarkShapeClasses, 'rotate-45'],
       )}
       style={{ background: ink(team) }}
     />

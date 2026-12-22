@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
-import { expectCorners } from './corner-geometry';
+import { expectCorners, expectSettingsContentEdge, expectSettingsFrame } from './corner-geometry';
 
 for (const [width, height] of [
   [1280, 850],
@@ -49,11 +49,17 @@ for (const [width, height] of [
       0.05,
       'round',
     );
-    await expect(
-      page
-        .locator('[aria-labelledby=appearance-elo-heading] [data-slot=toggle-group-item]')
-        .first(),
-    ).toHaveCSS('border-top-left-radius', '36px');
+    const settings = page.locator('.settings-page');
+    await expectSettingsFrame(settings, width);
+    const elo = settings.locator(
+      '[aria-labelledby=appearance-elo-heading] [data-slot=toggle-group-item]',
+    );
+    await expect(elo.first()).toHaveCSS('border-top-left-radius', '36px');
+    await settings.getByRole('tabpanel').evaluate((panel) => {
+      panel.scrollTop = panel.scrollHeight;
+    });
+    await expectSettingsContentEdge(elo.last(), 'right');
+    await expectSettingsContentEdge(elo.first(), 'left');
     await expect(page.locator('.appearance-theme-card').first()).toHaveCSS('border-radius', '36px');
     await page.goto('/#settings/general');
     await page.locator('#settings-language').press('Enter');

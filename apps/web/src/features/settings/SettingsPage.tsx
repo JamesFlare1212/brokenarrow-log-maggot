@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, Menu, X } from 'lucide-react';
 import { useApp } from '@/app/state';
 import { Button, Dialog, DialogActions, Notice } from '@/components/ui';
-import { Dialog as Modal, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Dialog as Modal, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { useI18n } from '@/hooks/useI18n';
@@ -113,7 +113,7 @@ export function SettingsPage() {
       }}
     >
       <DialogContent
-        variant="settings"
+        variant="workspace"
         showCloseButton={false}
         initialFocus="content"
         aria-describedby={undefined}
@@ -151,7 +151,7 @@ export function SettingsPage() {
             search={search}
             show={showMenu}
           />
-          <header className="settings-page-toolbar flex h-[calc(var(--toolbar-height)+var(--frame-stroke))] shrink-0 items-center gap-2 border-b border-foreground/8 pr-2 pl-5 viewport-max-767:order-first viewport-max-767:pl-2">
+          <DialogHeader className="settings-page-toolbar flex-nowrap border-b border-foreground/8 md:pl-(--panel-dialog-inset) viewport-max-767:order-first">
             <Button
               size="icon"
               variant="ghost"
@@ -181,7 +181,7 @@ export function SettingsPage() {
             </div>
             <div
               role="status"
-              className="settings-save-state flex items-center gap-1.5 text-xs text-muted-foreground"
+              className="settings-save-state flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"
             >
               {status === 'saved' ? (
                 <Check aria-hidden="true" className="size-3.5" />
@@ -212,7 +212,7 @@ export function SettingsPage() {
             >
               <X />
             </Button>
-          </header>
+          </DialogHeader>
           <div
             className={cn(
               'settings-main @container/settings flex min-h-0 min-w-0 flex-1 flex-col',
@@ -235,7 +235,7 @@ export function SettingsPage() {
                 tabIndex={0}
                 keepMounted={id === 'connection'}
                 hidden={tab !== id}
-                className="settings-content min-h-0 overflow-auto overscroll-contain px-6 py-6 [scroll-padding-block:1.5rem] [&>*]:mx-auto [&>*]:max-w-172 [&>*+*]:mt-6 @max-[32rem]/settings:px-3 @max-[32rem]/settings:py-5"
+                className="settings-content dialog-body min-h-0 overflow-auto mask-[linear-gradient(transparent,black_12px,black_calc(100%-12px),transparent)] forced-colors:mask-none overscroll-contain py-(--panel-dialog-inset) ps-(--panel-dialog-inset) [scroll-padding-block:var(--panel-dialog-inset)] [&>*]:w-[calc(100cqi-2*var(--panel-dialog-inset))] [&>*+*]:mt-6"
               >
                 {content[id]}
               </TabsContent>

@@ -1,4 +1,4 @@
-import { detailShapeClasses } from '@/lib/surfaces';
+import { iconFrameShapeClasses } from '@/lib/surfaces';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
@@ -26,16 +26,16 @@ function EmptyHeader({ className, ...props }: React.ComponentProps<'div'>) {
 }
 
 const emptyMediaVariants = cva(
-  'mb-2 flex shrink-0 items-center justify-center [&_svg]:pointer-events-none [&_svg]:shrink-0',
+  'mb-2 flex size-(--icon-frame-size) shrink-0 items-center justify-center [&_svg]:pointer-events-none [&_svg]:shrink-0',
   {
     variants: {
       variant: {
         default: 'bg-transparent',
-        icon: [detailShapeClasses, 'bg-muted text-foreground'],
+        icon: [iconFrameShapeClasses, 'bg-muted text-foreground'],
       },
       size: {
-        default: "size-8 [&_svg:not([class*='size-'])]:size-4",
-        lg: "size-12 [&_svg:not([class*='size-'])]:size-5",
+        default: "[--icon-frame-size:--spacing(8)] [&_svg:not([class*='size-'])]:size-4",
+        lg: "[--icon-frame-size:--spacing(12)] [&_svg:not([class*='size-'])]:size-5",
       },
     },
     defaultVariants: {

@@ -65,5 +65,41 @@
       "fid": "10188168",
       "sha256": "4854ef7a43f68de385e43e81473be680518e6cba92041c3c89ffb4a7d8ba3b43"
     }
-  ]
+  ],
+  "health": {
+    "at": 1797893548928,
+    "statuses": {
+      "search": 200,
+      "info": 200,
+      "bans": 200,
+      "matches": 200,
+      "match": 200,
+      "user": 200,
+      "recent": 200,
+      "replay": 200,
+      "top": 200,
+      "maps": 200,
+      "sides": 200,
+      "countries": 200,
+      "specs": 200,
+      "batch": 200,
+      "fight": 200,
+      "meta": 200,
+      "trace": 200,
+      "units": 200,
+      "specializations": 200,
+      "playerAnalysis": 200,
+      "matchAnalysis": 200,
+      "mapData": 404,
+      "altSpecs": 404,
+      "board": 401,
+      "ratings": 404,
+      "individual": 400,
+      "personal": 200,
+      "market": 200,
+      "steam": 200,
+      "download": 200,
+      "archive": 200
+    }
+  }
 }

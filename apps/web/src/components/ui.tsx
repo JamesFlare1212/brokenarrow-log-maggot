@@ -222,7 +222,7 @@ export function Dialog({
       >
         <DialogContent
           className={cn(
-            "app-dialog [&>[data-slot='dialog-header']]:shrink-0 [&_[data-slot='dialog-title']]:wrap-anywhere flex flex-col gap-0 overflow-hidden p-0",
+            "app-dialog [&_[data-slot='dialog-title']]:wrap-anywhere flex flex-col gap-0 overflow-hidden p-0",
             className,
           )}
           showCloseButton={false}
@@ -230,23 +230,39 @@ export function Dialog({
           initialFocus={initialFocus}
           finalFocus="none"
         >
-          <DialogHeader className="flex-row items-center gap-2 px-4 py-2 [.panel-dialog>&]:px-[calc(var(--panel-dialog-inset)+var(--spacing))]">
+          <DialogHeader className="@container/dialog-header">
             {onBack && (
-              <Button variant="ghost" size="icon" aria-label={t('dialogBack')} onClick={onBack}>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="self-start"
+                aria-label={t('dialogBack')}
+                onClick={onBack}
+              >
                 <ArrowLeft />
               </Button>
             )}
             <DialogTitle className={cn('min-w-0 flex-1', !showHeader && 'sr-only')}>
               {title}
             </DialogTitle>
-            {headerActions}
+            {headerActions && (
+              <div
+                className={cn(
+                  'flex min-h-(--control-standard) min-w-0 flex-wrap items-center justify-end gap-2 self-start',
+                  '@max-[20rem]/dialog-header:has-[>:nth-child(2)]:order-last @max-[20rem]/dialog-header:has-[>:nth-child(2)]:basis-full',
+                  '@max-[28rem]/dialog-header:has-[>:nth-child(4)]:order-last @max-[28rem]/dialog-header:has-[>:nth-child(4)]:basis-full',
+                )}
+              >
+                {headerActions}
+              </div>
+            )}
             {dismissible && (
               <DialogClose
                 render={
                   <PrimitiveButton
                     variant="ghost"
                     size="icon"
-                    className="ml-auto"
+                    className="ml-auto self-start"
                     aria-label={t('close')}
                   />
                 }

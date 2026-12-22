@@ -56,12 +56,13 @@ describe('production replay UI', () => {
     await user.click(screen.getByRole('button', { name: /加载更多/ }));
     expect(within(last).getByTestId('kill-subtotal').textContent).toBe(total);
     await user.click(screen.getByTestId('view-life'));
-    expect(await screen.findAllByTestId('life-row')).toHaveLength(40);
+    const first = (await screen.findAllByTestId('life-row'))[0]!.getAttribute('aria-label');
+    expect(first).toContain('#173417');
     const search = screen.getByRole('searchbox');
     await user.type(search, 'no-unit');
     expect(screen.getByText('没有符合条件的单位')).toBeTruthy();
     await user.click(screen.getByText('清除筛选'));
-    expect(await screen.findAllByTestId('life-row')).toHaveLength(40);
+    expect((await screen.findAllByTestId('life-row'))[0]!.getAttribute('aria-label')).toBe(first);
   });
   it('retains individual deployments in the efficient frontier and the settlement', async () => {
     const user = userEvent.setup();

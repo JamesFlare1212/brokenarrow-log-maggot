@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import {
   ArrowLeftRight,
   ChevronRight,
@@ -9,11 +9,10 @@ import {
 } from 'lucide-react';
 import type { TimelineMoment } from '@ba/contracts';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { clock, fmt, roi, teamName, within, type TimeRange } from './model';
 import { Menu, TeamDot, useTimeline } from './presentation';
-import { MomentRow, momentListClass, momentRowClass } from './OverviewLayout';
+import { MomentsCard, MomentRow, momentListClass, momentRowClass } from './OverviewLayout';
 
 const icons = {
   'turning-point': ArrowLeftRight,
@@ -81,25 +80,28 @@ export function EventMarkers({
       (player === 'all' || m.playerId === player || m.sorties.some((u) => u.playerId === player)),
   );
   const offset = visible.findIndex((m) => m.id === active?.id);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const container = list.current;
     const selected = container?.querySelector<HTMLElement>('[aria-pressed=true]');
     if (!container || !selected) return;
-    const outer = container.getBoundingClientRect(),
-      item = selected.getBoundingClientRect();
-    if (item.top < outer.top || item.bottom > outer.bottom)
-      container.scrollTop += item.top - outer.top - 8;
+    const reveal = () => {
+      const outer = container.getBoundingClientRect();
+      const item = selected.getBoundingClientRect();
+      if (item.top < outer.top) container.scrollTop += item.top - outer.top;
+      else if (item.bottom > outer.bottom) container.scrollTop += item.bottom - outer.bottom;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(container);
+    return () => observer.disconnect();
   }, [active?.id, player, kind]);
   return (
-    <Card size="sm" className="min-w-0 gap-2.5 py-4 @[59rem]/replay:[contain:size]">
-      <div className="flex flex-wrap items-center justify-between gap-1 px-4">
-        <h3 className="flex items-center gap-2 text-base font-semibold">
-          {t('timeline.moments')}
-          <span className="min-w-[2ch] text-xs font-normal tabular-nums text-muted-foreground">
-            {visible.length}
-          </span>
-        </h3>
-        <div className="flex items-center gap-1">
+    <MomentsCard
+      count={visible.length}
+      kind={kind}
+      onKindChange={setKind}
+      controls={
+        <>
           <Menu
             className="max-w-30"
             label={t('timeline.filterPlayer')}
@@ -128,26 +130,9 @@ export function EventMarkers({
           >
             <ChevronRight />
           </Button>
-        </div>
-      </div>
-      <div
-        className="flex flex-wrap items-center gap-1 border-b border-border px-3 pb-2.5"
-        role="group"
-        aria-label={t('timeline.filterType')}
-      >
-        {['all', 'turn', 'highlight', 'loss'].map((key) => (
-          <Button
-            key={key}
-            variant={kind === key ? 'secondary' : 'ghost'}
-            size="sm"
-            className={cn('px-2.5 text-xs', kind !== key && 'text-muted-foreground')}
-            aria-pressed={kind === key}
-            onClick={() => setKind(key)}
-          >
-            {t('timeline.' + key)}
-          </Button>
-        ))}
-      </div>
+        </>
+      }
+    >
       {!full && (
         <p className="px-4 text-xs text-muted-foreground">{t('timeline.completeMoments')}</p>
       )}
@@ -230,6 +215,6 @@ export function EventMarkers({
           );
         })}
       </div>
-    </Card>
+    </MomentsCard>
   );
 }

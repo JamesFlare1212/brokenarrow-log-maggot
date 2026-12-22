@@ -4,6 +4,7 @@ import { BatraceClient } from '../apps/server/src/network/client';
 import { gameRoutes as routes, gameOrigins } from '../apps/server/src/network/game-routes';
 import { GameApi } from '../apps/server/src/network/game-api';
 import { gameStatistics } from '../apps/server/src/network/statistics';
+import { StatusService } from '../apps/server/src/network/status';
 import { Analyzer } from '../apps/server/src/players/analyzer';
 import { TraceService } from '../apps/server/src/players/traces';
 import { Database } from '../apps/server/src/storage/database';
@@ -67,6 +68,41 @@ function setup(handler?: (path: string) => Response | undefined) {
 }
 
 describe('official game service priority and fallbacks', () => {
+  it('groups real traffic by endpoint without IDs and separates missing replays from outages', async () => {
+    let broken = false;
+    const { db, client, api } = setup((path) =>
+      broken && path.includes('/user/') ? Response.json({}) : undefined,
+    );
+    const changed = vi.fn();
+    const status = new StatusService(db, client, true, changed);
+    await api.user(id);
+    await api.user('75402');
+    await api.lookup('steam:' + steam);
+    await expect(api.meta('9227650')).rejects.toThrow();
+    await expect(client.game(routes.board, 0)).rejects.toThrow();
+    expect(status.health().state).toBe('ok');
+    expect(status.health().checks.map((c) => c.endpoint)).toEqual([
+      'user',
+      'steam',
+      'meta',
+      'board',
+    ]);
+    expect(JSON.stringify(status.health())).not.toContain(steam);
+    expect(changed).toHaveBeenCalledTimes(5);
+    broken = true;
+    await expect(api.user(id, true)).rejects.toThrow();
+    expect(status.health()).toMatchObject({ state: 'partial' });
+    expect(status.health().checks[0]).toMatchObject({
+      endpoint: 'user',
+      failure: 'invalid-response',
+      status: 200,
+    });
+    await api.user('75402');
+    expect(status.health().state).toBe('partial');
+    broken = false;
+    await api.user(id, true);
+    expect(status.health().state).toBe('ok');
+  });
   it('prefers S3, coalesces reads, avoids leaking private headers and refreshes only on demand', async () => {
     const { db, fetch, api, paths } = setup();
     db.setState('privateHeaders', { 'X-Test-Private': 'private' });
@@ -235,7 +271,7 @@ describe('community flags stay separate from bans', () => {
     expect(initial).toMatchObject({
       checked: 1,
       failed: 0,
-      players: [{ name: 'Zola', count: 2, banned: false, failedAt: null }],
+      players: [{ name: 'Zola', count: 2, banned: false, encountered: true, failedAt: null }],
     });
     const checkedAt = initial.players[0]!.checkedAt;
     advance();
@@ -263,7 +299,12 @@ describe('community flags stay separate from bans', () => {
     const service = new TraceService(db, client);
     const result = await service.query({ id: '432943', sync: true });
     expect(paths()).toEqual(['/user/432943', '/api/players/432943/trace']);
-    expect(result.players[0]).toMatchObject({ count: 2, banned: false, lastEncounterAt: null });
+    expect(result.players[0]).toMatchObject({
+      count: 2,
+      banned: false,
+      encountered: false,
+      lastEncounterAt: null,
+    });
     expect(result.players[0]!.name).not.toBe('432943');
     db.saveBans([
       {
@@ -276,7 +317,14 @@ describe('community flags stay separate from bans', () => {
         encountered: false,
       },
     ]);
-    expect(service.list()[0]).toMatchObject({ count: 2, banned: true, lastEncounterAt: null });
+    expect(service.list()[0]).toMatchObject({
+      count: 2,
+      banned: true,
+      encountered: false,
+      lastEncounterAt: null,
+    });
+    db.saveBans([{ ...db.bans()[0]!, encountered: true }]);
+    expect(service.list()[0]).toMatchObject({ encountered: true, lastEncounterAt: null });
   });
   it('marks a failed first lookup unknown and rotates checks across 20 recently encountered players', async () => {
     let success = false;

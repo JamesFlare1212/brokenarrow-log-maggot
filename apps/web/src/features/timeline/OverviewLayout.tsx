@@ -1,20 +1,104 @@
 import { cn } from '@/lib/utils';
 import { contentShapeClasses } from '@/lib/surfaces';
 import type { ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useI18n } from '@/hooks/useI18n';
 import { ink, teamName } from './model';
 import { TeamDot } from './presentation';
 
-export const momentListClass =
-  'flex max-h-80 min-h-0 flex-col gap-1 overflow-y-auto overscroll-contain px-2 [scrollbar-gutter:stable] @[59rem]/replay:max-h-none @[59rem]/replay:h-0 @[59rem]/replay:flex-1';
+export const overviewGridClass =
+  'grid min-w-0 gap-3.5 text-sm @[59rem]/replay:grid-cols-[minmax(0,1fr)_minmax(19rem,29%)] @[59rem]/replay:grid-rows-[auto_1fr] @[59rem]/replay:gap-y-3';
+
+const overviewCardClass =
+  'min-w-0 gap-3 pt-4 @[59rem]/replay:row-span-2 @[59rem]/replay:grid @[59rem]/replay:grid-cols-1 @[59rem]/replay:grid-rows-subgrid';
+
+export function PlotCard({ heading, children }: { heading?: ReactNode; children: ReactNode }) {
+  const { locale } = useI18n();
+  return (
+    <Card lang={locale} className={cn(overviewCardClass, 'px-5 pb-4 @max-[34rem]/replay:px-3')}>
+      {heading}
+      <div className="flex min-w-0 flex-col gap-3 only:row-span-2">{children}</div>
+    </Card>
+  );
+}
+
+export function MomentsCard({
+  count,
+  controls,
+  kind = 'all',
+  onKindChange,
+  children,
+}: {
+  count?: number;
+  controls: ReactNode;
+  kind?: string;
+  onKindChange?: (kind: string) => void;
+  children: ReactNode;
+}) {
+  const { t } = useI18n();
+  return (
+    <Card
+      size="sm"
+      className={cn(
+        overviewCardClass,
+        '[--moment-inset:calc(var(--card-inner-radius)-var(--radius-content))] pb-(--moment-inset)',
+      )}
+    >
+      <div
+        data-testid="moment-header"
+        className="flex flex-col justify-center gap-3 border-b border-border pb-3 @[59rem]/replay:gap-3.5 @[59rem]/replay:pt-0.5 @[59rem]/replay:pb-3.5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-1 px-4">
+          <h3 className="flex items-center gap-2 text-base font-semibold">
+            {t('timeline.moments')}
+            <span className="inline-flex min-w-[2ch] items-center text-xs font-normal tabular-nums text-muted-foreground">
+              {count ?? <Skeleton className="h-3 w-[2ch]" />}
+            </span>
+          </h3>
+          <div className="flex items-center gap-1">{controls}</div>
+        </div>
+        <div
+          className="flex flex-wrap items-center gap-1 px-3"
+          role="group"
+          aria-label={t('timeline.filterType')}
+        >
+          {['all', 'turn', 'highlight', 'loss'].map((key) => (
+            <Button
+              key={key}
+              disabled={!onKindChange}
+              variant={kind === key ? 'secondary' : 'ghost'}
+              size="sm"
+              className={cn('px-2.5 text-xs', kind !== key && 'text-muted-foreground')}
+              aria-pressed={kind === key}
+              onClick={() => onKindChange?.(key)}
+            >
+              {t('timeline.' + key)}
+            </Button>
+          ))}
+        </div>
+      </div>
+      <div className="@container/moments flex min-h-0 flex-col gap-2.5 @[59rem]/replay:[contain:size]">
+        {children}
+      </div>
+    </Card>
+  );
+}
+
+export const momentListClass = cn(
+  'flex min-h-0 flex-col gap-1 overflow-y-auto overscroll-contain ps-(--moment-inset) [scrollbar-gutter:stable]',
+  '[--moment-page:--spacing(80)] [--moment-rows:4] max-h-(--moment-page)',
+  '@[59rem]/replay:[--moment-page:100%] @[59rem]/replay:[--moment-rows:7] @[59rem]/replay:flex-1',
+);
 export const contributorClass = cn(
   contentShapeClasses,
   'min-w-0 flex-[1_1_12rem] bg-foreground/[.035] px-3 py-2',
 );
 export const momentRowClass = cn(
   contentShapeClasses,
-  'grid w-full shrink-0 grid-cols-[2.8rem_minmax(0,1fr)] items-start gap-2.5 border p-2.5 text-left',
+  'grid w-[calc(100cqi-2*var(--moment-inset))] max-w-full shrink-0 grid-cols-[2.8rem_minmax(0,1fr)] content-center items-start gap-2.5 border px-2.5 py-1 text-left',
+  'basis-[calc((var(--moment-page)+var(--spacing))/var(--moment-rows)-var(--spacing))]',
 );
 export function MomentRow({
   time,

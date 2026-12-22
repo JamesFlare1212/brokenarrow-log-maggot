@@ -146,7 +146,7 @@ export function Contributions({ moment }: { moment: TimelineMoment }) {
       values.set(e.killer, (values.get(e.killer) ?? 0) + e.victim.cost);
   }
   const top = [...values].sort((a, b) => b[1] - a[1])[0];
-  const { rows, factors } = valueFlow(data.sorties, interval, moment.team);
+  const { rows } = valueFlow(data.sorties, interval, moment.team);
   return (
     <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border pt-3 text-xs">
       {moment.kind === 'turn' && (
@@ -167,12 +167,6 @@ export function Contributions({ moment }: { moment: TimelineMoment }) {
               <span>{row.loss ? '−' + fmt(row.loss) : '0'}</span>
               <span>{row.refund ? '−' + fmt(row.refund) : hasGaps ? '—' : '0'}</span>
             </div>
-          ))}
-          <span className="text-left font-medium">{t('timeline.net')}</span>
-          {factors.map((item) => (
-            <span key={item.key} className="font-semibold">
-              {hasGaps && item.key === 'refund' && !item.value ? '—' : signed(item.value)}
-            </span>
           ))}
         </div>
       )}

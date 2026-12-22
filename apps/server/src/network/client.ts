@@ -1,5 +1,10 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { BATRACE_API_ORIGIN, BATRACE_ORIGIN, batraceClientHeaders } from '@ba/contracts';
+import {
+  BATRACE_API_ORIGIN,
+  BATRACE_ORIGIN,
+  batraceClientHeaders,
+  healthPaths,
+} from '@ba/contracts';
 import type { ApiHealthCheck } from '@ba/contracts';
 import { object } from '@ba/shared';
 import type { Database } from '../storage/database';
@@ -13,6 +18,8 @@ interface RequestOptions {
   allowStale?: boolean;
   signal?: AbortSignal;
   health?: boolean;
+  head?: boolean;
+  endpoint?: GameRoute['endpoint'];
   service?: GameRoute['service'];
   decode?: (bytes: Buffer) => Promise<unknown>;
   timeoutMs?: number;
@@ -91,14 +98,10 @@ export class BatraceClient {
     };
   }
   private report(check: ApiHealthCheck, options: RequestOptions): void {
-    if (
-      (options.service && options.service !== 'batrace') ||
-      options.health ||
-      this.lifetime.signal.aborted ||
-      options.signal?.aborted
-    )
-      return;
-    for (const listener of this.resultListeners) listener(check);
+    if (options.health || this.lifetime.signal.aborted || options.signal?.aborted) return;
+    const { endpoint } = options;
+    const result = endpoint ? { ...check, endpoint, path: healthPaths[endpoint] } : check;
+    for (const listener of this.resultListeners) listener(result);
   }
   async get(
     path: string,
@@ -182,6 +185,7 @@ export class BatraceClient {
               : BATRACE_ORIGIN;
           const response = await this.http.fetch(origin + path, {
             headers: safeHeaders,
+            ...(options.head && { method: 'HEAD' }),
             ...(options.service && { redirect: 'error' as const }),
             signal: AbortSignal.any([
               this.lifetime.signal,
@@ -189,6 +193,19 @@ export class BatraceClient {
               ...(options.signal ? [options.signal] : []),
             ]),
           });
+          if (options.head && response.ok) {
+            await response.body?.cancel();
+            if (
+              response.status === 204 ||
+              response.headers.get('content-length') === '0' ||
+              response.headers.get('content-type')?.includes('text/html')
+            )
+              throw Object.assign(new Error('Invalid replay headers'), {
+                invalidResponse: true,
+                status: response.status,
+              });
+            return { value: null, status: response.status };
+          }
           const bytes = options.service
             ? await readResponse(response, options.decode ? 64 * 1024 ** 2 : 16 * 1024 ** 2)
             : null;
@@ -278,7 +295,7 @@ export class BatraceClient {
   game(
     route: GameRoute,
     ttl: number,
-    options: Omit<RequestOptions, 'service' | 'fallback'> = {},
+    options: Omit<RequestOptions, 'service' | 'endpoint' | 'fallback'> = {},
   ): Promise<DataResult> {
     return this.get(route.path, route.key, ttl, {
       maxAttempts: 1,
@@ -286,6 +303,7 @@ export class BatraceClient {
       invalidMessage: 'Invalid response from ' + route.service,
       ...options,
       service: route.service,
+      endpoint: route.endpoint,
     });
   }
   analysisPlayer(id: string, force = false): Promise<DataResult> {

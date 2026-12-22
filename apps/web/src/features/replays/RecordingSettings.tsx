@@ -20,6 +20,7 @@ import {
 import { FolderOpen } from 'lucide-react';
 import {
   Card,
+  cardControlInsets,
   CardHeader,
   CardTitle,
   CardDescription,
@@ -70,14 +71,14 @@ function RecordingSection({
   if (inline)
     return (
       <SettingsSection id={'settings-' + title} title={t(title)} actions={action}>
-        <div className="flex flex-col gap-3 px-4 py-3.5 [&_[data-slot=field-description]]:text-[0.8125rem] [&>[data-slot=field-group]]:gap-4">
+        <div className="flex flex-col gap-3 p-(--card-control-inset) [&_[data-slot=field-description]]:text-[0.8125rem]">
           {description && <FieldDescription>{t(description)}</FieldDescription>}
           {children}
         </div>
       </SettingsSection>
     );
   return (
-    <Card className={className}>
+    <Card className={cn(cardControlInsets, className)}>
       <CardHeader>
         <CardTitle>{t(title)}</CardTitle>
         {description && <CardDescription>{t(description)}</CardDescription>}
@@ -137,15 +138,16 @@ export function RecordingSettings({
   useEffect(() => {
     prepareField('replaySaveDir', prepareDirectory);
   }, [prepareField, prepareDirectory]);
-  const latest = useRef({ notify, t });
-  Object.assign(latest.current, { notify, t });
+  const latest = useRef({ notify, t, status: settings.status });
+  latest.current = { notify, t, status: settings.status };
   useEffect(
     () => () => {
+      if (inline && latest.current.status === 'error') return;
       void flush().then((saved) => {
         if (!saved) latest.current.notify(latest.current.t('settingsSaveFailed'), true);
       });
     },
-    [flush],
+    [flush, inline],
   );
   useEffect(() => {
     if (enable && canRecord) change({ replayEnabled: true });
@@ -236,7 +238,7 @@ export function RecordingSettings({
           </Button>
         }
       >
-        <FieldGroup className={cn(inline && 'gap-1!')}>
+        <FieldGroup className={inline ? 'gap-1' : undefined}>
           <Toggle
             id="rec-enabled"
             label={t('autoRecord')}
@@ -258,7 +260,7 @@ export function RecordingSettings({
         description="recordingCodecAutomatic"
         className="recording-video-card col-span-full"
       >
-        <FieldGroup>
+        <FieldGroup className={inline ? 'gap-4' : undefined}>
           <Field id="rec-display" label={t('display')}>
             <Select
               disabled={!canRecord}
@@ -382,7 +384,7 @@ export function RecordingSettings({
         </FieldGroup>
       </RecordingSection>
       <RecordingSection inline={inline} title="recordingSound">
-        <FieldGroup>
+        <FieldGroup className={inline ? 'gap-4' : undefined}>
           <Field id="rec-audio" label={t('audio')}>
             <Select
               disabled={!canRecord}
@@ -414,7 +416,7 @@ export function RecordingSettings({
         </FieldGroup>
       </RecordingSection>
       <RecordingSection inline={inline} title="recordingStorage">
-        <FieldGroup>
+        <FieldGroup className={inline ? 'gap-4' : undefined}>
           <Toggle
             id="rec-migrate"
             label={t('migrateFilesOnChange')}
@@ -423,10 +425,10 @@ export function RecordingSettings({
             disabled={directoryLocked}
           />
           <Field id="rec-directory" label={t('saveDirectory')}>
-            <InputGroup>
+            <InputGroup title={directoryLocked ? directory : undefined}>
               <InputGroupInput
                 id="rec-directory"
-                title={directory}
+                title={directoryLocked ? undefined : directory}
                 className="not-focus:text-ellipsis not-focus:text-left not-focus:[direction:rtl]"
                 value={directory}
                 onChange={(e) => stage({ replaySaveDir: e.target.value }, prepareDirectory)}

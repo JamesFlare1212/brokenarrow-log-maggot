@@ -5,6 +5,7 @@ import { basename, join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { gameOrigins, gameRoutes as routes } from '../apps/server/src/network/game-routes.ts';
+import { healthPaths } from '../packages/contracts/src/health.ts';
 
 const root = resolve('tests/fixtures');
 const target = join(root, 'game-api');
@@ -145,9 +146,28 @@ const top = records.get(routes.top.key)?.value;
 for (let i = 0; i < (top?.length ?? 0); i += 2)
   await capture(routes.batch(top.slice(i, i + 2).map((row) => String(row.id))));
 await capture(routes.individual);
-const { decodeReplayArchive, canDownloadReplay } = createRequire(import.meta.url)(
-  '../apps/server/dist/index.cjs',
-);
+const { decodeReplayArchive, canDownloadReplay, Database, BatraceClient, StatusService } =
+  createRequire(import.meta.url)('../apps/server/dist/index.cjs');
+async function captureHealth() {
+  const db = new Database(':memory:');
+  const client = new BatraceClient(db, { fetch }, (await read(resolve('package.json'))).version);
+  try {
+    const { at, checks } = await new StatusService(db, client).probe();
+    const statuses = {};
+    for (const check of checks) {
+      const endpoint =
+        check.endpoint ??
+        Object.keys(healthPaths).find((key) => healthPaths[key] === check.path.split('?')[0]);
+      if (endpoint && check.status !== null && (check.ok || check.failure === 'http'))
+        statuses[endpoint] = check.status;
+    }
+    if (!Object.keys(statuses).length) throw new Error('No HTTP health samples available');
+    return { at, statuses };
+  } finally {
+    await client.close();
+    db.close();
+  }
+}
 for (const fid of ids) {
   const summary = records.get(routes.replay(fid).key)?.value;
   const meta = records.get(routes.meta(fid).key)?.value;
@@ -191,6 +211,7 @@ const manifest = {
   streams: values
     .filter((record) => record.archiveSha256)
     .map((record) => ({ fid: record.key.split(':').at(-1), sha256: record.archiveSha256 })),
+  health: refresh || !existing?.health ? await captureHealth() : existing.health,
 };
 await save(join(target, 'responses.json.gz'), bytes);
 await save(manifestFile, JSON.stringify(manifest, null, 2) + '\n');

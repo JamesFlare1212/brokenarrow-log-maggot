@@ -1,6 +1,6 @@
 'use client';
 
-import { panelShapeClasses } from '@/lib/surfaces';
+import { joinedSurfaceClasses, panelShapeClasses } from '@/lib/surfaces';
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 
@@ -9,8 +9,10 @@ export const tableFrameClasses = cn(
   'min-w-0 overflow-hidden border border-border [--table-inset:var(--frame-stroke)]',
 );
 
-export const tableViewportClasses =
-  "rounded-[calc(var(--radius-panel)-var(--table-inset,0px))] [corner-shape:squircle] has-[+.table-overflow-hint]:rounded-b-none [&>[data-slot='table-container']]:overflow-visible focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring focus-visible:outline-offset-[-2px]";
+export const tableViewportClasses = cn(
+  joinedSurfaceClasses,
+  "rounded-[calc(var(--radius-panel)-var(--table-inset,0px))] [corner-shape:squircle] has-[+.table-overflow-hint]:rounded-b-none [&>[data-slot='table-container']]:overflow-visible focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring focus-visible:outline-offset-[-2px]",
+);
 
 export const dataTableFrameClasses = cn(
   tableFrameClasses,

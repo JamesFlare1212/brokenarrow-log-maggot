@@ -86,7 +86,7 @@ export function TimelineView({
           )}
           <TabsContent key={view} value={view} className="min-w-0">
             {view === 'overview' && <TimelinePlot missing={missing} />}
-            {view === 'life' && <Lifetimes />}
+            {view === 'life' && <Lifetimes scrollContainer={scrollContainer} />}
             {view === 'scatter' && <Efficiency />}
             {view === 'settlement' && <Settlement />}
             {view === 'map' && <Battlefield pending={fetching} onRetry={onRetry} />}

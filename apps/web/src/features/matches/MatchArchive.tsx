@@ -35,6 +35,7 @@ import {
   type ReactNode,
 } from 'react';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import {
   Archive as faBoxArchive,
   Plus as faPlus,
@@ -386,25 +387,11 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
           </SelectContent>
         </Select>
       </Field>
-      <ToggleGroup
-        size="lg"
-        deselectable={false}
-        variant="outline"
-        value={[outcome]}
-        onValueChange={([value]) => {
-          if (value) {
-            setOutcome(value as typeof outcome);
-            setPage(1);
-          }
-        }}
-        aria-label={t('result')}
-      >
-        {(['all', 'win', 'loss'] as const).map((value) => (
-          <ToggleGroupItem value={value} key={value}>
-            {t(value === 'all' ? 'allResults' : value === 'win' ? 'winsOnly' : 'lossesOnly')}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+      <TabsList size="lg" aria-label={t('result')} className="w-full md:w-fit">
+        <TabsTrigger value="all">{t('allResults')}</TabsTrigger>
+        <TabsTrigger value="win">{t('winsOnly')}</TabsTrigger>
+        <TabsTrigger value="loss">{t('lossesOnly')}</TabsTrigger>
+      </TabsList>
       <Toggle
         id="archive-hide-unknown"
         label={t('hideUnknownResults')}
@@ -424,11 +411,18 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
   );
   return (
     <>
-      <section
+      <Tabs
+        render={<section ref={panel} />}
+        value={outcome}
+        onValueChange={(value) => {
+          if (value === 'all' || value === 'win' || value === 'loss') {
+            setOutcome(value);
+            setPage(1);
+          }
+        }}
         className="archive-panel mx-auto flex min-h-0 w-full max-w-360 flex-1 flex-col gap-3.5 p-6 viewport-max-767:p-5"
         aria-label={t('archive')}
         hidden={Boolean(detailId)}
-        ref={panel}
         tabIndex={-1}
       >
         <div
@@ -456,6 +450,7 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
                   </Badge>
                 </Button>
                 <PopoverContent
+                  keepMounted
                   align="start"
                   className="archive-filter-popover w-80 max-w-[calc(100vw-2rem)]"
                 >
@@ -510,93 +505,95 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
             {!compact && addButton}
           </div>
         </div>
-        {matches.error && <Notice error>{matches.error}</Notice>}
-        {view === 'grid' ? (
-          <div
-            className="archive-grid-viewport flex-1 min-h-0 overflow-auto [scrollbar-gutter:stable] [scroll-padding-block:var(--scroll-fade-size,_1rem)] p-1 scroll-fade scroll-fade-4"
-            ref={table}
-            tabIndex={0}
-            aria-busy={matches.pending}
-          >
-            {dataTable.getRowModel().rows.length ? (
-              <Tooltip delay={400} type="description">
-                <ul
-                  className="archive-grid grid grid-cols-[repeat(auto-fill,_minmax(min(100%,_25rem),_1fr))] [align-items:start] gap-4 [&>li]:min-w-0"
-                  aria-label={t('archive')}
-                >
-                  {dataTable.getRowModel().rows.map((row) => (
-                    <li
-                      key={row.id}
-                      className="[content-visibility:auto] [contain-intrinsic-block-size:auto_22rem]"
-                    >
-                      {loading ? (
-                        <MatchArchiveCardSkeleton match={row.original} />
-                      ) : (
-                        <MatchArchiveCard
-                          match={row.original}
-                          onOpen={openMatch}
-                          openModal={openModal}
-                        />
-                      )}
-                    </li>
-                  ))}
-                </ul>
-                <TooltipContent>{t('ELO')}</TooltipContent>
-              </Tooltip>
-            ) : loading ? (
-              <>
-                <LoadingStatus />
-                <ul
-                  className="archive-grid grid grid-cols-[repeat(auto-fill,_minmax(min(100%,_25rem),_1fr))] [align-items:start] gap-4 [&>li]:min-w-0"
-                  aria-label={t('archive')}
-                  aria-busy="true"
-                >
-                  {Array.from({ length: 6 }, (_, index) => (
-                    <li key={index}>
-                      <MatchArchiveCardSkeleton />
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : (
-              empty
-            )}
-          </div>
-        ) : (
-          <div className={dataTableFrameClasses}>
-            <ArchiveTableHints>
-              <DataTable
-                table={dataTable}
-                label={t('archive')}
-                pending={matches.pending || loading}
-                loading={loading}
-                loadingRows={dataTable.getRowModel().rows.length || PAGE_SIZE}
-                scrollRef={table}
-                className="archive-table [&_table]:table-fixed"
-                fillColumn="map"
-                empty={empty}
-                onRowOpen={openMatch}
-              />
-            </ArchiveTableHints>
-            <OverflowHint viewport={table} />
-          </div>
-        )}
-        <div
-          className={cn(
-            "results-pagination shrink-0 mt-auto [&_[data-slot='pagination']]:py-0.5",
-            gridEdgeSpacing,
+        <TabsContent value={outcome} className="flex min-h-0 min-w-0 flex-col gap-3.5">
+          {matches.error && <Notice error>{matches.error}</Notice>}
+          {view === 'grid' ? (
+            <div
+              className="archive-grid-viewport flex-1 min-h-0 overflow-auto [scrollbar-gutter:stable] [scroll-padding-block:var(--scroll-fade-size,_1rem)] p-1 scroll-fade scroll-fade-4"
+              ref={table}
+              tabIndex={0}
+              aria-busy={matches.pending}
+            >
+              {dataTable.getRowModel().rows.length ? (
+                <Tooltip delay={400} type="description">
+                  <ul
+                    className="archive-grid grid grid-cols-[repeat(auto-fill,_minmax(min(100%,_25rem),_1fr))] [align-items:start] gap-4 [&>li]:min-w-0"
+                    aria-label={t('archive')}
+                  >
+                    {dataTable.getRowModel().rows.map((row) => (
+                      <li
+                        key={row.id}
+                        className="[content-visibility:auto] [contain-intrinsic-block-size:auto_22rem]"
+                      >
+                        {loading ? (
+                          <MatchArchiveCardSkeleton match={row.original} />
+                        ) : (
+                          <MatchArchiveCard
+                            match={row.original}
+                            onOpen={openMatch}
+                            openModal={openModal}
+                          />
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  <TooltipContent>{t('ELO')}</TooltipContent>
+                </Tooltip>
+              ) : loading ? (
+                <>
+                  <LoadingStatus />
+                  <ul
+                    className="archive-grid grid grid-cols-[repeat(auto-fill,_minmax(min(100%,_25rem),_1fr))] [align-items:start] gap-4 [&>li]:min-w-0"
+                    aria-label={t('archive')}
+                    aria-busy="true"
+                  >
+                    {Array.from({ length: 6 }, (_, index) => (
+                      <li key={index}>
+                        <MatchArchiveCardSkeleton />
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                empty
+              )}
+            </div>
+          ) : (
+            <div className={dataTableFrameClasses}>
+              <ArchiveTableHints>
+                <DataTable
+                  table={dataTable}
+                  label={t('archive')}
+                  pending={matches.pending || loading}
+                  loading={loading}
+                  loadingRows={dataTable.getRowModel().rows.length || PAGE_SIZE}
+                  scrollRef={table}
+                  className="archive-table [&_table]:table-fixed"
+                  fillColumn="map"
+                  empty={empty}
+                  onRowOpen={openMatch}
+                />
+              </ArchiveTableHints>
+              <OverflowHint viewport={table} />
+            </div>
           )}
-        >
-          <Pagination
-            page={currentPage}
-            pageSize={PAGE_SIZE}
-            total={filtered.length}
-            label={t('archivePagination')}
-            onPageChange={(value) => dataTable.setPageIndex(value - 1)}
-            showSinglePage
-            pending={loading}
-          />
-        </div>
+          <div
+            className={cn(
+              "results-pagination shrink-0 mt-auto [&_[data-slot='pagination']]:py-0.5",
+              gridEdgeSpacing,
+            )}
+          >
+            <Pagination
+              page={currentPage}
+              pageSize={PAGE_SIZE}
+              total={filtered.length}
+              label={t('archivePagination')}
+              onPageChange={(value) => dataTable.setPageIndex(value - 1)}
+              showSinglePage
+              pending={loading}
+            />
+          </div>
+        </TabsContent>
         <Dialog
           open={addDialog}
           initialFocus="#match-id"
@@ -683,7 +680,7 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
             </DialogActions>
           </form>
         </Dialog>
-      </section>
+      </Tabs>
       {detailId && (
         <div
           className="match-detail-page flex-1 min-h-0 overflow-auto px-6 [scrollbar-gutter:stable] viewport-max-767:px-5"

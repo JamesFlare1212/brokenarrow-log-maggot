@@ -2,6 +2,34 @@ import { expect, test } from '@playwright/test';
 import type { ApiHealth, Bootstrap, Locale } from '@ba/contracts';
 import { translate } from '../../apps/web/src/hooks/useI18n';
 
+test('the API popover separates replay hosts and recorded fallback errors from live health', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1077, height: 800 });
+  await page.goto('/#archive/match/10205642');
+  const trigger = page.locator('.topbar-health [data-slot=popover-trigger]');
+  await expect(trigger).toContainText('离线样本');
+  await trigger.click();
+  const popover = page.locator('[data-slot=popover-content]:has(.health-checks)');
+  const matches = popover.locator('[data-service="matches"]');
+  await matches.locator('summary').press('Enter');
+  await expect(matches.locator('li')).toHaveCount(5);
+  await expect(matches.getByText('/replay/{id}/meta')).toBeVisible();
+  await expect(matches.locator('li').filter({ hasText: '主站' })).toContainText('HTTP 200');
+  await expect(matches.locator('li').filter({ hasText: 'R2' })).toContainText('已收录');
+  const backup = popover.locator('[data-service="compatibility"]');
+  await backup.locator('summary').press('Space');
+  await expect(backup.getByText('HTTP 401')).toBeVisible();
+  await expect(popover).not.toContainText(/\d+ ms/);
+  const refresh = popover.getByRole('button');
+  await expect(refresh).toBeInViewport();
+  await refresh.click();
+  await expect(refresh).toBeEnabled();
+  await expect(trigger).toContainText('离线样本');
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+});
+
 for (const lang of ['zh', 'en'] satisfies Locale[]) {
   test.describe(lang, () => {
     test.use({ locale: lang === 'zh' ? 'zh-CN' : 'en-US' });
@@ -19,6 +47,7 @@ for (const lang of ['zh', 'en'] satisfies Locale[]) {
           const response = await route.fetch();
           const { value }: { value: Bootstrap } = await response.json();
           value.config.lang = lang;
+          value.health = { state: 'unknown', at: 0, checks: [] };
           return route.fulfill({ json: { value } });
         }
         if (method === 'api.health') {

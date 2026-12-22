@@ -26,7 +26,7 @@ import { useApp } from './state';
 import { PanelVisibility } from './panel-visibility';
 import { useI18n } from '../hooks/useI18n';
 import { Button, Notice } from '../components/ui';
-import { BatraceStatus } from '../components/BatraceStatus';
+import { ApiStatus } from '../components/ApiStatus';
 import { PageToolbar } from '../components/PageToolbar';
 import {
   Sidebar,
@@ -205,7 +205,7 @@ export function App() {
       onWidthChange={(sidebarWidth) => settings.change({ sidebarWidth })}
       open={!collapsed}
       onOpenChange={(open) => settings.change({ sidebarCollapsed: !open })}
-      className="app-shell h-[100svh] min-h-0 overflow-hidden [&_[data-slot='sidebar-inset']]:m-0! [&_[data-slot='sidebar-inset']]:rounded-none! [&_[data-slot='sidebar-inset']]:shadow-none [&_[data-slot='sidebar-container']]:py-0"
+      className="app-shell h-[100svh] min-h-0 overflow-hidden [&_[data-slot='sidebar-container']]:py-0"
       data-ready="true"
     >
       <a
@@ -240,6 +240,7 @@ export function App() {
         </SidebarFooter>
       </Sidebar>
       <SidebarInset
+        flush
         className="workspace flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden @container/workspace"
         aria-label={title}
       >
@@ -271,7 +272,7 @@ export function App() {
               <div ref={setArchiveActionsHost} className="flex items-center empty:hidden" />
             )}
             <div className="topbar-health flex items-center gap-2 viewport-max-767:hidden workspace-max-48:hidden">
-              <BatraceStatus
+              <ApiStatus
                 health={state.health}
                 onCheck={() => api.invoke('api.health', { force: true })}
               />

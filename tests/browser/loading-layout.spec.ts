@@ -245,7 +245,8 @@ test('keeps the real terrain visible while the larger stream is pending and pres
     page.getByTestId('unit-record').locator('svg[data-icon="RuSu57Icon"]').first(),
   ).toBeVisible();
   const options = page.getByTestId('unit-loadout');
-  await options.locator('summary').click();
+  await expect(options.getByRole('listitem')).toHaveCount(2);
+  await expect(options.getByRole('button', { name: /参考加价/ })).toContainText('+170');
   await expect(options).toContainText('前弹舱');
   await expect(options).toContainText('Kh-58UShK');
   await expect(options.locator('svg[data-icon="WeaponKab500Icon"]')).toBeVisible();
@@ -263,16 +264,32 @@ for (const width of [390, 1077, 1440]) {
       await page.goto('/#bans');
       const wrap = page.locator('.bans-table');
       await expect(wrap.locator('[data-slot=skeleton]').first()).toBeVisible();
+      await expect(wrap.getByRole('columnheader')).toHaveText([
+        '玩家',
+        'ELO',
+        '最近相遇',
+        '封禁记录时间',
+      ]);
+      const identity = wrap.locator('tbody tr:first-child td:first-child');
+      const playerCell = await geometry(identity);
+      await expect(identity.locator('[data-slot=skeleton]')).toHaveCount(2);
       const frame = await geometry(wrap);
       const eighth = await geometry(wrap.locator('tbody tr').nth(7));
       const first = await geometry(wrap.locator('tbody tr').first());
       resume();
       await expect(wrap.locator('.ban-player-button').first()).toBeVisible();
+      expect(await geometry(identity)).toEqual(playerCell);
+      const name = await geometry(identity.locator('strong'));
+      const id = await geometry(identity.getByText(/^#\d+$/));
+      expect(id[0]).toBe(name[0]);
+      expect(id[1]).toBeGreaterThanOrEqual(name[1]! + name[3]!);
+      if (width >= 1077)
+        expect(await wrap.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
       expect(await geometry(wrap)).toEqual(frame);
       expect(await geometry(wrap.locator('tbody tr').first())).toEqual(first);
       expect(await geometry(wrap.locator('tbody tr').nth(7))).toEqual(eighth);
       const show = hold('bans.traces');
-      await page.getByRole('button', { name: '社区标记', exact: true }).click();
+      await page.getByRole('tab', { name: '社区标记', exact: true }).click();
       const marks = page.getByRole('region', { name: '社区标记' });
       await expect(marks.locator('[data-slot=skeleton]').first()).toBeVisible();
       const cells = async () =>
@@ -283,6 +300,7 @@ for (const width of [390, 1077, 1440]) {
           }),
         );
       const waiting = await cells();
+      expect(waiting[0]).toEqual(playerCell);
       show();
       await expect(marks).toContainText('#31462');
       expect(await cells()).toEqual(waiting);

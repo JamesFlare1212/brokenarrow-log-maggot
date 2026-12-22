@@ -15,6 +15,17 @@ function counts(value: unknown) {
     .map((r) => ({ name: text(r.name), count: Number(r.count) }));
 }
 
+const ranking = (value: unknown) =>
+  rows(value).some(
+    (row) => /^[1-9]\d*$/.test(text(row.id)) && number(row.elo ?? row.rating) !== null,
+  );
+export const statisticChecks = {
+  ranking,
+  counts: (raw: unknown) => counts(raw).length > 0,
+  sides: (raw: unknown) => rows(raw).some((r) => Array.isArray(r.winData)),
+  countries: (raw: unknown) => counts(object(raw).matchesCount).length > 0,
+};
+
 export async function gameStatistics(api: GameApi, force = false): Promise<GameStatistics> {
   const sources: DataResult[] = [];
   async function first(candidates: GameRoute[], valid: (raw: unknown) => boolean) {
@@ -27,16 +38,13 @@ export async function gameStatistics(api: GameApi, force = false): Promise<GameS
     }
     return null;
   }
-  const ranking = (value: unknown) =>
-    rows(value).some(
-      (row) => /^[1-9]\d*$/.test(text(row.id)) && number(row.elo ?? row.rating) !== null,
-    );
+
   const [top, ratings, sides, countries, usage] = await Promise.all([
     first([routes.top, routes.board, routes.ratings, routes.individual], ranking),
-    first([routes.maps, routes.mapData], (raw) => counts(raw).length > 0),
-    first([routes.sides], (raw) => rows(raw).some((r) => Array.isArray(r.winData))),
-    first([routes.countries], (raw) => counts(object(raw).matchesCount).length > 0),
-    first([routes.specs, routes.altSpecs], (raw) => counts(raw).length > 0),
+    first([routes.maps, routes.mapData], statisticChecks.counts),
+    first([routes.sides], statisticChecks.sides),
+    first([routes.countries], statisticChecks.countries),
+    first([routes.specs, routes.altSpecs], statisticChecks.counts),
   ]);
   if (!sources.length) throw new Error('Broken Arrow statistics unavailable');
   const leaders = rows(top)

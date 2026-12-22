@@ -58,6 +58,7 @@ test('narrow settings allow switching category and clearing a query before dismi
   await page.goto('/#settings/appearance');
   const dialog = page.getByRole('dialog', { name: '设置' });
   await dialog.getByRole('button', { name: '设置分类' }).click();
+  await expect(dialog.getByRole('tab').first()).toHaveCSS('height', '44px');
   const search = dialog.getByRole('searchbox');
   await search.fill('无匹配');
   await expect(dialog.getByText('没有匹配的设置')).toBeVisible();

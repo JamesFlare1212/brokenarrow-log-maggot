@@ -19,7 +19,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
-import { HealthCheckList, serviceHealthLabel } from '@/components/BatraceStatus';
+import { HealthCheckList, serviceHealthLabel } from '@/components/ApiStatus';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { SettingsSection } from './SettingsSection';
 export function ConnectionSettings() {
@@ -40,12 +40,13 @@ export function ConnectionSettings() {
     logRequest = useRef(0),
     healthRunning = useRef(false);
   const draft = settings.draft ?? state.config;
-  const checkedHealth =
-    healthResult &&
-    (state.health === healthResult.baseline || healthResult.result.at > state.health.at
+  const checkedHealth = healthResult
+    ? state.health === healthResult.baseline || healthResult.result.at > state.health.at
       ? healthResult.result
-      : state.health);
-  const failedChecks = checkedHealth?.checks.filter((check) => !check.ok);
+      : state.health
+    : state.health.checks.length
+      ? state.health
+      : null;
   const checkHealth = async () => {
     if (healthRunning.current) return;
     healthRunning.current = true;
@@ -120,7 +121,7 @@ export function ConnectionSettings() {
     <>
       {error && <Notice error>{error}</Notice>}
       <SettingsSection id="settings-folders" title={t('localFolders')}>
-        <div className="px-4 py-4">
+        <div className="p-(--card-control-inset)">
           <Field id="settings-log" label={t('logDirectory')}>
             <InputGroup>
               <InputGroupInput
@@ -159,7 +160,7 @@ export function ConnectionSettings() {
             )}
           </Field>
         </div>
-        <div className="px-4 py-4">
+        <div className="p-(--card-control-inset)">
           <Field id="settings-decks" label={t('decksDirectory')}>
             <InputGroup>
               <InputGroupInput
@@ -187,7 +188,7 @@ export function ConnectionSettings() {
       </SettingsSection>
       <SettingsSection id="settings-service" title={t('settingsService')}>
         <div
-          className="settings-health-card @container/health-check py-3.5 [--card-text-inset:1rem]"
+          className="settings-health-card @container/health-check py-(--card-control-inset)"
           role="region"
           aria-labelledby="settings-health-title"
         >
@@ -200,7 +201,11 @@ export function ConnectionSettings() {
                 {healthPending
                   ? t('loading')
                   : checkedHealth
-                    ? t(serviceHealthLabel[checkedHealth.state])
+                    ? t(
+                        checkedHealth.recorded
+                          ? 'healthRecordedHint'
+                          : serviceHealthLabel[checkedHealth.state],
+                      )
                     : t('healthHint')}
               </CardDescription>
             </div>
@@ -217,16 +222,18 @@ export function ConnectionSettings() {
                   <Activity data-icon="inline-start" aria-hidden="true" />
                 )}
                 {t(
-                  healthError || (checkedHealth && checkedHealth.state !== 'ok')
-                    ? 'retry'
-                    : 'healthCheck',
+                  checkedHealth?.recorded
+                    ? 'healthReload'
+                    : healthError || (checkedHealth && checkedHealth.state !== 'ok')
+                      ? 'retry'
+                      : 'healthCheck',
                 )}
               </Button>
             </CardAction>
           </CardHeader>
-          {!!failedChecks?.length && (
+          {!!checkedHealth?.checks.length && (
             <CardContent className="mt-3">
-              <HealthCheckList checks={failedChecks} />
+              <HealthCheckList health={checkedHealth} />
             </CardContent>
           )}
           {healthError && (

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 async function prepare(page: Page, locale: 'zh' | 'en' = 'zh') {
   await page.route('**/__fixtures/rpc', async (route) => {
@@ -253,22 +253,108 @@ test('preserves panel-specific choices and identifies the same deployment across
   await expect(root.getByTestId('unit-record')).toContainText('8.7×');
 });
 
-test('narrow frontier, group selection, map grid and keyboard controls', async ({ page }) => {
+test('a short sortie zooms in place on one match axis and separates delayed kills', async ({
+  page,
+}) => {
+  const root = await openReplay(page, 1077);
+  await root.getByTestId('view-settlement').click();
+  await root.getByRole('searchbox').fill('177421');
+  const card = root.getByTestId('unit-record');
+  await expect(card.locator('h3')).toHaveText('MiG-31BM');
+  async function expectSortie(container: Locator) {
+    const life = container.getByTestId('unit-lifetime');
+    await expect(life).toContainText('部署 27:06');
+    await expect(life).toContainText('存续 00:22');
+    await expect(life).toContainText('被击毁 27:28');
+    await expect(life.getByTestId('life-band')).toHaveCount(1);
+    await expect(life.getByTestId('life-ticks')).toHaveCount(0);
+    await expect(life.getByRole('button')).toHaveCount(0);
+    const hits = life.getByTestId('life-hit');
+    await expect(hits).toHaveCount(2);
+    await expect(hits.first()).toHaveAttribute('data-count', '1');
+    await expect(hits.last()).toHaveAttribute('data-count', '5');
+    await expect(hits.last()).toHaveAttribute('title', /离场后 · 27:29[\s\S]*27:30/);
+    const band = (await life.getByTestId('life-band').boundingBox())!;
+    const bar = (await life.getByTestId('life-span').boundingBox())!;
+    const tail = (await life.getByTestId('life-after-exit').boundingBox())!;
+    expect((bar.x + bar.width / 2 - band.x) / band.width).toBeCloseTo(1637 / 2507, 1);
+    expect(bar.width).toBeGreaterThan(36);
+    expect((bar.width + tail.width) / band.width).toBeLessThan(0.18);
+    expect(tail.width / bar.width).toBeCloseTo(2 / 22, 2);
+    const exit = (await life.getByTestId('life-end').boundingBox())!;
+    const hit = (await hits.first().boundingBox())!;
+    expect(hit.y + hit.height).toBeLessThan(exit.y);
+    expect((await hits.last().boundingBox())!.y).toBeGreaterThan(exit.y + exit.height);
+  }
+  await expectSortie(card);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectSortie(card);
+  await expect(card.getByTestId('kill-detail')).toHaveCount(6);
+  await root.getByTestId('view-life').click();
+  const row = root.getByTestId('life-row');
+  await expect(row).toHaveCount(1);
+  const band = (await row.getByTestId('life-band').boundingBox())!;
+  const bar = (await row.getByTestId('life-span').boundingBox())!;
+  expect(bar.width / band.width).toBeCloseTo(22 / 2507, 3);
+  await row.click();
+  const dialog = page.getByRole('dialog', { name: '单位战果详情' });
+  await expectSortie(dialog);
+});
+
+test('loadouts show all options in order and reflow without hiding the last slot', async ({
+  page,
+}) => {
+  const root = await openReplay(page, 1077);
+  await root.getByTestId('view-settlement').click();
+  const loadout = root.getByTestId('unit-loadout');
+  const items = loadout.getByRole('listitem');
+  const rowSizes = () =>
+    items.evaluateAll((nodes) => {
+      const rows = new Map<number, number>();
+      for (const node of nodes) {
+        const top = node.getBoundingClientRect().top;
+        rows.set(top, (rows.get(top) ?? 0) + 1);
+      }
+      return [...rows.values()];
+    });
+  await root.getByRole('searchbox').fill('173459');
+  await expect(items).toContainText(['#1907', '#1911', '#1910']);
+  expect(await rowSizes()).toEqual([3]);
+  const price = loadout.getByRole('button', { name: /参考加价/ });
+  await expect(price).toContainText('+75');
+  await price.press('Enter');
+  await expect(page.getByText(/BA-Units 1\.3\.0/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(price).toBeFocused();
+  await root.getByRole('searchbox').fill('178821');
+  await expect(items).toContainText(['#900', '#2061', '#891', '#883', '#1929']);
+  expect(await rowSizes()).toEqual([3, 2]);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await expect.poll(rowSizes).toEqual([2, 2, 1]);
+  await expect(items.last()).toBeVisible();
+  expect(await loadout.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+});
+
+test('narrow frontier, group selection, map radius and keyboard controls', async ({ page }) => {
   const root = await openReplay(page, 390, 'en');
   for (const key of ['overview', 'life', 'scatter', 'settlement', 'map']) {
     await root.getByTestId('view-' + key).click();
     expect(await root.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     await expect(root).not.toContainText(/timeline\.|NaN|1 units at/);
   }
-  await expect(root.getByTestId('map-active')).toContainText('G9');
+  await expect(root.getByTestId('map-active')).toContainText('H10');
   const grid = root.getByRole('slider');
+  const ring = root.getByTestId('map-selection');
+  const initialZ = Number(await ring.getAttribute('data-z'));
   await grid.press('ArrowDown');
-  await expect(root.getByTestId('map-active')).not.toContainText('G9');
+  expect(Number(await ring.getAttribute('data-z'))).toBeCloseTo(initialZ - 100);
+  await grid.press('Shift+ArrowUp');
+  expect(Number(await ring.getAttribute('data-z'))).toBeCloseTo(initialZ - 75);
   await root.locator('[data-cell="G9"]').click();
   await root.getByTestId('map-active').click();
   const dialog = page.getByRole('dialog').last();
-  await expect(dialog).toContainText('4,725');
-  await expect(dialog.getByTestId('map-loss')).toHaveCount(47);
+  await expect(dialog).toContainText('6,185');
+  await expect(dialog.getByTestId('map-loss')).toHaveCount(59);
   await page.keyboard.press('Escape');
   await root.getByTestId('view-scatter').click();
   await root.getByRole('button', { name: 'Filters & sort' }).click();
@@ -310,29 +396,52 @@ test('uses the real map and exact time windows when replay positions are missing
   await expect(root.getByTestId('unit-record')).toBeVisible();
 });
 
-test('preserves a scrolled lifetime page and a non-default hotspot when switching tabs', async ({
+test('lifetimes fill the page, keep the anchor through resizes and restore the chosen map point', async ({
   page,
 }) => {
-  const root = await openReplay(page);
+  const root = await openReplay(page, 1077);
   await root.getByTestId('view-life').click();
+  const rows = root.getByTestId('life-row');
+  const pager = root.getByRole('navigation', { name: '单位存续时间' });
+  const verifyPage = async () => {
+    await expect(pager).toBeVisible();
+    await expect
+      .poll(() =>
+        pager.evaluate((el) => Math.abs(innerHeight - el.getBoundingClientRect().bottom - 25)),
+      )
+      .toBeLessThanOrEqual(1);
+    const list = root.getByRole('region', { name: '单位存续时间' });
+    expect(await list.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    await expect(rows.last()).toBeInViewport({ ratio: 0.99 });
+  };
+  await verifyPage();
+  const initial = await rows.count();
+  await page.setViewportSize({ width: 1077, height: 1312 });
+  await expect.poll(() => rows.count()).toBeGreaterThan(initial);
+  await verifyPage();
+  const count = await rows.count();
   await root.getByRole('link', { name: '下一页' }).click();
-  const first = await root.getByTestId('life-row').first().getAttribute('aria-label');
-  const list = root.getByRole('region', { name: '单位存续时间' });
-  await list.evaluate((el) => {
-    el.scrollTop = 260;
-  });
-  await page.waitForFunction(
-    () => document.querySelector('[data-testid="life-row"]')?.parentElement?.scrollTop === 260,
-  );
+  const first = await rows.first().getAttribute('aria-label');
+  await expect(pager).toContainText('第 ' + (count + 1) + '–' + count * 2 + ' 条');
+  await page.setViewportSize({ width: 1077, height: 960 });
+  await expect(rows).toHaveCount(initial);
+  await expect(root.getByRole('button', { name: first!, exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 1077, height: 1312 });
+  await expect(rows).toHaveCount(count);
   await root.getByTestId('view-map').click();
-  await root.locator('[data-cell="H10"]').click();
-  const map = root.getByRole('slider');
-  await expect(map).toHaveAttribute('aria-valuetext', /H10/);
+  const map = root.getByTestId('loss-map');
+  const ring = map.getByTestId('map-selection');
+  await map.click({ position: { x: 300, y: 345 } });
+  const center = await ring.evaluate((el) => [
+    el.getAttribute('data-x'),
+    el.getAttribute('data-z'),
+  ]);
   await root.getByTestId('view-life').click();
-  await expect(root.getByTestId('life-row').first()).toHaveAttribute('aria-label', first!);
-  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(260);
+  await expect(rows.first()).toHaveAttribute('aria-label', first!);
+  await verifyPage();
   await root.getByTestId('view-map').click();
-  await expect(map).toHaveAttribute('aria-valuetext', /H10/);
+  await expect(ring).toHaveAttribute('data-x', center[0]!);
+  await expect(ring).toHaveAttribute('data-z', center[1]!);
 });
 
 test('retains both scale options per chart and resolves zero results into real deployments', async ({
@@ -408,7 +517,10 @@ test('retains both scale options per chart and resolves zero results into real d
   await root.getByTestId('view-map').click();
   await expect(root).toHaveAttribute('data-scale', 'linear');
   const map = root.getByTestId('loss-map');
-  await expect(map.getByRole('slider')).toHaveAttribute('aria-valuetext', 'F7 · 3,315');
+  await expect(map.getByRole('slider')).toHaveAttribute(
+    'aria-valuetext',
+    'F7 · 直径 1 km · 57 个单位 · 5,325',
+  );
   const colors = await map
     .locator('canvas')
     .evaluate((el) => (el as HTMLCanvasElement).toDataURL());
@@ -416,9 +528,15 @@ test('retains both scale options per chart and resolves zero results into real d
   await expect
     .poll(() => map.locator('canvas').evaluate((el) => (el as HTMLCanvasElement).toDataURL()))
     .not.toBe(colors);
-  await expect(map.getByRole('slider')).toHaveAttribute('aria-valuetext', 'F7 · 3,315');
-  await map.locator('[data-cell="G9"]').click();
-  await expect(map.getByRole('slider')).toHaveAttribute('aria-valuetext', 'G9 · 4,725');
+  await expect(map.getByRole('slider')).toHaveAttribute(
+    'aria-valuetext',
+    'F7 · 直径 1 km · 57 个单位 · 5,325',
+  );
+  await root.locator('[data-cell="G9"]').click();
+  await expect(map.getByRole('slider')).toHaveAttribute(
+    'aria-valuetext',
+    'G9 · 直径 1 km · 59 个单位 · 6,185',
+  );
 });
 
 test('mobile break-even detail and uncluttered presentation mode', async ({ page }) => {
@@ -482,7 +600,7 @@ test('opens both ordinary archived matches without any special developer shortcu
       await expect(page.getByText(/已定位 534 \/ 534/)).toBeVisible();
       await expect(page.getByTestId('loss-map').getByRole('slider')).toHaveAttribute(
         'aria-valuetext',
-        'H6 · 10,290',
+        'H6 · 直径 1 km · 101 个单位 · 12,240',
       );
       await page.getByTestId('map-heat-layer').click();
       await expect(page.getByTestId('map-heat-layer')).toHaveAttribute('aria-pressed', 'false');

@@ -4,7 +4,7 @@ import { BATRACE_ORIGIN, type Match } from '@ba/contracts';
 import { formatTime } from '@ba/shared';
 import { useApp } from '../../app/state';
 import { useConfirmation } from '../../components/Confirmation';
-import { Button } from '@/components/ui/button';
+import { Button, SplitButtonGroup } from '@/components/ui/button';
 import { TooltipTrigger } from '@/components/ui/tooltip';
 import {
   DropdownMenu,
@@ -73,9 +73,7 @@ export function MatchArchiveActions({
   };
 
   return (
-    <div
-      className="inline-flex"
-      role="group"
+    <SplitButtonGroup
       aria-label={`${t('actions')}: ${match.fid ? '#' + match.fid : context.map + ' · ' + context.time}`}
       onClick={(event) => event.stopPropagation()}
     >
@@ -95,7 +93,6 @@ export function MatchArchiveActions({
           id={id}
           variant="outline"
           size="sm"
-          className="rounded-r-none!"
           disabled={refreshing}
           aria-busy={refreshing}
           aria-label={primaryLabel}
@@ -124,7 +121,6 @@ export function MatchArchiveActions({
                   type="button"
                   variant="outline"
                   size="icon-sm"
-                  className="rounded-l-none! border-l-0"
                   data-menu-trigger
                   data-match-open={match.id}
                   aria-label={menuLabel}
@@ -166,6 +162,6 @@ export function MatchArchiveActions({
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-    </div>
+    </SplitButtonGroup>
   );
 }

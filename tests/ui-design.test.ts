@@ -89,10 +89,13 @@ export const Example = () => <Menu className="w-48 rounded-xl" />;`,
     expect(JSON.parse(result.stderr).overlayOverrides).toHaveLength(1);
   });
 
-  it('keeps corner geometry with shared components while allowing split edges', async () => {
+  it('rejects per-edge overrides on standalone controls, including forced straight edges', async () => {
     const directory = await fixture(`import { Button as Action } from '@/components/ui/button';
       import { Card } from '@/components/ui/card';
       const split = <Action className="rounded-r-none!" />;
+      const flat = <Action className="rounded-t-none!" />;
+      const square = <Action className="rounded-none!" />;
+      const detached = <Action data-joined="flush" className="w-28" />;
       const override = <Action className="hover:rounded-md" />;
       const variable = <Action className="[--radius-control:6px]" />;
       const shape = <Card className="lg:[corner-shape:round]" />;`);
@@ -101,8 +104,55 @@ export const Example = () => <Menu className="w-48 rounded-xl" />;`,
     const failures = JSON.parse(result.stderr);
     expect(failures.featureOverrides).toHaveLength(1);
     expect(failures.consumerClassIssues.map(({ classes }: { classes: string }) => classes)).toEqual(
-      ['hover:rounded-md', '[--radius-control:6px]'],
+      [
+        'rounded-r-none!',
+        'rounded-t-none!',
+        'rounded-none!',
+        'w-28',
+        'hover:rounded-md',
+        '[--radius-control:6px]',
+      ],
     );
+  });
+
+  it('rejects inconsistent frame corners, local radii and navigation overrides', async () => {
+    const directory = await fixture(`
+      import { TabsList as Rail, TabsTrigger as Tab } from '@/components/ui/tabs';
+      const frame = <div className="rounded-(--radius-panel) [corner-shape:squircle] md:rounded-t-[calc(var(--control-standard-radius)+var(--spacing))]" />;
+      const radius = <section className="rounded-[24px] [corner-shape:squircle]" />;
+      const pill = <section className="w-full h-24 rounded-full" />;
+      const circle = <span className="size-3 rounded-full" />;
+      const track = <div className="h-1 w-full rounded-full" />;
+      const start = <div className="first:rounded-l-(--radius-panel) [corner-shape:squircle]" />;
+      const end = <div className="last:rounded-e-[inherit] [corner-shape:inherit]" />;
+      const missing = <div className="rounded-(--radius-detail)" />;
+      const inline = <div style={{ borderTopLeftRadius: 18, '--radius-panel': '18px' }} />;
+      const shape = <div className="rounded-(--radius-control) [corner-shape:round]" />;
+      const wrong = <Rail className="[&>[role=tab]]:h-9"><Tab className="hover:bg-foreground/5!" /></Rail>;
+    `);
+    const result = check(directory);
+    expect(result.status).toBe(1);
+    const { cornerIssues, consumerClassIssues } = JSON.parse(result.stderr);
+    expect(
+      cornerIssues.filter(({ token }: { token?: string }) => token === 'rounded-full'),
+    ).toHaveLength(1);
+    expect(cornerIssues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          token: 'md:rounded-t-[calc(var(--control-standard-radius)+var(--spacing))]',
+        }),
+        expect.objectContaining({ token: 'rounded-[24px]' }),
+        expect.objectContaining({ token: 'first:rounded-l-(--radius-panel)' }),
+        expect.objectContaining({ token: 'last:rounded-e-[inherit]' }),
+        expect.objectContaining({ token: 'rounded-(--radius-detail)' }),
+        expect.objectContaining({ token: '[corner-shape:round]' }),
+        expect.objectContaining({ prop: 'borderTopLeftRadius' }),
+        expect.objectContaining({ prop: '--radius-panel' }),
+      ]),
+    );
+    expect(
+      consumerClassIssues.map(({ component }: { component: string }) => component).sort(),
+    ).toEqual(['Rail', 'Tab']);
   });
 
   it('preserves layout-only conditional classes and outline geometry', async () => {
@@ -182,6 +232,12 @@ export const Floating = () => <Hint className="bg-foreground text-background">De
       source: compliantSource,
       css: '.layout-card { border-radius: 2rem; }',
       issue: 'cssOverrides',
+    },
+    {
+      name: 'page-specific card geometry',
+      source: compliantSource.replace('<Panel ', '<Panel variant="settings" '),
+      css: '',
+      issue: 'retiredVariants',
     },
     {
       name: 'retired card-choice variants',

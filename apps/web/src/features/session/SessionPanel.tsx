@@ -234,7 +234,7 @@ export function SessionPanel({ standalone = false }: { standalone?: boolean }) {
                   <h3>
                     {(team === 0 || team === 1) && (
                       <span
-                        className="team-indicator w-0.75 h-3.5 shrink-0 rounded-sm bg-info [.team-1_&]:bg-[oklch(from_var(--info)_l_c_25)]"
+                        className="team-indicator w-0.75 h-3.5 shrink-0 rounded-full bg-info [.team-1_&]:bg-[oklch(from_var(--info)_l_c_25)]"
                         aria-hidden="true"
                       />
                     )}

@@ -1,5 +1,6 @@
 import { useApp } from '@/app/state';
 import { useI18n } from '@/hooks/useI18n';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { Icon } from '@/components/Icon';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { ArrowUp as faArrowUp, ArrowDown as faArrowDown, RotateCcw } from 'lucide-react';
@@ -23,6 +24,7 @@ import { SettingsSection } from './SettingsSection';
 export function NavigationSettings() {
   const { settings, state, recordingRetired } = useApp();
   const { t } = useI18n();
+  const orderButtonSize = useIsMobile() ? 'icon-lg' : 'icon-sm';
   const { change } = settings;
   const set = <K extends keyof PublicConfig>(key: K, value: PublicConfig[K]) =>
     change({ [key]: value });
@@ -90,13 +92,13 @@ export function NavigationSettings() {
     }
   };
   return (
-    <>
+    <div className="flex min-h-full flex-col [&>section]:shrink-0">
       <SettingsSection title={t('sidebarSettings')} id="sidebar-heading">
-        <div className="px-4 py-3.5">
+        <div className="p-(--card-control-inset)">
           <FieldGroup>
             <Field
               orientation="horizontal"
-              className="has-[>[data-slot=field-content]]:items-center grid grid-cols-[minmax(0,_1fr)_minmax(14rem,_20rem)] items-center gap-6 @max-[36rem]/settings:grid-cols-1 @max-[36rem]/settings:gap-4"
+              className="has-[>[data-slot=field-content]]:items-center grid grid-cols-[minmax(0,1fr)_min(47%,20rem)] items-center gap-6 @max-[31rem]/settings:grid-cols-1 @max-[31rem]/settings:gap-4"
             >
               <FieldContent className="min-w-0">
                 <div className="flex items-center gap-1">
@@ -141,6 +143,7 @@ export function NavigationSettings() {
           </FieldGroup>
         </div>
       </SettingsSection>
+      <div aria-hidden="true" className="min-h-6 max-h-9 flex-1" />
       <SettingsSection
         title={t('panelOrder')}
         id="navigation-order-heading"
@@ -149,7 +152,7 @@ export function NavigationSettings() {
             <span className="w-8 text-center text-xs text-muted-foreground">
               {t('navigationVisibleLabel')}
             </span>
-            <span className="w-14.5 viewport-max-767:w-22.5 text-center text-xs text-muted-foreground">
+            <span className="w-[calc(2*var(--control-compact)+--spacing(0.5))] viewport-max-767:w-[calc(2*var(--control-large)+--spacing(0.5))] text-center text-xs text-muted-foreground">
               {t('navigationOrderLabel')}
             </span>
           </div>
@@ -158,7 +161,10 @@ export function NavigationSettings() {
         <ol className="panel-order flex flex-col divide-y divide-foreground/8" ref={orderList}>
           {panelOrder.map((panel, index) => (
             <li key={panel} data-panel={panel} data-hidden={draft.hiddenPanels.includes(panel)}>
-              <Item className="panel-order-row min-h-12.5 flex-nowrap gap-3 px-4 py-1" size="sm">
+              <Item
+                className="panel-order-row min-h-12 flex-nowrap gap-3 border-0 px-(--card-text-inset) py-1"
+                size="sm"
+              >
                 <ItemContent className="min-w-0">
                   <ItemTitle className="block w-full line-clamp-none">
                     <span className="panel-order-label grid min-w-0 grid-cols-[1.25rem_minmax(0,_1fr)] items-center gap-3 @max-[23rem]/settings:block">
@@ -197,8 +203,7 @@ export function NavigationSettings() {
                     <div className="flex items-center gap-0.5">
                       <Button
                         variant="ghost"
-                        size="icon-sm"
-                        className="viewport-max-767:[--button-height:var(--control-touch)]"
+                        size={orderButtonSize}
                         disabled={index === 0}
                         data-order-direction={-1}
                         aria-label={t('moveUp') + ' ' + t(panelLabelKey(panel))}
@@ -208,8 +213,7 @@ export function NavigationSettings() {
                       </Button>
                       <Button
                         variant="ghost"
-                        size="icon-sm"
-                        className="viewport-max-767:[--button-height:var(--control-touch)]"
+                        size={orderButtonSize}
                         disabled={index === panelOrder.length - 1}
                         data-order-direction={1}
                         aria-label={t('moveDown') + ' ' + t(panelLabelKey(panel))}
@@ -225,6 +229,6 @@ export function NavigationSettings() {
           ))}
         </ol>
       </SettingsSection>
-    </>
+    </div>
   );
 }

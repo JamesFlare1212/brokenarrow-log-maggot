@@ -4,7 +4,7 @@ import { projectConfig } from '../config';
 import type { BatraceClient } from '../network/client';
 import { GameApi, mapLimited } from '../network/game-api';
 import { gameRoutes } from '../network/game-routes';
-import type { Database } from '../storage/database';
+import { readEncounterStatus, type Database } from '../storage/database';
 
 function countOf(value: unknown): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)
@@ -30,7 +30,8 @@ export class TraceService {
   list(id?: string): CommunityTrace[] {
     return this.db.sql
       .prepare(
-        `SELECT t.*,p.name,p.observed,p.last_seen, e.encounter_at,
+        `SELECT t.*,p.name,p.observed,p.last_seen,e.player_id AS legacy_player_id,e.encounter_at,
+        json_extract(b.payload,'$.encountered') AS previously_met,
         b.player_id IS NOT NULL AS banned
       FROM community_traces t LEFT JOIN players p ON p.id=t.player_id
       LEFT JOIN bans b ON b.player_id=t.player_id
@@ -45,8 +46,7 @@ export class TraceService {
         count: number(row.count),
         checkedAt: number(row.checked_at),
         failedAt: number(row.failed_at),
-        lastEncounterAt:
-          Math.max(row.observed ? Number(row.last_seen) : 0, Number(row.encounter_at)) || null,
+        ...readEncounterStatus(row, row.previously_met === 1),
         banned: !!row.banned,
       }));
   }

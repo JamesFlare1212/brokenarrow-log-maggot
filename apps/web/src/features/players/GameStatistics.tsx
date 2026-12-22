@@ -232,7 +232,7 @@ export function GameStatisticsButton({ onSelect }: { onSelect: (id: string) => v
                             {sum > 0 && map.alpha !== null && map.bravo !== null ? (
                               <span className="flex items-center gap-2 text-xs tabular-nums">
                                 {formatMetric(map.alpha, 0)}
-                                <span className="flex h-2 w-28 overflow-hidden rounded-sm bg-(--bravo) viewport-max-479:w-12">
+                                <span className="flex h-2 w-28 overflow-hidden rounded-full bg-(--bravo) viewport-max-479:w-12">
                                   <span
                                     className="bg-(--alpha)"
                                     style={{ width: (100 * map.alpha) / sum + '%' }}
@@ -266,9 +266,9 @@ export function GameStatisticsButton({ onSelect }: { onSelect: (id: string) => v
                               <span className="font-medium tabular-nums">
                                 {formatMetric(count, 0)}
                               </span>
-                              <div className="col-span-2 h-1.5 overflow-hidden rounded-sm bg-muted">
+                              <div className="col-span-2 h-1.5 overflow-hidden rounded-full bg-muted">
                                 <div
-                                  className="h-full rounded-sm bg-(--alpha)"
+                                  className="h-full rounded-full bg-(--alpha)"
                                   style={{ width: (100 * count) / max + '%' }}
                                 />
                               </div>

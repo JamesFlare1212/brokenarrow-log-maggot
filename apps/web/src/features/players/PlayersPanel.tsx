@@ -291,7 +291,6 @@ export function PlayersPanel() {
           ref={reportPanel}
           className={cn(
             panelShapeClasses,
-            selectedId && 'rounded-t-(--control-compact-radius)',
             'player-report-panel flex min-w-0 flex-col gap-(--content-gap) [scroll-margin-block:1rem] [&:focus-visible]:outline-2 [&:focus-visible]:outline-solid [&:focus-visible]:outline-ring [&:focus-visible]:outline-offset-[4px]',
           )}
           hidden={noResults}

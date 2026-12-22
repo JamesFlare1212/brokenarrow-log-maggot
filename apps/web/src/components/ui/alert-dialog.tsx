@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { cn } from '@/lib/utils';
-import { glassOverlaySurfaceClasses, detailShapeClasses } from '@/lib/surfaces';
+import { glassOverlaySurfaceClasses, iconFrameShapeClasses } from '@/lib/surfaces';
 import * as AlertDialogPrimitive from '@ui-sdk/react/alert-dialog';
 
 import { Button } from '@/components/ui/button';
@@ -94,8 +94,8 @@ function AlertDialogMedia({ className, ...props }: React.ComponentProps<'div'>) 
     <div
       data-slot="alert-dialog-media"
       className={cn(
-        detailShapeClasses,
-        "mb-2 inline-flex size-10 items-center justify-center bg-muted sm:group-data-[size=default]/alert-dialog-content:row-span-2 *:[svg:not([class*='size-'])]:size-6",
+        iconFrameShapeClasses,
+        "mb-2 inline-flex [--icon-frame-size:--spacing(10)] size-(--icon-frame-size) items-center justify-center bg-muted sm:group-data-[size=default]/alert-dialog-content:row-span-2 *:[svg:not([class*='size-'])]:size-6",
         className,
       )}
       {...props}

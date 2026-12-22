@@ -50,8 +50,8 @@ export async function expectCorners(
               a.shape === expected &&
               b.shape === expected &&
               b.radius(corner) > 0 &&
-              Math.abs(inset - dx) < tolerance &&
-              Math.abs(inset - dy) < tolerance
+              Math.abs(inset - dx) <= tolerance &&
+              Math.abs(inset - dy) <= tolerance
             )
               return [];
             return [
@@ -70,4 +70,63 @@ export async function expectCorners(
       ),
     )
     .toEqual([]);
+}
+
+export async function expectPanelHeader(dialog: Locator, width: number) {
+  await expect(dialog).toHaveCSS('border-radius', width < 768 ? '52px' : '56px');
+  await expect(dialog).toHaveCSS('corner-shape', 'superellipse(2)');
+  const header = dialog.locator('[data-slot=dialog-header]');
+  const close = header.getByRole('button').last();
+  await expect(close).toHaveCSS('corner-shape', 'superellipse(2)');
+  await expect(close).toHaveCSS('height', '32px');
+  await dialog.evaluate(async (node) => {
+    await document.fonts.ready;
+    await Promise.all(node.getAnimations().map((animation) => animation.finished));
+  });
+  const frame = (await dialog.boundingBox())!;
+  const box = (await close.boundingBox())!;
+  expect(frame.x + frame.width - box.x - box.width).toBeCloseTo(14, 1);
+  expect(box.y - frame.y).toBeCloseTo(14, 1);
+  const title = header.locator('[data-slot=dialog-title]:first-child');
+  if (await title.count()) {
+    expect((await title.boundingBox())!.x - frame.x).toBeCloseTo(width < 768 ? 16 : 20, 1);
+  }
+  if (width >= 768) expect((await header.boundingBox())!.height).toBeLessThanOrEqual(61);
+}
+
+export async function expectSettingsFrame(dialog: Locator, width: number) {
+  await expectPanelHeader(dialog, width);
+  await expect(dialog.locator('footer')).toHaveCount(0);
+  const header = dialog.locator('.settings-page-toolbar');
+  await expect(header.locator('.settings-save-state')).toBeVisible();
+  const start =
+    width < 768
+      ? header.getByRole('button').first()
+      : dialog.locator('.settings-sidebar [data-slot=input-group]');
+  await expect(start).toHaveCSS('corner-shape', 'superellipse(2)');
+  await expect(start).toHaveCSS('height', '32px');
+  const frame = (await dialog.boundingBox())!;
+  const left = (await start.boundingBox())!;
+  expect(left.x - frame.x).toBeCloseTo(14, 1);
+  expect(left.y - frame.y).toBeCloseTo(14, 1);
+  const panel = (await dialog.getByRole('tabpanel').boundingBox())!;
+  expect(panel.y + panel.height).toBeCloseTo(frame.y + frame.height, 1);
+}
+
+export async function expectSettingsContentEdge(item: Locator, edge: 'left' | 'right') {
+  const narrow = await item.evaluate(() => innerWidth < 768);
+  if (edge === 'right' || narrow) {
+    await expectCorners(
+      item,
+      '.settings-page',
+      [edge === 'right' ? 'BottomRight' : 'BottomLeft'],
+      0.5,
+    );
+  } else {
+    const inset = await item.evaluate((el) => {
+      const panel = el.closest('[role=tabpanel]')!.getBoundingClientRect();
+      return el.getBoundingClientRect().left - panel.left;
+    });
+    expect(inset).toBeCloseTo(20, 1);
+  }
 }

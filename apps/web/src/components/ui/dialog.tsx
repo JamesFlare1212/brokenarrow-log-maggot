@@ -61,12 +61,12 @@ function DialogContent({
 }: Omit<React.ComponentProps<typeof DialogPrimitive.DialogContent>, 'children'> & {
   children?: React.ReactNode;
   showCloseButton?: boolean;
-  variant?: 'default' | 'settings';
+  variant?: 'default' | 'workspace';
 }) {
   return (
     <>
       <DialogOverlay
-        className={variant === 'settings' ? 'bg-black/30 dark:bg-black/55' : undefined}
+        className={variant === 'workspace' ? 'bg-black/30 dark:bg-black/55' : undefined}
       />
       <DialogPrimitive.DialogContent
         data-slot="dialog-content"
@@ -74,11 +74,12 @@ function DialogContent({
           glassOverlaySurfaceClasses,
           '[--panel-dialog-inset:--spacing(4)] [&.app-dialog]:[--panel-dialog-inset:--spacing(5)] viewport-max-767:[&.app-dialog]:[--panel-dialog-inset:--spacing(4)]',
           '[--panel-dialog-radius:var(--radius-panel)] rounded-(--panel-dialog-radius)',
-          '[&.panel-dialog]:[--panel-dialog-radius:calc(var(--radius-panel)+var(--panel-dialog-inset))]',
+          '[&:where(.app-dialog)]:[--panel-dialog-radius:calc(var(--radius-panel)+var(--panel-dialog-inset))]',
+          '[--toolbar-inset:calc(min(var(--radius-panel),var(--panel-dialog-radius))-var(--control-standard-radius))] [&.panel-dialog]:[--toolbar-inset:--spacing(3.5)]',
           'has-data-[slot=dialog-actions]:[--panel-dialog-radius:calc(var(--control-standard-radius)+var(--panel-dialog-inset))] has-data-[slot=dialog-footer]:[--panel-dialog-radius:calc(var(--control-standard-radius)+var(--panel-dialog-inset))]',
-          'fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 p-(--panel-dialog-inset) text-sm duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards data-closed:zoom-out-95',
-          variant === 'settings' &&
-            'bg-background [--panel-dialog-radius:calc(var(--control-standard-radius)+--spacing(2))] shadow-2xl',
+          'fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 p-(--panel-dialog-inset) text-sm transition-opacity duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards data-closed:zoom-out-95',
+          variant === 'workspace' &&
+            'app-dialog panel-dialog bg-background shadow-2xl [--navigation-gutter:--spacing(2)]',
           className,
         )}
         {...props}
@@ -92,7 +93,14 @@ function DialogContent({
 
 function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
   return (
-    <div data-slot="dialog-header" className={cn('flex flex-col gap-2', className)} {...props} />
+    <div
+      data-slot="dialog-header"
+      className={cn(
+        'flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-(--toolbar-inset) pt-(--toolbar-inset) pb-[min(var(--toolbar-inset),var(--panel-dialog-inset))] has-[[data-slot=dialog-title]:first-child]:pl-(--panel-dialog-inset)',
+        className,
+      )}
+      {...props}
+    />
   );
 }
 

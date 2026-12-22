@@ -93,7 +93,8 @@ export function GeneralSettings({
             render={
               <Button
                 variant="ghost"
-                className="h-auto w-full justify-between px-4 py-3 text-[0.8125rem] text-muted-foreground"
+                data-joined="flush"
+                className="h-auto w-full justify-between border-0 px-(--card-text-inset) py-3 focus-visible:ring-inset text-[0.8125rem] text-muted-foreground"
               />
             }
           >
@@ -103,7 +104,7 @@ export function GeneralSettings({
               className="transition-transform group-data-open/privacy-details:rotate-180 motion-reduce:transition-none"
             />
           </CollapsibleTrigger>
-          <CollapsibleContent className="flex flex-col gap-3 px-4 pb-4 text-[0.8125rem] leading-relaxed text-muted-foreground wrap-anywhere">
+          <CollapsibleContent className="flex flex-col gap-3 px-(--card-text-inset) pb-(--card-control-inset) text-[0.8125rem] leading-relaxed text-muted-foreground wrap-anywhere">
             <p>{t('analyticsDescription')}</p>
             <p>{t('analyticsPrivacy')}</p>
           </CollapsibleContent>

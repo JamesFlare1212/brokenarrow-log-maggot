@@ -5,6 +5,7 @@ export { createBrowserFixtures } from './dev/browser';
 export { Database } from './storage/database';
 export { migrateLegacy } from './storage/migrate';
 export { BatraceClient } from './network/client';
+export { StatusService } from './network/status';
 export {
   loadOfflineFixtureManifest,
   readOfflineFixtureRecords,

@@ -67,7 +67,7 @@ it('reloads the active met-only filter after sync, even when its earlier list re
   show(<BansPanel />, { 'bans.list': list, 'bans.sync': () => sync.promise });
   await screen.findByText('Unmet');
   fireEvent.click(screen.getByRole('button', { name: '同步' }));
-  fireEvent.click(screen.getByRole('button', { name: '遇到过的封禁玩家' }));
+  fireEvent.click(screen.getByRole('switch', { name: '只看相遇' }));
   expect(list).toHaveBeenLastCalledWith({ metOnly: true });
   await act(async () => sync.resolve([met, other]));
   await act(async () => firstFiltered.resolve([met]));

@@ -14,6 +14,35 @@ const hasRoster = (value: unknown) =>
 const validUser = (value: unknown) =>
   validId(object(value).id) && !!text(object(value).name).trim();
 
+export const gameChecks = {
+  user: (id: string) => (value: unknown) => validUser(value) && text(object(value).id) === id,
+  batch: (group: string[]) => (value: unknown) =>
+    Array.isArray(value) &&
+    value.every((u) => validUser(u) && group.includes(text(object(u).id))) &&
+    group.every((id) => value.some((u) => text(object(u).id) === id)) &&
+    value.length === group.length,
+  alternate: (kind: 'steam' | 'market', value: string) => (raw: unknown) =>
+    validUser(raw) && text(object(raw)[kind + 'Id']) === value,
+  personal: (raw: unknown) => !!Object.keys(object(object(raw).statisticByLobbyType)).length,
+  meta: (fid: string) => (raw: unknown) => {
+    const meta = object(raw),
+      details = object(meta.details);
+    return text(meta.id) === fid && hasRoster(details.FightStatistic) && validReplayPayload(raw);
+  },
+  replay: (fid: string) => (raw: unknown) =>
+    text(object(raw).id) === fid && typeof object(raw).isPublic === 'boolean',
+  fight: (fid: string) => (raw: unknown) => {
+    const r = object(raw);
+    return (
+      hasRoster(raw) &&
+      text(r.Id ?? r.FightId ?? fid) === fid &&
+      number(r.StartTime)! > 0 &&
+      number(r.EndTime)! >= number(r.StartTime)!
+    );
+  },
+  recent: (value: unknown) => Array.isArray(value) && value.every(validId),
+};
+
 export function searchEntry(value: unknown): SearchPlayer {
   const raw = object(value);
   return { id: text(raw.id), name: text(raw.name), level: number(raw.lvl), rating: number(raw.rt) };
@@ -61,12 +90,7 @@ export class GameApi {
     return result;
   }
   user(id: string, force = false) {
-    return this.get(
-      routes.user(id),
-      (value) => validUser(value) && text(object(value).id) === id,
-      ttl.player,
-      force,
-    );
+    return this.get(routes.user(id), gameChecks.user(id), ttl.player, force);
   }
   async users(ids: string[], force = false) {
     if (!ids.length) return [];
@@ -75,16 +99,7 @@ export class GameApi {
     const batches = await mapLimited(groups, 3, async (group) => {
       if (group.length > 1) {
         try {
-          const r = await this.get(
-            routes.batch(group),
-            (value) =>
-              Array.isArray(value) &&
-              value.every((u) => validUser(u) && group.includes(text(object(u).id))) &&
-              group.every((id) => value.some((u) => text(object(u).id) === id)) &&
-              value.length === group.length,
-            ttl.player,
-            force,
-          );
+          const r = await this.get(routes.batch(group), gameChecks.batch(group), ttl.player, force);
           return array(r.value).map((u) => ({ ...r, value: u }));
         } catch {}
       }
@@ -107,7 +122,7 @@ export class GameApi {
       if (type && type !== kind) continue;
       const result = await this.get(
         routes.alternate(kind, value),
-        (raw) => validUser(raw) && text(object(raw)[kind + 'Id']) === value,
+        gameChecks.alternate(kind, value),
         ttl.player,
       ).catch(() => null);
       if (result) return result;
@@ -116,51 +131,18 @@ export class GameApi {
     return null;
   }
   personal(marketId: string, force = false) {
-    return this.get(
-      routes.personal(marketId),
-      (raw) => !!Object.keys(object(object(raw).statisticByLobbyType)).length,
-      ttl.player,
-      force,
-    );
+    return this.get(routes.personal(marketId), gameChecks.personal, ttl.player, force);
   }
   meta(fid: string, force = false) {
-    return this.get(
-      routes.meta(fid),
-      (raw) => {
-        const meta = object(raw),
-          details = object(meta.details);
-        return (
-          text(meta.id) === fid && hasRoster(details.FightStatistic) && validReplayPayload(raw)
-        );
-      },
-      ttl.match,
-      force,
-    );
+    return this.get(routes.meta(fid), gameChecks.meta(fid), ttl.match, force);
   }
   replay(fid: string, force = false) {
-    return this.get(
-      routes.replay(fid),
-      (raw) => text(object(raw).id) === fid && typeof object(raw).isPublic === 'boolean',
-      ttl.match,
-      force,
-      false,
-    );
+    return this.get(routes.replay(fid), gameChecks.replay(fid), ttl.match, force, false);
   }
   async officialMatch(fid: string, force = false) {
-    const report = await this.get(
-      routes.fight(fid),
-      (raw) => {
-        const r = object(raw);
-        return (
-          hasRoster(raw) &&
-          text(r.Id ?? r.FightId ?? fid) === fid &&
-          number(r.StartTime)! > 0 &&
-          number(r.EndTime)! >= number(r.StartTime)!
-        );
-      },
-      ttl.match,
-      force,
-    ).catch(() => null);
+    const report = await this.get(routes.fight(fid), gameChecks.fight(fid), ttl.match, force).catch(
+      () => null,
+    );
     if (report && (report.source !== 'stale' || this.client.offline))
       return { ...report, value: { matchInfo: report.value } };
     try {
@@ -203,7 +185,7 @@ export class GameApi {
       return this.client.playerMatches(id);
     const feed = await this.get(
       routes.recent(id),
-      (value) => Array.isArray(value) && value.every(validId),
+      gameChecks.recent,
       ttl.playerMatches,
       force,
     ).catch(() => null);

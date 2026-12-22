@@ -49,7 +49,7 @@ export function AccountSettings() {
                 className="account-list flex flex-col divide-y divide-foreground/8"
                 aria-hidden="true"
               >
-                <Item className="px-4 py-3.5">
+                <Item className="border-0 px-(--card-text-inset) py-3.5">
                   <ItemContent>
                     <Skeleton className="h-5 w-32" />
                     <Skeleton className="h-5 w-48 max-w-full" />
@@ -71,7 +71,7 @@ export function AccountSettings() {
             <ul className="account-list divide-y divide-foreground/8">
               {accounts.map((account) => (
                 <li key={account.id}>
-                  <Item className="px-4 py-3.5">
+                  <Item className="border-0 px-(--card-text-inset) py-3.5">
                     <ItemContent className="min-w-0">
                       <ItemTitle className="wrap-anywhere">{account.name}</ItemTitle>
                       <p className="text-[0.8125rem] text-muted-foreground">

@@ -95,7 +95,7 @@ export function CacheSettings() {
           {metrics.map(([label, value]) => (
             <div
               key={label}
-              className="flex min-w-0 flex-col gap-1 px-4 @max-[28rem]/settings:flex-row @max-[28rem]/settings:items-center @max-[28rem]/settings:justify-between"
+              className="flex min-w-0 flex-col gap-1 px-(--card-text-inset) @max-[28rem]/settings:flex-row @max-[28rem]/settings:items-center @max-[28rem]/settings:justify-between"
             >
               <dt className="text-[0.8125rem] text-muted-foreground">{t(label)}</dt>
               <dd
@@ -110,7 +110,7 @@ export function CacheSettings() {
         {(['api', 'snapshots'] as const).map((category) => (
           <div
             key={category}
-            className="cache-category flex flex-wrap items-center justify-between gap-2 px-4 py-3.5"
+            className="cache-category flex flex-wrap items-center justify-between gap-2 px-(--card-text-inset) py-3.5"
             role="group"
             aria-labelledby={'cache-' + category + '-heading'}
           >
@@ -153,10 +153,12 @@ export function CacheSettings() {
             </div>
           </div>
         ))}
-        <p className="px-4 py-3 text-[0.8125rem] text-muted-foreground">{t('cacheSizeHint')}</p>
+        <p className="px-(--card-text-inset) py-3 text-[0.8125rem] text-muted-foreground">
+          {t('cacheSizeHint')}
+        </p>
       </SettingsSection>
       <SettingsSection id="cache-cleanup-heading" title={t('cacheCleanup')}>
-        <div className="flex flex-col gap-4 px-4 py-3.5 @min-[38rem]/settings:flex-row @min-[38rem]/settings:items-center">
+        <div className="flex flex-col gap-4 p-(--card-control-inset) @min-[38rem]/settings:flex-row @min-[38rem]/settings:items-center">
           <p className="flex-1 text-[0.8125rem] leading-5 text-muted-foreground">
             {t('cacheCleanupHint')} {t('cachePreservedShort')}
           </p>
@@ -182,7 +184,7 @@ export function CacheSettings() {
         </div>
         {error && <Notice error>{error}</Notice>}
         {removed !== null && (
-          <p className="px-4 py-3" role="status">
+          <p className="px-(--card-text-inset) py-3" role="status">
             {t('cacheCleared', { count: count(removed) })}
           </p>
         )}

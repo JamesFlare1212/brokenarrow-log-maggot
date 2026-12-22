@@ -30,6 +30,16 @@ import { projectConfig } from '../config';
 import { searchPlayers } from '../players/search';
 import { MatchListCache, readMatchRow, type MatchListRow } from './match-list-cache';
 
+export function readEncounterStatus(row: Record<string, unknown>, previouslyMet: boolean) {
+  const observed = Number(row.observed) === 1;
+  const lastEncounterAt =
+    Math.max(observed ? (number(row.last_seen) ?? 0) : 0, number(row.encounter_at) ?? 0) || null;
+  return {
+    encountered: previouslyMet || observed || row.legacy_player_id != null,
+    lastEncounterAt,
+  };
+}
+
 function includeRadar(order: PublicConfig['panelOrder']): PublicConfig['panelOrder'] {
   if (order.includes('radar')) return order;
   const result = [...order],
@@ -477,21 +487,15 @@ export class Database {
   }
   bans(metOnly = false): Ban[] {
     return this.prepare(
-      "SELECT b.payload,p.observed,p.last_seen,e.encounter_at FROM bans b JOIN players p ON b.player_id=p.id LEFT JOIN (SELECT player_id,MAX(at) encounter_at FROM legacy_encounters GROUP BY player_id) e ON e.player_id=b.player_id ORDER BY json_extract(b.payload,'$.firstSeenAt') DESC",
+      `SELECT b.payload,p.observed,p.last_seen,e.player_id AS legacy_player_id,e.encounter_at
+      FROM bans b JOIN players p ON b.player_id=p.id
+      LEFT JOIN (SELECT player_id,MAX(at) encounter_at FROM legacy_encounters GROUP BY player_id) e ON e.player_id=b.player_id
+      ORDER BY json_extract(b.payload,'$.firstSeenAt') DESC`,
     )
       .all()
       .map((r) => {
         const b = JSON.parse(String(r.payload)) as Ban;
-        const lastEncounterAt =
-          Math.max(
-            Number(r.observed) === 1 ? (number(r.last_seen) ?? 0) : 0,
-            number(r.encounter_at) ?? 0,
-          ) || null;
-        return {
-          ...b,
-          encountered: b.encountered || Number(r.observed) === 1 || lastEncounterAt !== null,
-          lastEncounterAt,
-        };
+        return { ...b, ...readEncounterStatus(r, b.encountered) };
       })
       .filter((b) => !metOnly || b.encountered);
   }

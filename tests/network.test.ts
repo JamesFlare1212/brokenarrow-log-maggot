@@ -5,6 +5,9 @@ import { BatraceClient, type HttpPort } from '../apps/server/src/network/client'
 import { StatusService } from '../apps/server/src/network/status';
 import { parseMatchPage } from '../apps/server/src/network/match-page';
 import { projectConfig, type NetworkConfig } from '../apps/server/src/config';
+import { healthPaths } from '@ba/contracts';
+import { gameRoutes, gameOrigins } from '../apps/server/src/network/game-routes';
+import { availableHealthResponse } from './health-fixture';
 
 const capturedMatchHtml = readFileSync(
   new URL('./fixtures/batrace/match-9227650.html', import.meta.url),
@@ -406,7 +409,7 @@ describe('business request health updates', () => {
         return new Promise<Response>((resolve) => {
           release = resolve;
         });
-      return Response.json(capturedMatch);
+      return availableHealthResponse(String(url), capturedMatch);
     });
     const { db, client } = setup({ fetch: fetchImpl });
     const statuses = new StatusService(db, client);
@@ -420,7 +423,7 @@ describe('business request health updates', () => {
     expect(
       statuses.health().checks.find((check) => check.path.startsWith('/api/players/search')),
     ).toMatchObject({ path: '/api/players/search?q=live', ok: true });
-    expect(statuses.health().checks).toHaveLength(5);
+    expect(statuses.health().checks).toHaveLength(Object.keys(healthPaths).length);
   });
 
   it('ignores cancelled requests and late responses after shutdown', async () => {
@@ -495,10 +498,13 @@ describe('business request health updates', () => {
   });
 });
 
-describe('BATrace health checks', () => {
+describe('API health checks', () => {
   it('ignores a previous run and forced probes bypass cached responses', async () => {
-    const fetchImpl = vi.fn<typeof fetch>(async () => Response.json(capturedMatch));
+    const fetchImpl = vi.fn<typeof fetch>(async (url) =>
+      availableHealthResponse(String(url), capturedMatch),
+    );
     const { db, client, clock } = setup({ fetch: fetchImpl });
+    db.setState('privateHeaders', { 'X-Private': 'batrace-only' });
     db.setState('health', { state: 'down', at: clock.now, checks: [] });
     db.saveCache('health:/api/players/search?q=test&limit=1', {}, 60_000, clock.now);
     const statuses = new StatusService(db, client);
@@ -506,11 +512,22 @@ describe('BATrace health checks', () => {
     const one = statuses.probe();
     expect(statuses.probe()).toBe(one);
     expect(await one).toMatchObject({ state: 'ok', checks: expect.any(Array) });
-    expect(fetchImpl).toHaveBeenCalledTimes(5);
+    expect(fetchImpl).toHaveBeenCalledTimes(Object.keys(healthPaths).length);
     expect(statuses.health().checks.every((check) => check.ok)).toBe(true);
+    expect(
+      new Set(statuses.health().checks.map((c) => c.endpoint ?? c.path.split('?')[0])).size,
+    ).toBe(31);
+    expect(db.cache(gameRoutes.meta('10205642').key, true)).toBeNull();
+    expect(fetchImpl.mock.calls.filter(([, init]) => init?.method === 'HEAD')).toHaveLength(2);
     for (const [url, init] of fetchImpl.mock.calls) {
-      expect(new URL(String(url)).origin).toBe('https://bot.batrace.top');
-      expect(new Headers(init?.headers).get('X-Client')).toBe('brokenarrow-log-maggot');
+      const { origin, pathname } = new URL(String(url));
+      expect(Object.values(gameOrigins)).toContain(origin);
+      const batrace = origin === gameOrigins.batrace;
+      const headers = new Headers(init?.headers);
+      expect(headers.get('X-Client')).toBe(batrace ? 'brokenarrow-log-maggot' : null);
+      expect(headers.get('X-Private')).toBe(batrace ? 'batrace-only' : null);
+      if (!batrace) expect(init?.redirect).toBe('error');
+      if (pathname.endsWith('.zip')) expect(init?.method).toBe('HEAD');
     }
   });
 
@@ -519,7 +536,7 @@ describe('BATrace health checks', () => {
     const fetchImpl = vi.fn<typeof fetch>(async (input) => {
       if (mode === 'down' || (mode === 'partial' && String(input).includes('/info?')))
         return new Response('unavailable', { status: 403 });
-      return Response.json(capturedMatch);
+      return availableHealthResponse(String(input), capturedMatch);
     });
     const { db, client } = setup({ fetch: fetchImpl });
     const statuses = new StatusService(db, client);

@@ -515,16 +515,16 @@ it('probes health at startup and publishes recovery after ten minutes independen
     available = true;
     await vi.advanceTimersByTimeAsync(55_000);
     expect(app.snapshot().health.state).toBe('down');
-    expect(requests).toHaveBeenCalledTimes(7);
+    expect(requests).toHaveBeenCalledTimes(15);
     await vi.advanceTimersByTimeAsync(539_999);
     expect(app.snapshot().health.state).toBe('down');
-    expect(requests).toHaveBeenCalledTimes(7);
+    expect(requests).toHaveBeenCalledTimes(15);
     await vi.advanceTimersByTimeAsync(1);
     expect(app.snapshot().health.state).toBe('ok');
     expect(events.some((event) => event.type === 'health' && event.health.state === 'ok')).toBe(
       true,
     );
-    expect(requests).toHaveBeenCalledTimes(12);
+    expect(requests).toHaveBeenCalledTimes(28);
   } finally {
     await app.stop();
     vi.useRealTimers();
@@ -988,11 +988,13 @@ describe('application shutdown', () => {
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(fetchImpl.mock.calls.length).toBeGreaterThan(0);
     expect(
-      fetchImpl.mock.calls.every(
-        ([input, init]) =>
-          new URL(String(input)).hostname === 'bot.batrace.top' &&
-          new Headers(init?.headers).get('X-Client') === 'brokenarrow-log-maggot',
-      ),
+      fetchImpl.mock.calls.every(([input, init]) => {
+        const hostname = new URL(String(input)).hostname;
+        const client = new Headers(init?.headers).get('X-Client');
+        return hostname === 'bot.batrace.top' || hostname === 'dash.batrace.top'
+          ? client === 'brokenarrow-log-maggot'
+          : hostname === 'api.brokenarrowgame.tech' && client === null;
+      }),
     ).toBe(true);
     const closedAt = close.mock.invocationCallOrder[0]!;
     expect(write.mock.invocationCallOrder.every((order) => order < closedAt)).toBe(true);

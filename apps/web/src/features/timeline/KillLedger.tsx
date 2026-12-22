@@ -1,4 +1,4 @@
-import { controlShapeClasses } from '@/lib/surfaces';
+import { inheritedShapeClasses } from '@/lib/surfaces';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ArrowRight, ChevronDown, CornerDownRight } from 'lucide-react';
@@ -169,8 +169,8 @@ function Target({
       {seek ? (
         <button
           className={cn(
-            controlShapeClasses,
-            'min-w-12 shrink-0 rounded-e-[inherit] pr-2 pl-1 font-mono text-xs text-muted-foreground tabular-nums hover:bg-muted hover:text-foreground hover:underline focus-visible:outline-ring @[45rem]/ledger:px-3',
+            inheritedShapeClasses,
+            'min-w-[calc(var(--radius-content)*2)] shrink-0 pr-2 pl-1 font-mono text-xs text-muted-foreground tabular-nums hover:bg-muted hover:text-foreground hover:underline focus-visible:outline-ring @[45rem]/ledger:px-3',
           )}
           onClick={() => seek(event.second)}
           title={t('timeline.jumpKill', { time })}

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { expectCorners } from './corner-geometry';
+import { expectCorners, expectPanelHeader } from './corner-geometry';
 import { openRadarProfile } from './recorded-matches';
 
 test('the collapsed desktop preferences card follows the lower-right dialog corner', async ({
@@ -19,6 +19,7 @@ for (const width of [1280, 390]) {
   }, info) => {
     await page.setViewportSize({ width, height: 850 });
     const dialog = await openRadarProfile(page, '9485454', '75402', 'JamesFlare');
+    await expectPanelHeader(dialog, width);
     const highlights = dialog.locator('.profile-highlights');
     await expect(highlights).toHaveAttribute('aria-busy', 'false');
     await expect(highlights.getByRole('row').getByText('Su-34', { exact: true })).toBeVisible();

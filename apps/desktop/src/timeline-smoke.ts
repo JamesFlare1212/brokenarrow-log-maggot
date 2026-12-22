@@ -59,9 +59,9 @@ export async function verifyMatchTimeline(window: BrowserWindow) {
       const report=await select('settlement','unit-record');
       const reportValue=report.textContent.includes('1,950');
       const map=await select('map','loss-map');
-      await wait('area total',()=>root.textContent.includes('4,725'));
+      await wait('area total',()=>get('map-selection')?.dataset.value==='6300');
       const minimap=await wait('packaged local game map',()=>map.querySelector('[data-testid="map-terrain"]')?.naturalWidth===1200);
-      const mapReady=!!map.querySelector('canvas')&&root.querySelectorAll('[data-testid="map-cell"]').length>30;
+      const mapReady=!!map.querySelector('canvas')&&get('map-radius')?.getAttribute('r')==='32'&&root.querySelectorAll('[data-testid="map-loss"]').length===48;
       await select('overview','force-chart');
       const back=document.querySelector('.topbar a[href="#archive"]');
       const b=back.getBoundingClientRect();
@@ -138,7 +138,7 @@ export async function verifyMatchTimeline(window: BrowserWindow) {
         return wait('minimap '+fid,()=>{const img=document.querySelector('[data-testid="map-terrain"]');return img?.naturalWidth===1200&&img});
       };
       const saved=await open('10006426');
-      const savedMap=saved.dataset.scene==='baltiisk'&&!!document.querySelector('[data-testid="loss-map"]')&&document.querySelector('[data-testid="replay-analysis"]').textContent.includes('10,290');
+      const savedMap=saved.dataset.scene==='baltiisk'&&!!document.querySelector('[data-testid="loss-map"]')&&document.querySelector('[data-testid="map-selection"]')?.dataset.value==='12240';
       document.querySelector('[data-testid="view-settlement"]').click();
       const renderedIcon=await wait('unit silhouette',()=>document.querySelector('[data-testid="unit-record"] svg[data-icon] path'));
       const unitsVector=renderedIcon.getAttribute('d').length>40;

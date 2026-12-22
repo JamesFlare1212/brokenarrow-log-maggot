@@ -340,7 +340,7 @@ export class Application {
       },
       'displays.list': () => this.requireRecordings().displays(),
       'displays.thumbnail': ({ id }) => this.requireRecordings().thumbnail(id),
-      'api.health': ({ force }) => (force ? this.probeHealth() : this.statuses.health()),
+      'api.health': ({ force }) => (force ? this.probeHealth(true) : this.statuses.health()),
       'external.open': async ({ url }) => {
         await platform.openExternal(url);
         return null;
@@ -865,8 +865,8 @@ export class Application {
       this.syncPending = false;
     }
   }
-  private async probeHealth() {
-    const health = await this.statuses.probe();
+  private async probeHealth(full = false) {
+    const health = await this.statuses.probe(full);
     this.event({ type: 'health', health });
     return health;
   }

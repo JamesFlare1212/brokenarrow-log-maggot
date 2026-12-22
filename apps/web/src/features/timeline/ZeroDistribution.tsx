@@ -141,7 +141,7 @@ export function ZeroDistribution({
                         {fmt(point.cost)}
                       </strong>
                       <span
-                        className="flex h-2 overflow-hidden rounded-sm bg-foreground/5"
+                        className="flex h-2 overflow-hidden rounded-full bg-foreground/5"
                         aria-hidden
                       >
                         {[alpha, bravo].map((count, team) => (
