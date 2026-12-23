@@ -12,14 +12,7 @@ import { TeamDot, useReplayState, useTimeline } from '../timeline/presentation';
 import { ReplayContext } from '../timeline/replay-context';
 import { KillLedger } from '../timeline/KillLedger';
 import { LedgerOrder } from '../timeline/LedgerLayout';
-import {
-  fmt,
-  signed,
-  teamText,
-  teamBackground,
-  type Death,
-  type ReplayTarget,
-} from '../timeline/model';
+import { fmt, signed, teamText, type Death, type ReplayTarget } from '../timeline/model';
 import { Options, PlayerAwards, Bar, Name, signClass, type PlayerReviewData } from './ReviewParts';
 import { PersonalCombat } from './PersonalCombat';
 import { indexDuels, type Trade } from './duels';
@@ -98,6 +91,40 @@ function ReviewBody(props: Props & { events: Death[] }) {
   );
 }
 
+const heatBands = [
+  ['bg-heat-alpha-1 text-heat-alpha-ink', 'bg-heat-bravo-1 text-heat-bravo-ink'],
+  ['bg-heat-alpha-2 text-heat-alpha-ink', 'bg-heat-bravo-2 text-heat-bravo-ink'],
+  ['bg-heat-alpha-3 text-heat-alpha-ink', 'bg-heat-bravo-3 text-heat-bravo-ink'],
+  ['bg-heat-alpha-4 text-foreground', 'bg-heat-bravo-4 text-foreground'],
+  ['bg-heat-alpha-5 text-foreground', 'bg-heat-bravo-5 text-foreground'],
+  ['bg-heat-alpha-6 text-heat-ink', 'bg-heat-bravo-6 text-heat-ink'],
+] as const;
+
+function heatColors(value: number, max: number, team: number) {
+  if (value === 0) return 'bg-muted text-foreground';
+  const strength = Math.pow(Math.abs(value) / max, 0.67);
+  const band = Math.ceil(strength * heatBands.length) - 1;
+  return heatBands[band]![team];
+}
+
+function HeatScale({ team, reverse = false }: { team: number; reverse?: boolean }) {
+  return (
+    <span aria-hidden="true" className={cn('flex gap-0.5', reverse && 'flex-row-reverse')}>
+      {heatBands.map((colors, index) => (
+        <span
+          key={index}
+          className={cn(
+            chartMarkShapeClasses,
+            'h-2.5 w-3 @max-[24rem]/match-detail:w-2 @max-[19rem]/match-detail:w-1.25',
+            colors[team],
+          )}
+          data-swatch={index + 1}
+        />
+      ))}
+    </span>
+  );
+}
+
 function Matrix({
   left,
   right,
@@ -109,7 +136,7 @@ function Matrix({
   const [stat, setStat] = useState('review.net');
   const number = (p: Pair) =>
     stat === 'review.net' ? p.trade.net : stat === 'destruction' ? p.trade.destroyed : p.trade.lost;
-  const max = Math.max(...pairs.map((p) => Math.abs(number(p))), 1);
+  const max = Math.max(0, ...pairs.map((p) => Math.abs(number(p))));
   const side = left[0]!.teamId!,
     other = side === 0 ? 1 : 0;
   const team = teamLabel(side);
@@ -134,9 +161,9 @@ function Matrix({
           onChange={setStat}
         />
       </div>
-      <div className="min-w-0 overflow-x-auto py-1">
+      <div className="min-w-0 overflow-x-auto -mx-1 px-1 py-1">
         <div
-          className="grid items-stretch gap-1.5 text-[13px] [grid-template-columns:minmax(7rem,1.5fr)_repeat(var(--enemies),minmax(5rem,1fr))] @max-[42rem]/match-detail:[grid-template-columns:minmax(4.5rem,1.6fr)_repeat(var(--enemies),minmax(2.5rem,1fr))] @max-[42rem]/match-detail:gap-1 @max-[42rem]/match-detail:text-[11px]"
+          className="grid items-stretch gap-1.5 text-[13px] [grid-template-columns:minmax(7rem,1.5fr)_repeat(var(--enemies),minmax(5rem,1fr))] @max-[42rem]/match-detail:[grid-template-columns:minmax(2.5rem,1.6fr)_repeat(var(--enemies),minmax(2.375rem,1fr))] @max-[42rem]/match-detail:gap-1 @max-[42rem]/match-detail:text-[11px]"
           style={{ '--enemies': right.length } as CSSProperties}
         >
           <span className="inline-flex gap-1.5 items-center text-muted-foreground text-xs">
@@ -179,8 +206,11 @@ function Matrix({
                 return (
                   <Button
                     key={cell.b.id}
-                    variant="ghost"
-                    className="relative isolate h-12 px-0 overflow-hidden text-[13px] @max-[42rem]/match-detail:text-[11px] bg-muted/40 hover:bg-accent aria-pressed:inset-ring-2 aria-pressed:inset-ring-foreground"
+                    variant="overlay"
+                    className={cn(
+                      'h-12 px-0 text-[13px] transition-shadow @max-[42rem]/match-detail:text-[11px] hover:inset-ring hover:inset-ring-current/60 aria-pressed:ring-2 aria-pressed:ring-foreground aria-pressed:ring-offset-1 aria-pressed:ring-offset-background',
+                      empty ? 'bg-muted/40 text-muted-foreground' : heatColors(n, max, winning),
+                    )}
                     aria-pressed={cell === pair}
                     data-pair={r * step + c}
                     aria-label={
@@ -216,21 +246,6 @@ function Matrix({
                       onPick(pairs[next]!);
                     }}
                   >
-                    {n !== 0 && (
-                      <span
-                        aria-hidden
-                        className={cn(
-                          'absolute inset-0 -z-10 opacity-(--heat)',
-                          teamBackground(winning),
-                        )}
-                        style={
-                          {
-                            '--heat': 0.1 + Math.pow(Math.abs(n) / max, 0.67) * 0.44,
-                          } as CSSProperties
-                        }
-                        data-heat
-                      />
-                    )}
                     {value}
                   </Button>
                 );
@@ -252,20 +267,22 @@ function Matrix({
       </div>
       <div className="flex items-center flex-wrap justify-between gap-2 text-xs text-muted-foreground">
         <span>{t('review.matrixHint', { team })}</span>
-        <span className="inline-flex items-center gap-2">
-          {stat === 'review.net' ? t('review.for', { team: teamLabel(other) }) : '0'}
+        {max > 0 && (
           <span
-            className={cn(
-              'h-1.5 w-24 rounded-full bg-linear-to-r',
-              stat === 'review.net'
-                ? side
-                  ? 'from-alpha via-muted to-bravo'
-                  : 'from-bravo via-muted to-alpha'
-                : ['from-muted', (stat === 'losses' ? other : side) ? 'to-bravo' : 'to-alpha'],
+            className="inline-flex items-center gap-2 tabular-nums @max-[24rem]/match-detail:gap-1.5 @max-[19rem]/match-detail:gap-1"
+            data-testid="matrix-legend"
+          >
+            {stat === 'review.net' && (
+              <>
+                <span>{t('review.for', { team: teamLabel(other) })}</span>
+                <HeatScale team={other} reverse />
+              </>
             )}
-          />
-          {stat === 'review.net' ? t('review.for', { team }) : fmt(max)}
-        </span>
+            <span>0</span>
+            <HeatScale team={stat === 'losses' ? other : side} />
+            <span>{stat === 'review.net' ? t('review.for', { team }) : fmt(max)}</span>
+          </span>
+        )}
       </div>
     </Card>
   );

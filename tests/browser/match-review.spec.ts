@@ -133,6 +133,55 @@ test('match reviews start on the specified pages, use recorded awards, and open 
   await expect(current()).toHaveText('后勤分工');
 });
 
+test('matchup cells use the visible legend for gains, losses and neutral results', async ({
+  page,
+}) => {
+  await page.goto('/#archive/match/10267773');
+  await page.getByRole('tab', { name: '交战关系' }).click();
+  const matrix = page.getByTestId('review-matrix');
+  const legend = matrix.getByTestId('matrix-legend');
+  await page.setViewportSize({ width: 320, height: 800 });
+  const palette = () =>
+    legend
+      .locator('[data-swatch]')
+      .evaluateAll((nodes) =>
+        nodes
+          .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)
+          .map((el) => getComputedStyle(el).backgroundColor),
+      );
+  const zero = legend.getByText('0', { exact: true });
+  await expect(zero).toBeVisible();
+  expect((await legend.boundingBox())!.height).toBe((await zero.boundingBox())!.height);
+  await matrix.locator('[data-pair="3"]').press('ArrowRight');
+  const last = matrix.locator('[data-pair="4"]');
+  await expect(last).toBeFocused();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  const colors = await palette();
+  expect(new Set(colors).size).toBe(12);
+  const losses = colors.slice(0, 6).reverse();
+  const gains = colors.slice(6);
+  for (const metric of ['净战果', '击杀价值', '损失价值']) {
+    await matrix.getByRole('button', { name: metric, exact: true }).click();
+    const scale = await palette();
+    expect(scale).toEqual(metric === '净战果' ? colors : metric === '击杀价值' ? gains : losses);
+    const cells = await matrix
+      .locator('[data-pair]')
+      .evaluateAll((nodes) =>
+        nodes.map((el) => ({ value: el.textContent, color: getComputedStyle(el).backgroundColor })),
+      );
+    if (metric === '击杀价值') {
+      expect(cells.find((cell) => cell.value === '0')?.color).not.toBe(
+        cells.find((cell) => cell.value === '·')?.color,
+      );
+    }
+    for (const { value, color } of cells) {
+      if (value === '·' || value === '0') expect(colors).not.toContain(color);
+      else if (metric === '净战果') expect(value.startsWith('-') ? losses : gains).toContain(color);
+      else expect(scale).toContain(color);
+    }
+  }
+});
+
 test('opponents list keeps inactive players selectable and explicit unit navigation follows the deployment', async ({
   page,
 }) => {
