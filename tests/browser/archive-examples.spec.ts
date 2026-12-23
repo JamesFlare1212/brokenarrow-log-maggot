@@ -1,10 +1,14 @@
 import { expect, test } from '@playwright/test';
 
-test('both current-version fixtures open through ordinary archive cards as JamesFlare', async ({
+test('local replays and the two public samples open through ordinary archive cards as JamesFlare', async ({
   page,
 }) => {
+  test.setTimeout(90000);
   await page.goto('/#archive');
   for (const [fid, map, value] of [
+    ['10267773', 'Baltiisk', '2,115'],
+    ['10267198', 'Airport', '2,350'],
+    ['10266722', 'Airbase', '2,565'],
     ['10205642', 'NuclearLenin', '6,340'],
     ['10205196', 'Oil refinery', '6,125'],
   ] as const) {

@@ -45,7 +45,7 @@ export function MaggotCard({ id, enabled = true }: { id: string; enabled?: boole
           role="heading"
           aria-level={3}
           aria-label={t('maggot')}
-          className="flex min-w-0 items-center gap-1"
+          className="flex min-w-0 items-center gap-1 @max-[19rem]/card-header:[&:lang(en)]:min-h-[2lh]"
         >
           {t('maggot')}
           <TooltipButton

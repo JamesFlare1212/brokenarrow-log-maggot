@@ -125,7 +125,9 @@ test('a map click selects the exact point and sums only replay losses within 500
   };
   const center = await clickAt(4720, 2710);
   expect(center).toBeGreaterThan(0);
+  await page.keyboard.press('Backspace');
   expect(await clickAt(5200, 2310)).not.toBe(center);
+  await page.keyboard.press('Delete');
   expect(await clickAt(300, 8650)).toBe(0);
   const compact = page.getByTestId('map-active');
   if (await compact.isVisible()) await compact.click();
@@ -167,6 +169,10 @@ test('the map snaps to visible objectives and keeps one diameter for the ruler, 
   const preview = map.getByTestId('map-preview-ring');
   await expect(preview).toHaveAttribute('data-x', '4720');
   await expect(preview).toHaveAttribute('data-z', '2710');
+  await page.keyboard.down('Shift');
+  await expect(preview).not.toHaveAttribute('data-x', '4720');
+  await page.keyboard.up('Shift');
+  await expect(preview).toHaveAttribute('data-x', '4720');
   const top = (await map.boundingBox())!.y;
   await page.mouse.wheel(0, -120);
   await checkScale(600, '1.2 km');
@@ -185,9 +191,11 @@ test('the map snaps to visible objectives and keeps one diameter for the ruler, 
   await expect(page.getByTestId('map-loss')).toHaveCount(61);
   await slider.press('-');
   await checkScale(400, '800 m');
-  await slider.click({ position: nearC, modifiers: ['Alt'] });
+  await slider.press('Control+d');
+  await slider.click({ position: nearC, modifiers: ['Shift'] });
   expect((await center())[0]).toBeGreaterThan(4800);
   await page.getByRole('button', { name: '目标点', exact: true }).click();
+  await slider.press('Backspace');
   await slider.click({ position: nearC });
   expect((await center())[0]).toBeGreaterThan(4800);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -197,7 +205,7 @@ test('the map snaps to visible objectives and keeps one diameter for the ruler, 
   await checkScale(500, '1 km');
 });
 
-test('painting adds separate paths, updates live and preserves the selection until the next click', async ({
+test('paint and erase are additive, independent in size and undoable one gesture at a time', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 960 });
@@ -234,14 +242,71 @@ test('painting adds separate paths, updates live and preserves the selection unt
   );
   await page.mouse.wheel(0, -100);
   await expect(area).toHaveAttribute('data-radius', '600');
-  expect(Number(await area.getAttribute('data-value'))).toBeGreaterThan(combined);
+  await expect(area).toHaveAttribute('data-value', String(combined));
   await page.getByTestId('view-life').click();
   await page.getByTestId('view-map').click();
   await expect(area).toHaveAttribute('data-strokes', '2');
   await expect(area).toHaveAttribute('data-radius', '600');
   await map.locator('[data-objective="C"]').click();
+  await expect(area).toHaveAttribute('data-strokes', '3');
+  const added = Number(await area.getAttribute('data-value'));
+  expect(added).toBeGreaterThanOrEqual(combined);
+  await page.keyboard.down('Alt');
+  await map.locator('[data-objective="C"]').click();
+  await page.keyboard.up('Alt');
+  await expect(area).toHaveAttribute('data-value', String(added - 7040));
+  await page.keyboard.press('Control+z');
+  await expect(area).toHaveAttribute('data-value', String(added));
+  await page.keyboard.press('Control+Shift+z');
+  await expect(area).toHaveAttribute('data-value', String(added - 7040));
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await expect(area).toHaveAttribute('data-strokes', '2');
+  await expect(area).toHaveAttribute('data-value', String(combined));
+  await page.keyboard.press('Control+y');
+  await expect(area).toHaveAttribute('data-strokes', '3');
+  await page.keyboard.press('Control+a');
+  await expect(area).toHaveAttribute('data-count', '405');
+  await expect(area).toHaveAttribute('data-value', '54465');
+  await map.scrollIntoViewIfNeeded();
+  const bounds = (await map.getByRole('slider').boundingBox())!;
+  const cut = async () => {
+    await page.keyboard.down('Alt');
+    await page.mouse.move(bounds.x + bounds.width * 0.25, bounds.y + bounds.height * 0.6);
+    await page.mouse.down();
+    await page.mouse.move(bounds.x + bounds.width * 0.7, bounds.y + bounds.height * 0.6, {
+      steps: 10,
+    });
+    await expect(area).toHaveAttribute('data-strokes', '1');
+    expect(Number(await area.getAttribute('data-count'))).toBeLessThan(405);
+  };
+  await cut();
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await page.keyboard.up('Alt');
+  await expect(area).toHaveAttribute('data-count', '405');
+  await cut();
+  await page.mouse.up();
+  await page.keyboard.up('Alt');
+  const remaining = await area.getAttribute('data-value');
+  await page.keyboard.press('Backspace');
+  await expect(area).toHaveCount(0);
+  await expect(page.getByTestId('circle-total')).toHaveText('0');
+  await page.keyboard.press('Control+z');
+  await expect(area).toHaveAttribute('data-value', remaining!);
+  await page.keyboard.press('Control+z');
+  await expect(area).toHaveAttribute('data-count', '405');
+  await page.keyboard.press('Delete');
+  await expect(page.getByRole('button', { name: '重做', exact: true })).toBeDisabled();
+  await map.getByRole('slider').press('ArrowDown');
+  await map.getByRole('slider').press('Space');
   await expect(map.getByTestId('map-radius')).toBeVisible();
-  await expect(area).toHaveAttribute('data-value', '7040');
+  const input = page.getByTestId('replay-analysis').getByRole('searchbox');
+  await input.fill('a');
+  await input.press('Control+a');
+  await input.press('Backspace');
+  await expect(input).toHaveValue('');
+  await expect(map.getByTestId('map-radius')).toBeVisible();
 });
 
 test('mobile recovery is visible and copies the complete local game folder without exposing a username', async ({
@@ -360,10 +425,23 @@ test.describe('touch interaction and sticky time labels', () => {
     const map = page.getByTestId('loss-map');
     await page.locator('[data-cell="I5"]').tap();
     await expect(map.getByRole('slider')).toHaveAttribute('aria-valuetext', /I5.*12,030/);
+    await page.getByRole('button', { name: 'Clear selection', exact: true }).tap();
     await map.tap({ position: { x: 19, y: 30 } });
     await expect(map.getByTestId('map-selection')).toHaveAttribute('data-value', '0');
     await page.getByTestId('map-active').tap();
     await expect(page.getByRole('dialog')).toContainText('No losses in this circle');
     await expect(map.getByTestId('map-hover')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Select entire map' }).tap();
+    const selectedCount = Number(await map.getByTestId('map-selection').getAttribute('data-count'));
+    await page.getByRole('button', { name: 'Erase from selection' }).tap();
+    await map.tap({ position: { x: 19, y: 30 } });
+    await expect(map.getByTestId('map-selection')).toHaveAttribute('data-strokes', '1');
+    await page.getByRole('button', { name: 'Undo', exact: true }).tap();
+    await expect(map.getByTestId('map-selection')).toHaveAttribute('data-strokes', '0');
+    await expect(map.getByTestId('map-selection')).toHaveAttribute(
+      'data-count',
+      String(selectedCount),
+    );
   });
 });

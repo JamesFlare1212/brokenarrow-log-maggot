@@ -74,7 +74,7 @@ export function Pagination({
         {pending ? (
           <>
             <span className="sr-only">{t('loading')}</span>
-            <Skeleton className="h-5 w-44" aria-hidden="true" />
+            <Skeleton className="h-lh w-[15ch]" aria-hidden="true" />
           </>
         ) : (
           t('paginationRange', {

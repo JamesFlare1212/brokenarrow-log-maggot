@@ -50,9 +50,11 @@ export function AccountSettings() {
                 aria-hidden="true"
               >
                 <Item className="border-0 px-(--card-text-inset) py-3.5">
-                  <ItemContent>
-                    <Skeleton className="h-5 w-32" />
-                    <Skeleton className="h-5 w-48 max-w-full" />
+                  <ItemContent className="min-w-0">
+                    <ItemTitle>
+                      <Skeleton className="h-lh w-32 max-w-full" />
+                    </ItemTitle>
+                    <Skeleton className="h-lh w-48 max-w-full text-[0.8125rem]" />
                   </ItemContent>
                   <ItemActions>
                     <Skeleton className="h-8 w-16" />

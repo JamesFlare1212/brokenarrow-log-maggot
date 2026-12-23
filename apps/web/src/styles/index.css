@@ -11,6 +11,7 @@
 }
 
 @custom-variant dark (&:is(.dark *));
+@custom-variant native-window (:root[data-window-controls-overlay='true'] &);
 
 @custom-variant metric-max-16 (@container metric (max-width: 16rem));
 @custom-variant session-roster-max-24 (@container session-roster (max-width: 24rem));
@@ -50,6 +51,8 @@
   --color-destructive: var(--destructive);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-alpha: var(--alpha);
+  --color-bravo: var(--bravo);
   --color-battlefield: #172b44;
   --color-map-label: #f1f6fe;
   --color-map-badge: #101d2e;
@@ -266,5 +269,12 @@
   }
   html {
     @apply font-sans;
+  }
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    @apply cursor-pointer;
+  }
+  ::selection {
+    @apply bg-primary text-primary-foreground;
   }
 }

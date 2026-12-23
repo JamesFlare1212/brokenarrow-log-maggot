@@ -25,15 +25,12 @@ export function ReplayMap({ grid }: { grid: Grid }) {
       data-testid="map-terrain"
       data-scene={scene.slug}
       draggable={false}
-      className="pointer-events-none absolute max-w-none select-none"
+      className="pointer-events-none absolute max-w-none select-none [filter:contrast(1.24)_brightness(1.15)] opacity-84 mix-blend-luminosity"
       style={{
         left: image.left * 100 + '%',
         top: image.top * 100 + '%',
         width: image.width * 100 + '%',
         height: image.height * 100 + '%',
-        filter: 'contrast(1.24) brightness(1.15)',
-        opacity: 0.84,
-        mixBlendMode: 'luminosity',
       }}
     />
   );

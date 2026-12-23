@@ -21,9 +21,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
-      - name: Lint shared shapes and component overrides
+      - name: Enforce Tailwind utilities and continuous corners
         run: pnpm lint
-      - name: Check that invalid styles are rejected
+      - name: Test stylesheet, inline style and component restrictions
         run: pnpm exec vitest run tests/ui-design.test.ts
       - name: Install Chromium
         run: pnpm exec playwright install chromium

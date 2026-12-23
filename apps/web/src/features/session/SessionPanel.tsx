@@ -18,9 +18,11 @@ import { Card, Button, Empty } from '../../components/ui';
 import { useI18n } from '../../hooks/useI18n';
 import { useCopyText } from '../../hooks/useCopyText';
 import { MatchAwards } from '../matches/MatchAwards';
+import { PendingReport, usePendingReports } from '../matches/PendingReport';
 import { Button as PrimitiveButton } from '@/components/ui/button';
 import { Item, ItemContent, ItemActions } from '@/components/ui/item';
 import { Separator } from '@/components/ui/separator';
+import { cn } from '@/lib/utils';
 import { useLoadingPreview } from '../../hooks/useLoadingPreview';
 
 export function SessionPanel({ standalone = false }: { standalone?: boolean }) {
@@ -78,6 +80,7 @@ export function SessionPanel({ standalone = false }: { standalone?: boolean }) {
         : (state.session.current?.players ?? state.session.lobbyPlayers),
     match = view === 'previous' ? previous : state.session.current;
   const isLobby = view === 'current' && state.session.phase === 'lobby' && !match;
+  const waiting = usePendingReports(match).size > 0;
   const players: Player[] = isLobby ? roster.map((player) => ({ ...player, teamId: 0 })) : roster;
   const titles = useMemo(
     () => (match?.endedAt ? (match.titles ?? matchTitles(match)) : {}),
@@ -153,11 +156,21 @@ export function SessionPanel({ standalone = false }: { standalone?: boolean }) {
     </>
   );
   const content = (
-    <div className="session-layout flex min-w-0 flex-col gap-(--session-layout-gap) min-h-[calc(_var(--session-banner-height)+2_*_var(--session-layout-gap)+var(--session-separator-height)+var(--session-roster-height)_)] [&>[data-slot='separator']]:h-(--session-separator-height) [&>[data-slot='empty']]:py-8 [&>[data-slot='empty']]:max-h-[max(9.5rem,_calc(100svh_-_28rem))] [@media(max-height:44rem)]:[&>[data-slot='empty']]:py-4">
-      <div className="session-banner flex flex-wrap items-start justify-between gap-4 [&_h2]:text-[1.25rem] [&_h2]:leading-[var(--session-map-line-height)] [&_h2]:font-semibold [&_h2]:tracking-[-0.025em]">
+    <div
+      className={cn(
+        'session-layout flex min-w-0 flex-col gap-4 [&>[data-slot=separator]]:h-px',
+        '[--session-banner-height:calc(1rem+2px+1.75rem+1.125rem+1rem)] [--session-player-height:calc(3.75rem+2px)]',
+        '[--session-heading:2rem] session-roster-max-24:[--session-heading:2.75rem]',
+        '[--session-team:calc(var(--session-heading)+0.25rem+5*(var(--session-player-height)+0.375rem))]',
+        '[--session-roster-height:var(--session-team)] workspace-max-48:[--session-roster-height:calc(2*var(--session-team)+1.5rem)] viewport-max-767:[--session-roster-height:calc(2*var(--session-team)+1.5rem)]',
+        'min-h-[calc(var(--session-banner-height)+2rem+1px+var(--session-roster-height))]',
+        '[&>[data-slot=empty]]:max-h-[max(9.5rem,calc(100svh-28rem))] [&>[data-slot=empty]]:py-8 [@media(max-height:44rem)]:[&>[data-slot=empty]]:py-4',
+      )}
+    >
+      <div className="session-banner flex flex-wrap items-start justify-between gap-4 [&_h2]:text-[1.25rem] [&_h2]:leading-7 [&_h2]:font-semibold [&_h2]:tracking-[-0.025em]">
         {players.length > 0 && (
-          <div className="session-banner-content flex min-w-0 [flex:1_1_16rem] flex-col gap-(--session-banner-content-gap)">
-            <div className="session-kicker flex items-center gap-2 flex-wrap text-muted-foreground text-[0.75rem] min-h-(--session-kicker-height) leading-[var(--session-kicker-line-height)]">
+          <div className="session-banner-content flex min-w-0 [flex:1_1_16rem] flex-col gap-2">
+            <div className="session-kicker flex items-center gap-2 flex-wrap text-muted-foreground text-[0.75rem] min-h-[calc(1rem+2px)] leading-4">
               {t(
                 view === 'previous'
                   ? 'previous'
@@ -180,7 +193,8 @@ export function SessionPanel({ standalone = false }: { standalone?: boolean }) {
               )}
             </div>
             <h2>{match?.map || t(isLobby ? 'partyLobby' : 'sessionOverview')}</h2>
-            <div className="match-meta flex items-center gap-2 flex-wrap text-muted-foreground text-[0.75rem] leading-[var(--session-meta-line-height)] [&>span]:inline-flex [&>span]:items-center [&>span]:gap-1.5">
+            <div className="match-meta flex items-center gap-2 flex-wrap text-muted-foreground text-[0.75rem] leading-[1.125rem] [&>span]:inline-flex [&>span]:items-center [&>span]:gap-1.5">
+              {waiting && <PendingReport />}
               {match && (
                 <span>
                   <Icon icon={faLocationDot} size={13} aria-hidden="true" />
@@ -220,17 +234,17 @@ export function SessionPanel({ standalone = false }: { standalone?: boolean }) {
           {t('waiting')}
         </Empty>
       ) : (
-        <div className="team-grid grid grid-cols-2 gap-(--content-gap) [.session-roster_&]:gap-(--session-team-grid-gap) workspace-max-48:grid-cols-1 viewport-max-767:grid-cols-1 viewport-max-767:gap-6">
+        <div className="team-grid grid grid-cols-2 gap-(--content-gap) workspace-max-48:gap-6 workspace-max-48:grid-cols-1 viewport-max-767:grid-cols-1 viewport-max-767:gap-6">
           {([0, 1, 100, null] as const).map((team) => {
             const list = players.filter((p) => p.teamId === team);
             if (!list.length) return null;
             const label = teamLabel(team);
             return (
               <div
-                className={`team-column flex min-w-0 flex-col gap-(--session-player-gap) team-${team}`}
+                className={`team-column flex min-w-0 flex-col gap-1.5 team-${team}`}
                 key={String(team)}
               >
-                <div className="team-title flex items-center gap-2 justify-between min-h-(--session-team-heading-height) px-2.5 border-x border-x-transparent mb-(--session-team-heading-margin) [&_h3]:flex [&_h3]:items-center [&_h3]:gap-2 [&_h3]:flex-1 [&_h3]:min-w-0 [&_h3]:flex-wrap [&_h3]:text-[0.875rem] [&_h3]:font-medium [&_h3_small]:text-[0.75rem] [&_h3_small]:text-muted-foreground [&_h3_small]:min-w-0 [&_h3_small]:wrap-anywhere session-roster-max-24:grid session-roster-max-24:grid-cols-[minmax(0,_1fr)_auto] session-roster-max-24:gap-y-1 session-roster-max-24:gap-x-2 session-roster-max-24:[&_h3]:col-start-1 session-roster-max-24:[&_h3]:row-start-1 session-roster-max-24:[&>button]:col-start-2 session-roster-max-24:[&>button]:row-start-1 session-roster-max-24:[&>button]:row-span-2">
+                <div className="team-title flex items-center gap-2 justify-between min-h-(--session-heading) px-2.5 border-x border-x-transparent mb-1 [&_h3]:flex [&_h3]:items-center [&_h3]:gap-2 [&_h3]:flex-1 [&_h3]:min-w-0 [&_h3]:flex-wrap [&_h3]:text-[0.875rem] [&_h3]:font-medium [&_h3_small]:text-[0.75rem] [&_h3_small]:text-muted-foreground [&_h3_small]:min-w-0 [&_h3_small]:wrap-anywhere session-roster-max-24:grid session-roster-max-24:grid-cols-[minmax(0,_1fr)_auto] session-roster-max-24:gap-y-1 session-roster-max-24:gap-x-2 session-roster-max-24:[&_h3]:col-start-1 session-roster-max-24:[&_h3]:row-start-1 session-roster-max-24:[&>button]:col-start-2 session-roster-max-24:[&>button]:row-start-1 session-roster-max-24:[&>button]:row-span-2">
                   <h3>
                     {(team === 0 || team === 1) && (
                       <span
@@ -295,7 +309,7 @@ export function SessionPanel({ standalone = false }: { standalone?: boolean }) {
                     <Item
                       variant={p.id === localPlayerId ? 'muted' : 'default'}
                       size="xs"
-                      className="player-card min-w-0 relative min-h-(--session-player-height) flex-nowrap py-(--session-player-padding) [border-block-width:var(--session-player-border)] [&>[data-slot='item-content']]:relative [&>[data-slot='item-content']]:pointer-events-none [&>[data-slot='item-content']]:min-w-0 [&>[data-slot='item-actions']]:relative [&>[data-slot='item-actions']]:pointer-events-none"
+                      className="player-card min-w-0 relative min-h-(--session-player-height) flex-nowrap py-2 border-y [&>[data-slot='item-content']]:relative [&>[data-slot='item-content']]:pointer-events-none [&>[data-slot='item-content']]:min-w-0 [&>[data-slot='item-actions']]:relative [&>[data-slot='item-actions']]:pointer-events-none"
                       key={p.id}
                     >
                       <PrimitiveButton
@@ -343,7 +357,7 @@ export function SessionPanel({ standalone = false }: { standalone?: boolean }) {
                         </div>
                       </ItemContent>
                       <ItemActions>
-                        <span className="player-rating flex flex-col items-end gap-(--session-rating-gap) tabular-nums [&_strong]:text-[1.125rem] [&_strong]:leading-[var(--session-rating-line-height)] [&_strong]:font-semibold [&_small]:leading-[var(--session-rating-label-line-height)] [&_small]:text-muted-foreground">
+                        <span className="player-rating flex flex-col items-end gap-0.5 tabular-nums [&_strong]:text-[1.125rem] [&_strong]:leading-[1.625rem] [&_strong]:font-semibold [&_small]:leading-4 [&_small]:text-muted-foreground">
                           <strong>{formatMetric(rating(p), 0)}</strong>
                           <small>ELO</small>
                         </span>

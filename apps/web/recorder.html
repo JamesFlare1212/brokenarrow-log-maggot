@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html class="m-0 overflow-hidden bg-black">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="./logo.png" />
@@ -9,8 +9,14 @@
     />
     <title>Recording</title>
   </head>
-  <body>
-    <video id="capture" autoplay muted playsinline></video>
+  <body class="m-0 overflow-hidden bg-black">
+    <video
+      class="pointer-events-none fixed size-px opacity-0"
+      id="capture"
+      autoplay
+      muted
+      playsinline
+    ></video>
     <script type="module" src="/src/recorder.ts"></script>
   </body>
 </html>

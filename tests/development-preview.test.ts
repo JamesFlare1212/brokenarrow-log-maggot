@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { matchReportWindow, awaitingMatchReport } from '@ba/shared';
 import type { AppEvent, Bridge, RpcInputs, RpcMethod, RpcOutputs } from '@ba/contracts';
 import {
   capturedAccounts,
@@ -76,6 +77,18 @@ afterEach(() => {
 });
 
 describe('fixture-backed development scenes', () => {
+  it('clears the isolated profile for a real cold replay in captured mode', async () => {
+    const clear = vi.fn(() => ({
+      removed: 0,
+      stats: {
+        api: { entries: 0, expired: 0, bytes: 0 },
+        snapshots: { entries: 0, expired: 0, bytes: 0 },
+      },
+    }));
+    const { runtime } = setup({ 'cache.clear': clear });
+    await runtime.api.invoke('cache.clear', { mode: 'all' });
+    expect(clear).toHaveBeenCalledWith({ mode: 'all' });
+  });
   it('starts in captured mode and does not preload simulations', async () => {
     const { runtime, calls, createVideo } = setup();
     expect(runtime.controls.getSnapshot().mode).toBe('captured');
@@ -83,6 +96,85 @@ describe('fixture-backed development scenes', () => {
     expect(await runtime.api.invoke('matches.list', {})).toEqual(capturedMatches);
     expect(calls).toEqual(['app.bootstrap', 'matches.list']);
     expect(createVideo).not.toHaveBeenCalled();
+  });
+
+  it('previews one pending match across reads without leaking results or changing the fixture', async () => {
+    vi.useFakeTimers();
+    const now = 1_800_000_000_000;
+    const original = {
+      ...match,
+      outcome: 'win' as const,
+      restarted: false,
+      endedAt: now - 900_000,
+    };
+    const other = { ...original, id: '87654321', fid: '87654321', endedAt: now - 800_000 };
+    const { runtime, calls } = setup({ 'matches.list': () => [other, original] });
+    const { controls } = runtime;
+    const fid = original.fid!;
+    await controls.setPendingReport(true, fid);
+    const list = await runtime.api.invoke('matches.list', {});
+    const pending = list[0]!;
+    expect(awaitingMatchReport(pending, now)).toBe(true);
+    expect(list).toHaveLength(2);
+    expect(list[1]).toEqual(other);
+    expect(pending).toMatchObject({
+      fid,
+      map: original.map,
+      endedAt: now,
+      durationSec: original.durationSec,
+      outcome: 'unknown',
+      winnerTeamId: null,
+      eloAfter: null,
+      source: 'log',
+    });
+    expect(pending.titles).toBeUndefined();
+    expect(pending.scoreLabels).toBeUndefined();
+    expect(pending.players).toEqual(
+      original.players.map(({ id, name, teamId }) =>
+        expect.objectContaining({
+          id,
+          name,
+          teamId,
+          oldRating: null,
+          newRating: null,
+          destructionScore: null,
+          lossesScore: null,
+        }),
+      ),
+    );
+    expect(await runtime.api.invoke('matches.detail', { fid, force: true })).toEqual(pending);
+    expect(await runtime.api.invoke('matches.local', { id: original.id })).toEqual(pending);
+    expect(
+      await runtime.api.invoke('matches.timeline', { fid, force: true, includeStream: true }),
+    ).toMatchObject({
+      status: 'unavailable',
+      reason: 'replay-unavailable',
+      data: null,
+    });
+    expect(calls.every((method) => method === 'matches.list')).toBe(true);
+    await vi.advanceTimersByTimeAsync(matchReportWindow);
+    expect(controls.getSnapshot().pendingReport).toBeNull();
+    expect(await runtime.api.invoke('matches.list', {})).toEqual([other, original]);
+  });
+
+  it('selects the latest completed report in simulation and clears it on a scene change', async () => {
+    const { runtime } = setup();
+    const { controls } = runtime;
+    await controls.setMode('demo');
+    const original = await runtime.api.invoke('matches.list', {});
+    const latest = original.find(
+      (m) =>
+        m.fid && !m.restarted && m.mode !== 'pve' && (m.outcome === 'win' || m.outcome === 'loss'),
+    )!;
+    await controls.setPendingReport(true);
+    expect(controls.getSnapshot().pendingReport?.fid).toBe(latest.fid);
+    await controls.setPendingReport(false);
+    expect(await runtime.api.invoke('matches.list', {})).toEqual(original);
+    await controls.setPendingReport(true);
+    await controls.setMode('empty');
+    expect(controls.getSnapshot().pendingReport).toBeNull();
+    await controls.setPendingReport(true);
+    expect(await runtime.api.invoke('matches.list', {})).toEqual([]);
   });
 
   it('keeps archive facts intact while replaying a recorded 5v5 roster and reports', async () => {

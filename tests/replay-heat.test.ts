@@ -108,11 +108,26 @@ describe('game map and temporal loss heatmaps', () => {
     const strokes = [
       [a, b, a, b],
       [{ x: 1000, z: 3000 }, c],
-    ];
+    ].map((points) => ({ points, radius: 100, erase: false }));
     const area = selectionLosses(grid, events, { center: c, strokes }, 100);
     expect(area.events).toEqual([events[0], events[1], events[4]]);
     expect(area.value).toBe(area.events.reduce((sum, event) => sum + event.victim.cost, 0));
-    expect(selectionLosses(grid, events, { center: c, strokes }, 200).events).toHaveLength(4);
+    expect(
+      selectionLosses(grid, events, {
+        center: c,
+        strokes: strokes.map((s) => ({ ...s, radius: 200 })),
+      }).events,
+    ).toHaveLength(4);
+    const erase = { points: [b, c], radius: 100, erase: true };
+    const dab = { points: [b], radius: 120, erase: false };
+    const selected = (...edits: (typeof erase)[]) =>
+      selectionLosses(grid, events, { center: c, strokes: [...strokes, ...edits] }).events;
+    expect(selected(erase)).toEqual([events[0], events[4]]);
+    expect(selected(erase, dab)).toEqual(area.events);
+    expect(selected(erase, dab, erase)).toEqual(selected(erase));
+    expect(
+      selectionLosses(grid, events, { center: c, full: true, strokes: [erase] }).events,
+    ).toEqual([events[0], events[2], events[4]]);
   });
   it('leaves zero density transparent in both scales and preserves the map below peaks', () => {
     const array = new Uint8ClampedArray(12);

@@ -63,7 +63,11 @@ function MapPerformanceCard({ map }: { map: MapPerformance | null }) {
   const destruction = map?.avgDestructionScore ?? null;
 
   return (
-    <Card size="sm" className="map-performance-card h-full" data-tone={tone}>
+    <Card
+      size="sm"
+      className="map-performance-card h-full [--map-performance-color:var(--muted-foreground)] data-[tone=success]:[--map-performance-color:var(--success)] data-[tone=info]:[--map-performance-color:var(--info)] data-[tone=warning]:[--map-performance-color:var(--warning)] data-[tone=danger]:[--map-performance-color:var(--destructive)]"
+      data-tone={tone}
+    >
       <CardHeader className="min-w-0 items-center gap-x-3">
         <CardTitle role="heading" aria-level={4} className="min-w-0 wrap-anywhere">
           {map ? map.name : <Skeleton className="h-5 w-3/4" />}

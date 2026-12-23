@@ -115,6 +115,7 @@ const ids = new Set([
 ]);
 const players = new Set([...showcase, '432943', '23886']);
 const reports = new Set(archiveMatches);
+const localMatches = new Set(real.matchFids);
 for (const id of showcase) {
   const { value: user } = await capture(routes.user(id));
   if (user?.marketId) {
@@ -130,6 +131,7 @@ for (const id of showcase) {
 }
 for (const fid of ids) {
   const { value: meta } = await capture(routes.meta(fid));
+  if (meta && localMatches.has(fid)) reports.add(fid);
   if (meta || archiveMatches.includes(fid) || fid === '9227650') await capture(routes.replay(fid));
   if (meta)
     for (const id of Object.keys(meta?.details?.FightStatistic?.Data ?? {})) players.add(id);

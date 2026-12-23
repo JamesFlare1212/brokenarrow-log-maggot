@@ -533,12 +533,12 @@ export function Scatter({
           className={cn(
             glassOverlaySurfaceClasses,
             'pointer-events-none absolute z-10 p-3 text-popover-foreground shadow-lg',
+            tooltipY > 188 && '-translate-y-full',
           )}
           style={{
             width: tipWidth,
             left: clamp(x(hover.cost) + 16, 4, width - tipWidth - 4),
             top: tooltipY > 188 ? tooltipY - 12 : tooltipY + 16,
-            transform: tooltipY > 188 ? 'translateY(-100%)' : undefined,
           }}
         >
           <PointLabel point={hover} />

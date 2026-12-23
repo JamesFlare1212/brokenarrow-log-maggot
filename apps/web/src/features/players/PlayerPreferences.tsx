@@ -80,7 +80,7 @@ export function PlayerPreferences({
 
   return (
     <div
-      className="profile-analysis-grid grid grid-cols-[minmax(0,_1fr)_fit-content(36%)] items-stretch gap-(--content-gap) [&>:only-child]:col-span-full [&>*]:min-w-0 profile-overview-max-52:grid-cols-1"
+      className="profile-analysis-grid [--profile-unit-row-height:calc(2.25rem+1px)] [--profile-category-row-height:1.875rem] [--profile-category-gap:--spacing(3.5)] grid grid-cols-[minmax(0,_1fr)_fit-content(36%)] items-stretch gap-(--content-gap) [&>:only-child]:col-span-full [&>*]:min-w-0 profile-overview-max-52:grid-cols-1"
       style={
         {
           '--profile-unit-rows': UNIT_PREVIEW_ROWS,
@@ -208,7 +208,11 @@ export function PlayerPreferences({
           aria-busy={pending}
         >
           <CardHeader>
-            <CardTitle role="heading" aria-level={3}>
+            <CardTitle
+              role="heading"
+              aria-level={3}
+              className="@max-[19rem]/card-header:[&:lang(en)]:min-h-[2lh]"
+            >
               {t('playerPreferences')}
             </CardTitle>
             {(report?.style || pending) && (
@@ -241,11 +245,13 @@ export function PlayerPreferences({
                     {visibleCategories.map((category, index) => (
                       <li key={index} aria-hidden={!category || undefined}>
                         <div className="profile-category-label flex min-h-5 flex-wrap items-center justify-between gap-y-1 gap-x-3 text-[0.8125rem]">
-                          {category ? (
-                            <span>{categoryLabel(category.key)}</span>
-                          ) : (
-                            <Skeleton className="h-4 w-12" />
-                          )}
+                          <span className="@min-[52rem]/profile-overview:min-w-12 @min-[52rem]/profile-overview:[&:lang(en)]:min-w-20">
+                            {category ? (
+                              categoryLabel(category.key)
+                            ) : (
+                              <Skeleton className="h-4 w-12" />
+                            )}
+                          </span>
                           <span className="profile-category-values grid grid-cols-[3.5rem_minmax(4.5rem,_auto)] gap-3 ml-auto text-right tabular-nums">
                             <span>
                               {loading && category?.pct == null ? (

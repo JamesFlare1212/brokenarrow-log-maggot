@@ -1,19 +1,66 @@
 import { inheritedShapeClasses } from '@/lib/surfaces';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ArrowRight, ChevronDown, CornerDownRight } from 'lucide-react';
 import { Badge } from '@/components/ui';
 import { cn } from '@/lib/utils';
-import { clock, fmt, type Death, type Unit } from './model';
-import { useTimeline } from './presentation';
+import { clock, fmt, unitEnd, unitState, type Death, type Unit } from './model';
+import { useI18n } from '@/hooks/useI18n';
 import {
   LedgerColumns,
+  ledgerGridClass,
   ledgerGroupClass,
+  lossColumnClass,
   attackerClass,
   targetRowClass,
   targetClass,
 } from './LedgerLayout';
 import { UnitSilhouette } from './UnitSilhouette';
+
+function balanceColumns(grid: HTMLDivElement) {
+  grid.style.removeProperty('--ledger-left');
+  grid.style.removeProperty('--ledger-right');
+  grid.dataset.measuring = '';
+  const style = getComputedStyle(grid);
+  const [left, gap, right] = style.gridTemplateColumns.split(' ').map(parseFloat);
+  const width = parseFloat(style.width);
+  delete grid.dataset.measuring;
+  if (!left || !gap || !right) return;
+
+  const half = (width - gap) / 2;
+  const needed = Math.max(left, right) - half;
+  const spare = half - Math.min(left, right);
+  const extra = Math.min(needed, spare, half * 0.2);
+  if (extra > 0) {
+    grid.style.setProperty(left > right ? '--ledger-left' : '--ledger-right', half + extra + 'px');
+  }
+}
+
+function useBalancedColumns() {
+  const grid = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = grid.current;
+    if (!node) return;
+    const measure = () => balanceColumns(node);
+    measure();
+    let width = node.clientWidth;
+    const resize = new ResizeObserver(() => {
+      if (node.clientWidth === width) return;
+      width = node.clientWidth;
+      measure();
+    });
+    const content = new MutationObserver(measure);
+    resize.observe(node);
+    content.observe(node, { childList: true, characterData: true, subtree: true });
+    document.fonts?.addEventListener('loadingdone', measure);
+    return () => {
+      resize.disconnect();
+      content.disconnect();
+      document.fonts?.removeEventListener('loadingdone', measure);
+    };
+  }, []);
+  return grid;
+}
 
 export function groupDeaths(events: Death[], byUnit: boolean) {
   const groups = new Map<string, Death[]>();
@@ -61,15 +108,15 @@ function Identity({
       )}
     >
       <UnitSilhouette unit={unit} />
-      <span className="grid min-w-0 gap-0.5">
+      <span className="grid min-w-0 grid-cols-1 gap-0.5">
         <strong
           title={unit.unit}
-          className="text-sm leading-tight font-semibold wrap-anywhere @[50rem]/ledger:text-base"
+          className="text-sm leading-tight font-semibold wrap-anywhere @[50rem]/ledger:text-base group-data-fit/ledger:text-[0.84375rem] @max-[25rem]/ledger:group-data-fit/ledger:text-[0.8125rem]"
         >
           {unit.unit}
         </strong>
         <span
-          className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs leading-tight text-muted-foreground"
+          className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs leading-tight text-muted-foreground group-data-measuring/columns:[contain:inline-size]"
           title={unit.player + ' · #' + unit.netId}
         >
           <span className="min-w-0 truncate" data-team={unit.team}>
@@ -88,10 +135,20 @@ function Identity({
 }
 
 function Price({ unit }: { unit: Unit }) {
-  const { t } = useTimeline();
+  const { t } = useI18n();
   return (
     <span className="shrink-0 text-right text-sm leading-tight font-bold whitespace-nowrap text-unit-price tabular-nums @[50rem]/ledger:text-base">
       {fmt(unit.cost)} <span className="text-xs font-semibold">{t('timeline.pointsUnit')}</span>
+    </span>
+  );
+}
+
+function DeploymentTime({ unit, duration }: { unit: Unit; duration: number }) {
+  const { t } = useI18n();
+  const end = unitEnd(unit, duration);
+  return (
+    <span className="mr-auto">
+      {clock(unit.spawn)}–{end === null ? '—' : clock(end)} · {t('timeline.' + unitState(unit))}
     </span>
   );
 }
@@ -105,7 +162,7 @@ function Attacker({
   showId: boolean;
   onActivate?: (unit: Unit) => void;
 }) {
-  const { t } = useTimeline();
+  const { t } = useI18n();
   const frame = attackerClass;
   if (!unit)
     return (
@@ -145,7 +202,7 @@ function Target({
   seek?: (second: number) => void;
   onTarget: (unit: Unit) => void;
 }) {
-  const { t } = useTimeline();
+  const { t } = useI18n();
   const time = clock(event.second);
   return (
     <div
@@ -158,10 +215,10 @@ function Target({
         data-testid={seek ? 'timeline-target' : 'kill-detail'}
         onClick={() => onTarget(event.victim)}
       >
-        <span className="grid w-13 shrink-0 items-center justify-end @[45rem]/ledger:w-16">
+        <span className={lossColumnClass}>
           <Price unit={event.victim} />
         </span>
-        <span className="grid min-w-0 gap-1">
+        <span className="grid min-w-0 grid-cols-1 gap-1">
           <Identity unit={event.victim} showId={showId} />
           {event.friendly && <Badge tone="warning">{t('timeline.friendly')}</Badge>}
         </span>
@@ -174,6 +231,7 @@ function Target({
           )}
           onClick={() => seek(event.second)}
           title={t('timeline.jumpKill', { time })}
+          aria-description={[event.killer?.unit, event.victim.unit].filter(Boolean).join(' · ')}
         >
           {time}
         </button>
@@ -189,29 +247,46 @@ function Target({
 export function KillLedger({
   events,
   grouped = true,
+  fitNames = false,
   seek,
   onTarget,
   onAttacker,
+  previewCount,
+  deploymentDuration,
 }: {
   events: Death[];
+  previewCount?: number;
+  deploymentDuration?: number;
   grouped?: boolean;
-  seek?: (second: number) => void;
-  onTarget: (unit: Unit) => void;
+  fitNames?: boolean;
   onAttacker?: (unit: Unit) => void;
+  onTarget: (unit: Unit) => void;
+  seek?: (second: number) => void;
 }) {
-  const { t } = useTimeline();
-  const [limit, setLimit] = useState(12);
+  const { t } = useI18n();
+  const [limit, setLimit] = useState(previewCount ?? 12);
+  const grid = useBalancedColumns();
   const repeated = repeatedLabels(events);
   const groups: Death[][] = [];
   let count = 0;
   for (const group of groupDeaths(events, grouped)) {
     groups.push(group);
     count += group.length;
-    if (seek && count >= limit) break;
+    if (seek && deploymentDuration === undefined && count >= limit) break;
   }
   return (
-    <div className="@container/ledger min-w-0" data-testid="kill-ledger">
-      <div className="grid min-w-0 gap-y-2">
+    <div
+      className="group/ledger @container/ledger min-w-0"
+      data-fit={fitNames || undefined}
+      data-testid="kill-ledger"
+    >
+      <div
+        ref={grid}
+        className={cn(
+          ledgerGridClass,
+          'group/columns data-measuring:[--ledger-left:max-content] data-measuring:[--ledger-right:max-content]',
+        )}
+      >
         <LedgerColumns />
         {groups.map((group) => {
           const first = group[0]!;
@@ -233,11 +308,14 @@ export function KillLedger({
                   showId={repeated.has(first.killerId ?? '')}
                   onActivate={onAttacker}
                 />
-                {group.length > 1 && first.killer && (
+                {(group.length > 1 || deploymentDuration !== undefined) && first.killer && (
                   <span
                     data-testid="kill-subtotal"
-                    className="flex flex-wrap items-center justify-end gap-x-2 px-2 pb-0.5 text-xs text-muted-foreground tabular-nums @[31rem]/ledger:pr-3"
+                    className="flex flex-wrap items-center justify-end gap-x-2 px-2 pb-0.5 text-xs text-muted-foreground tabular-nums group-data-measuring/columns:[contain:inline-size] @[31rem]/ledger:pr-3"
                   >
+                    {deploymentDuration !== undefined && (
+                      <DeploymentTime unit={first.killer} duration={deploymentDuration} />
+                    )}
                     {t('timeline.count', { count: group.length - friendly })}
                     {friendly > 0 && (
                       <span>
@@ -271,15 +349,28 @@ export function KillLedger({
           );
         })}
       </div>
-      {events.length > count && (
+      {previewCount && (events.length > count || limit > previewCount) ? (
         <Button
           variant="ghost"
+          size="sm"
           className="mt-2 w-full text-muted-foreground"
-          onClick={() => setLimit(count + 30)}
+          onClick={() => setLimit(limit === previewCount ? Infinity : previewCount)}
+          aria-expanded={limit > previewCount}
         >
-          <ChevronDown />
-          {t('timeline.more', { count: fmt(events.length - count) })}
+          {limit > previewCount ? t('review.less') : t('review.allKills', { count: events.length })}
+          <ChevronDown className={cn(limit > previewCount && 'rotate-180')} />
         </Button>
+      ) : (
+        events.length > count && (
+          <Button
+            variant="ghost"
+            className="mt-2 w-full text-muted-foreground"
+            onClick={() => setLimit(count + 30)}
+          >
+            <ChevronDown />
+            {t('timeline.more', { count: fmt(events.length - count) })}
+          </Button>
+        )
       )}
     </div>
   );

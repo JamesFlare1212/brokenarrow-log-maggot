@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useI18n } from '@/hooks/useI18n';
-import { ink, teamName } from './model';
+import { teamText, teamName } from './model';
 import { TeamDot } from './presentation';
 
 export const overviewGridClass =
@@ -121,7 +121,7 @@ export function MomentRow({
         </span>
         {icon}
       </span>
-      <span className="grid min-w-0 gap-1">
+      <span className="grid min-w-0 grid-cols-1 gap-1">
         <span className="flex h-4 items-center gap-1.5 text-xs text-muted-foreground">{type}</span>
         <span className="flex h-5 items-center font-semibold">{title}</span>
         <span className="flex h-4 items-center text-xs text-muted-foreground">{detail}</span>
@@ -144,8 +144,10 @@ export function PlotTotals({ values, difference }: { values?: string[]; differen
             {teamName(side)}
           </span>
           <strong
-            className="inline-block min-w-[5.5ch] text-[1.45rem] leading-tight font-semibold tracking-tight @max-[33rem]/replay:text-lg"
-            style={{ color: ink(side) }}
+            className={cn(
+              'inline-block min-w-[5.5ch] text-[1.45rem] leading-tight font-semibold tracking-tight @max-[33rem]/replay:text-lg',
+              teamText(side),
+            )}
           >
             {values?.[side] ?? <Skeleton className="inline-block h-[.77em] w-[5ch]" />}
           </strong>

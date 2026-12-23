@@ -26,6 +26,12 @@ export interface MatchPlayer extends Player {
   damageReceived: Metric;
   dlRatio: Metric;
   supplyPoints: Metric;
+  lossCount?: Metric;
+  supplyProvided?: Metric;
+  supplyFromAllies?: Metric;
+  supplyDestroyed?: Metric;
+  deployedValue?: Metric;
+  refundedValue?: Metric;
   exp: Metric;
   medals: Metric;
 }

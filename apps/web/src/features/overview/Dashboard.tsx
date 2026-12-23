@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import {
   ArrowRight,
   Archive,
@@ -50,11 +50,11 @@ function Metric({
         <CardDescription>{label}</CardDescription>
         <CardAction>{icon}</CardAction>
       </CardHeader>
-      <CardContent className="metric-content [&>strong]:shrink-0 [&>strong]:whitespace-nowrap viewport-max-479:flex-col viewport-max-479:items-start viewport-max-479:gap-1 flex items-baseline justify-between gap-3">
+      <CardContent className="metric-content [&>strong]:shrink-0 [&>strong]:whitespace-nowrap viewport-max-479:flex-col viewport-max-479:items-start viewport-max-479:gap-1 flex items-end justify-between gap-3">
         <strong className="text-3xl font-semibold tracking-tight tabular-nums" aria-busy={pending}>
           {pending ? <Skeleton className="h-9 w-20" aria-hidden="true" /> : value}
         </strong>
-        <div className="metric-detail whitespace-nowrap metric-max-16:hidden text-xs text-muted-foreground">
+        <div className="metric-detail mb-1.5 whitespace-nowrap metric-max-16:hidden text-xs text-muted-foreground viewport-max-479:mb-0">
           {pending ? <Skeleton className="h-4 w-20" aria-hidden="true" /> : detail}
         </div>
       </CardContent>
@@ -87,9 +87,12 @@ export function Dashboard() {
     state.config.replaySaveDir,
     loadReplayCount,
   ]);
-  const all = [...(data || [])].sort(
-    (a, b) => (b.endedAt || b.startedAt || 0) - (a.endedAt || a.startedAt || 0),
-  );
+  const { all, latestMatches } = useMemo(() => {
+    const all = [...(data ?? [])].sort(
+      (a, b) => (b.endedAt || b.startedAt || 0) - (a.endedAt || a.startedAt || 0),
+    );
+    return { all, latestMatches: all.slice(0, 3) };
+  }, [data]);
   const loading = !data && (pending || !error);
   const accountId = state.session.localPlayerId ?? state.activeAccountId;
   const personal = all.filter((match) => accountId && match.localPlayerId === accountId);
@@ -183,7 +186,7 @@ export function Dashboard() {
           }
         >
           {loading || all.length ? (
-            <RecentMatchTable matches={all.slice(0, 3)} loading={loading} />
+            <RecentMatchTable matches={latestMatches} loading={loading} />
           ) : (
             <Empty icon={<Archive />} description={t('noMatchesHint')}>
               {t('empty')}

@@ -53,7 +53,11 @@ export class ReplayTimelineService {
           decode: (bytes) => decodeReplayArchive(bytes, fid, meta),
         });
       const result = await download(route).catch((error) => {
-        if (client.offline || [401, 403, 429].includes(Number(object(error).status))) throw error;
+        if (
+          (client.offline && !client.replaying) ||
+          [401, 403, 429].includes(Number(object(error).status))
+        )
+          throw error;
         return download(gameRoutes.archive(fid));
       });
       if (!meta && !object(result.value).model) throw new OfflineCacheMiss();
@@ -63,6 +67,13 @@ export class ReplayTimelineService {
       if (code === 401 || code === 403) return { status: 'private' };
       const result = await this.downloads.read(fid, meta);
       if (result) return { status: 'ready', result };
+      if (client.replaying) {
+        const saved = this.db.state<{ value: ReplayStream; at: number } | null>(
+          'fixtureDownload:' + fid,
+          null,
+        );
+        if (saved) return { status: 'ready', result: { ...saved, source: 'local' } };
+      }
       return { status: unavailable(error) ? 'unavailable' : 'failed' };
     }
   }

@@ -2,6 +2,7 @@ import type { PublicConfig } from './models';
 import { rpcSchemas, type RpcMethod } from './rpc';
 
 const methods = new Set<RpcMethod>([
+  'dev.playback',
   'app.bootstrap',
   'config.update',
   'cache.stats',

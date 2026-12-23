@@ -319,7 +319,7 @@ export function ReplaysPanel() {
       >
         {loading && <LoadingStatus />}
         {request.error && <Notice error>{request.error}</Notice>}
-        {loading ? (
+        {loading && request.previewData?.length !== 0 ? (
           <ul
             className={cn(
               'replay-list flex flex-col gap-0',
@@ -329,7 +329,7 @@ export function ReplaysPanel() {
             aria-busy="true"
             aria-label={t('recordingLibrary')}
           >
-            {Array.from({ length: 6 }, (_, index) => (
+            {Array.from({ length: request.previewData?.length ?? 6 }, (_, index) => (
               <ReplaySkeleton key={index} view={view} />
             ))}
           </ul>
@@ -430,7 +430,7 @@ export function ReplaysPanel() {
             ))}
           </ul>
         ) : (
-          !request.pending && (
+          (!request.pending || request.previewData?.length === 0) && (
             <Empty
               icon={<Icon icon={faVideo} size={28} />}
               description={t(canRecord ? 'recordingHint' : 'devModeHint.captured')}

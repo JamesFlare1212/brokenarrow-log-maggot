@@ -10,12 +10,14 @@ import {
 } from 'lucide-react';
 import { BATRACE_ORIGIN, type Match, type Replay } from '@ba/contracts';
 import {
+  awaitingMatchReport,
   errorMessage,
   formatDelta,
   formatDuration,
   formatMetric,
   formatTime,
   matchTitles,
+  mergeMatch,
   teamLabel,
 } from '@ba/shared';
 import { createPortal } from 'react-dom';
@@ -25,7 +27,7 @@ import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TooltipButton } from '../../components/Tooltip';
-import { Empty, Notice } from '../../components/ui';
+import { Notice } from '../../components/ui';
 import { LoadingStatus } from '../../components/LoadingState';
 import { useApp } from '../../app/state';
 import { useRequest } from '../../hooks/useRequest';
@@ -33,10 +35,12 @@ import { useI18n } from '../../hooks/useI18n';
 import { useCopyText } from '../../hooks/useCopyText';
 import { cn } from '@/lib/utils';
 import { eloChangeClass } from '@/lib/elo';
-import { MatchScoreboard } from './MatchScoreboard';
+import { ReviewTabs } from './ReviewTabs';
+import { PendingReport, usePendingReports } from './PendingReport';
 import { archiveMatchHash } from './routes';
 import { MatchTimeline } from './MatchTimeline';
-import { matchMetricGroups, type MatchMetricGroup } from './detail-model';
+import type { ReplayTarget } from '../timeline/model';
+import { matchSections, defaultSections, type PrimaryView, type DetailView } from './detail-model';
 
 export function MatchDetails({
   matchId,
@@ -62,13 +66,29 @@ export function MatchDetails({
   const copyText = useCopyText();
   const request = useRequest<Match>();
   const replayRequest = useRequest<Replay[]>();
-  const [view, setView] = useState<MatchMetricGroup | 'timeline'>(() =>
+  const [view, setView] = useState<PrimaryView | 'timeline'>(() =>
     !renderDialog &&
     typeof location !== 'undefined' &&
     location.hash === archiveMatchHash(matchId, true)
       ? 'timeline'
-      : 'core',
+      : 'comparison',
   );
+  const [pages, setPages] = useState<Record<PrimaryView, DetailView>>(defaultSections);
+  const [playerId, setPlayer] = useState<string | null>(null);
+  const [target, setTarget] = useState<ReplayTarget>();
+  const enter = (value: PrimaryView | 'timeline', next?: ReplayTarget) => {
+    setView(value);
+    setTarget(next);
+    if (!renderDialog && value !== 'timeline' && location.hash === archiveMatchHash(matchId, true))
+      history.replaceState(history.state, '', archiveMatchHash(matchId));
+  };
+  const openPlayer = (id: string) => {
+    setPlayer(id);
+    enter('personal');
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView?.({ block: 'nearest' });
+  };
+
   useEffect(() => {
     if (renderDialog) return;
     const navigate = () => {
@@ -113,11 +133,31 @@ export function MatchDetails({
     if (archivePage && !document.activeElement?.closest('[data-development-layer]'))
       heading.current?.focus({ preventScroll: true });
   }, [archivePage, matchId]);
-  const match = request.data ?? summary ?? request.previewData ?? null;
+  const match = useMemo(() => {
+    const detail = request.data;
+    if (!detail || !summary || !awaitingMatchReport(detail))
+      return detail ?? summary ?? request.previewData ?? null;
+    return summary.outcome !== 'unknown' ? summary : mergeMatch(detail, summary);
+  }, [request.data, request.previewData, summary]);
+  const waiting = usePendingReports(match).size > 0;
+  const followLocal = waiting && !archivePage;
+  useEffect(() => {
+    if (!followLocal) return;
+    let current = true;
+    void api
+      .invoke('matches.local', { id: matchId })
+      .then((latest) => {
+        if (current) request.setData(latest);
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [api, followLocal, matchId, state.matchesRevision, request.setData]);
   const localOnly = match ? !match.fid : localRequest;
   const remoteFid = match?.fid || (!localRequest ? matchId : null);
   const canOpenBatrace = !localOnly && !!remoteFid && match?.mode !== 'pve';
-  const loading = !request.data && (request.pending || !request.error);
+  const loading = !request.data && (request.pending || !request.error) && !waiting;
   const titles = useMemo(() => (match ? (match.titles ?? matchTitles(match)) : {}), [match]);
   const delta =
     match && match.eloBefore !== null && match.eloAfter !== null
@@ -175,9 +215,9 @@ export function MatchDetails({
   );
   const content = (
     <div className="match-details [.match-detail-page>&]:py-6 @container/match-detail flex flex-col gap-5 w-full max-w-384 mx-auto viewport-max-767:[.match-detail-page>&]:py-5">
-      {request.pending && <LoadingStatus />}
-      {request.error && <Notice error>{request.error}</Notice>}
-      {match?.warning && (
+      {request.pending && !waiting && <LoadingStatus />}
+      {request.error && !waiting && <Notice error>{request.error}</Notice>}
+      {match?.warning && !waiting && (
         <Notice>
           {match.warning === 'Cached match data; BATrace is unavailable'
             ? t('matchCachedWarning')
@@ -223,12 +263,12 @@ export function MatchDetails({
                 ? t(localOnly && match.mode === 'unknown' ? 'matchUnrecorded' : match.mode)
                 : '—'}
             </Badge>
-            {localOnly && match?.points != null && (
+            {(localOnly || waiting) && match?.points != null && (
               <span>
                 {t('matchLogPoints')} <span>{formatMetric(match.points)}</span>
               </span>
             )}
-            {localOnly && match?.localDeck && (
+            {(localOnly || waiting) && match?.localDeck && (
               <span>
                 {t('matchLocalDeck')} <span className="wrap-anywhere">{match.localDeck}</span>
               </span>
@@ -255,24 +295,19 @@ export function MatchDetails({
             </span>
           </div>
         </div>
-        <div className="match-outcome flex shrink-0 flex-col items-end gap-1.5 text-right whitespace-nowrap @max-[34rem]/match-detail:[&>strong]:text-[1.375rem] @max-[24rem]/match-detail:[&>strong]:flex-col @max-[24rem]/match-detail:[&>strong]:items-end @max-[24rem]/match-detail:[&>strong]:gap-0 [&>strong]:flex [&>strong]:items-baseline [&>strong]:gap-1.5 [&>strong]:text-[1.875rem] [&>strong]:font-semibold [&>strong]:tabular-nums [&_strong>span]:text-[0.75rem] [&_strong>span]:text-muted-foreground [&_strong>span]:font-normal">
-          <strong className={eloChangeClass(delta)}>
-            {!match && loading ? <Skeleton className="h-[1em] w-[3.2em]" /> : formatDelta(delta)}
-            <span>ELO</span>
-          </strong>
+        <div className="match-outcome flex min-w-32 shrink-0 flex-col items-end gap-1.5 text-right whitespace-nowrap @max-[34rem]/match-detail:min-w-26 @max-[34rem]/match-detail:[&>strong]:text-[1.375rem] @max-[24rem]/match-detail:min-w-20 @max-[24rem]/match-detail:[&>strong]:flex-col @max-[24rem]/match-detail:[&>strong]:items-end @max-[24rem]/match-detail:[&>strong]:gap-0 [&>strong]:flex [&>strong]:items-baseline [&>strong]:gap-1.5 [&>strong]:text-[1.875rem] [&>strong]:font-semibold [&>strong]:tabular-nums [&_strong>span]:text-[0.75rem] [&_strong>span]:text-muted-foreground [&_strong>span]:font-normal">
+          {waiting && <PendingReport responsive />}
+          {(!waiting || delta !== null) && (
+            <strong className={eloChangeClass(delta)}>
+              {!match && loading ? <Skeleton className="h-[1em] w-[3.2em]" /> : formatDelta(delta)}
+              <span>ELO</span>
+            </strong>
+          )}
         </div>
       </div>
       <Tabs
         value={view}
-        onValueChange={(value) => {
-          setView(value as typeof view);
-          if (
-            !renderDialog &&
-            value !== 'timeline' &&
-            location.hash === archiveMatchHash(matchId, true)
-          )
-            history.replaceState(history.state, '', archiveMatchHash(matchId));
-        }}
+        onValueChange={(value) => enter(value as typeof view)}
         className="min-w-0 gap-3"
       >
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
@@ -282,7 +317,7 @@ export function MatchDetails({
               aria-label={t('matchDetailView')}
               data-testid="match-detail-views"
             >
-              {(Object.keys(matchMetricGroups) as MatchMetricGroup[]).map((value) => (
+              {(Object.keys(matchSections) as PrimaryView[]).map((value) => (
                 <TabsTrigger key={value} value={value}>
                   {t(`matchMetrics.${value}`)}
                 </TabsTrigger>
@@ -320,29 +355,40 @@ export function MatchDetails({
             {t('matchReplayError')}: {replayRequest.error}
           </Notice>
         )}
-        <TabsContent value={view === 'timeline' ? 'core' : view} className="min-w-0">
-          <section className="match-players" aria-label={t('matchScoreboard')}>
-            {match?.players.length || loading ? (
-              <MatchScoreboard
-                match={match}
-                titles={titles}
-                group={view === 'timeline' ? 'core' : view}
-                loading={loading}
-                expanded={expanded}
-                onTogglePlayer={togglePlayer}
-              />
-            ) : (
-              <Empty>{t('noMatchStatistics')}</Empty>
-            )}
-          </section>
-        </TabsContent>
+        {view !== 'timeline' && (
+          <TabsContent value={view} className="min-w-0">
+            <ReviewTabs
+              primary={view}
+              view={pages[view]}
+              setView={(next) => setPages((prior) => ({ ...prior, [view]: next }))}
+              match={match}
+              titles={titles}
+              loading={loading}
+              waiting={waiting}
+              expanded={expanded}
+              onTogglePlayer={togglePlayer}
+              playerId={playerId}
+              setPlayer={setPlayer}
+              onPlayer={openPlayer}
+              onSeek={(next) => {
+                enter('timeline', next);
+                heading.current?.scrollIntoView?.({ block: 'nearest' });
+              }}
+              refreshVersion={timelineRefresh}
+            />
+          </TabsContent>
+        )}
         <TabsContent value="timeline" className="min-w-0">
           <MatchTimeline
             key={matchId}
             fid={localRequest ? null : matchId}
             mode={match?.fid === matchId ? match.mode : undefined}
             duration={match?.durationSec}
+            initialTarget={target}
             refreshVersion={timelineRefresh}
+            report={
+              waiting ? 'waiting' : match && match.outcome !== 'unknown' ? 'ready' : undefined
+            }
           />
         </TabsContent>
       </Tabs>

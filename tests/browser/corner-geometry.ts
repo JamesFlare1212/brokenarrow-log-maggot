@@ -72,7 +72,7 @@ export async function expectCorners(
     .toEqual([]);
 }
 
-export async function expectPanelHeader(dialog: Locator, width: number) {
+export async function expectPanelHeader(dialog: Locator, width: number, inset = 14) {
   await expect(dialog).toHaveCSS('border-radius', width < 768 ? '52px' : '56px');
   await expect(dialog).toHaveCSS('corner-shape', 'superellipse(2)');
   const header = dialog.locator('[data-slot=dialog-header]');
@@ -85,13 +85,14 @@ export async function expectPanelHeader(dialog: Locator, width: number) {
   });
   const frame = (await dialog.boundingBox())!;
   const box = (await close.boundingBox())!;
-  expect(frame.x + frame.width - box.x - box.width).toBeCloseTo(14, 1);
-  expect(box.y - frame.y).toBeCloseTo(14, 1);
+  expect(frame.x + frame.width - box.x - box.width).toBeCloseTo(inset, 1);
+  expect(box.y - frame.y).toBeCloseTo(inset, 1);
   const title = header.locator('[data-slot=dialog-title]:first-child');
   if (await title.count()) {
     expect((await title.boundingBox())!.x - frame.x).toBeCloseTo(width < 768 ? 16 : 20, 1);
   }
-  if (width >= 768) expect((await header.boundingBox())!.height).toBeLessThanOrEqual(61);
+  if (width >= 768)
+    expect((await header.boundingBox())!.height).toBeLessThanOrEqual(33 + 2 * inset);
 }
 
 export async function expectSettingsFrame(dialog: Locator, width: number) {

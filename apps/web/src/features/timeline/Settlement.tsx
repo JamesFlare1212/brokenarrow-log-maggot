@@ -13,6 +13,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Badge, Dialog } from '@/components/ui';
 import { Card } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import {
   byValue,
@@ -25,7 +26,7 @@ import {
   showInTrade,
   unitState,
   within,
-  ink,
+  teamBackground,
   type Unit,
   type TimeRange,
 } from './model';
@@ -52,24 +53,42 @@ function UnitRecord({
   const kills = all.filter((e) => within(range, e.second));
   const death = index.losses.get(unit.id);
   const netValue = tradeValue(unit, 'net', range);
-  const whole = range.start === 0 && range.end === data.duration;
+  const whole = !range.openStart && range.start === 0 && range.end === data.duration;
   return (
     <div className="@container/record flex min-w-0 flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="shrink-0 self-center pr-1 text-striker">
+      <div
+        className={cn(
+          'flex flex-wrap items-start justify-between gap-2',
+          compact &&
+            '@max-[30rem]/record:grid @max-[30rem]/record:grid-cols-[auto_minmax(0,1fr)_auto] @max-[30rem]/record:items-center @max-[30rem]/record:gap-y-1',
+        )}
+      >
+        <div className="row-span-2 shrink-0 self-center pr-1 text-striker">
           <UnitSilhouette
             unit={unit}
             className="h-auto w-14 @[22rem]/record:w-[4.5rem] @[32rem]/record:w-24"
           />
         </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-xl leading-tight font-semibold wrap-anywhere">{unit.unit}</h3>
+        <div className={cn('min-w-0 flex-1', compact && '@max-[30rem]/record:contents')}>
+          <div className="col-span-2 flex min-w-0 flex-wrap items-center gap-2">
+            <h3
+              className={cn(
+                'text-xl leading-tight font-semibold wrap-anywhere',
+                compact && '@max-[30rem]/record:text-base',
+              )}
+            >
+              {unit.unit}
+            </h3>
             <Badge tone={unit.death !== null ? 'muted' : unit.refunded ? 'info' : 'success'}>
               {t('timeline.' + unitState(unit))}
             </Badge>
           </div>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+          <div
+            className={cn(
+              'mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground',
+              compact && '@max-[30rem]/record:mt-0',
+            )}
+          >
             <span className="wrap-anywhere text-foreground">{unit.player}</span>
             <span className="font-mono">#{unit.netId}</span>
           </div>
@@ -170,7 +189,7 @@ function UnitRecord({
             {unit.friendlyKills > 0 && ' · ' + t('timeline.friendly') + ' ' + unit.friendlyKills}
           </span>
         </div>
-        {kills.length > 0 && <KillLedger events={kills} onTarget={onFollow} />}
+        {kills.length > 0 && <KillLedger events={kills} onTarget={onFollow} fitNames={compact} />}
         {!kills.length && (
           <div className="py-3 text-sm text-muted-foreground">{t('timeline.noKills')}</div>
         )}
@@ -213,7 +232,7 @@ export function UnitDialog() {
     prefs,
   } = useTimeline();
   const range = inspectRange ?? globalRange;
-  const full = range.start === 0 && range.end === data.duration;
+  const full = !range.openStart && range.start === 0 && range.end === data.duration;
   const [stack, setStack] = useState<string[]>([]);
   const [whole, setWhole] = useState(false);
   const unit = inspect ? index.units.get(inspect) : null;
@@ -224,10 +243,29 @@ export function UnitDialog() {
     }
   }, [unit]);
   if (!unit) return null;
-  const focus = whole || full ? unit : intervalUnit(unit, range, index.kills.get(unit.id) ?? []);
+  const interval = full ? unit : intervalUnit(unit, range, index.kills.get(unit.id) ?? []);
+  const canCompare =
+    !full &&
+    (interval.kills !== unit.kills ||
+      interval.killValue !== unit.killValue ||
+      interval.friendlyKills !== unit.friendlyKills ||
+      tradeValue(interval, 'net', range) !== tradeValue(unit, 'net'));
+  const scope = whole ? 'deployment' : 'interval';
+  const record = (
+    <UnitRecord
+      unit={whole ? unit : interval}
+      compact
+      range={whole ? { start: 0, end: data.duration } : range}
+      onFollow={(target) => {
+        setStack((s) => [...s, unit.id]);
+        setInspect(target.id);
+      }}
+    />
+  );
   return (
     <Dialog
       open
+      compact
       title={t('timeline.unitDetail')}
       onClose={() => setInspect(null)}
       onBack={
@@ -240,38 +278,28 @@ export function UnitDialog() {
             ? () => setInspect(null)
             : undefined
       }
-      className="panel-dialog sm:max-w-xl"
+      className="panel-dialog w-[calc(100%-2rem)] sm:max-w-2xl"
     >
       <div className="text-sm" key={unit.id}>
-        {!full && (
-          <div className="mb-4 flex gap-1" role="group" aria-label={t('timeline.timeWindow')}>
-            <Button
-              aria-pressed={!whole}
-              size="sm"
-              variant={whole ? 'outline' : 'secondary'}
-              onClick={() => setWhole(false)}
-            >
-              {clock(range.start)}–{clock(range.end)}
-            </Button>
-            <Button
-              aria-pressed={whole}
-              size="sm"
-              variant={whole ? 'secondary' : 'outline'}
-              onClick={() => setWhole(true)}
-            >
-              {t('timeline.deployment')}
-            </Button>
-          </div>
+        {canCompare ? (
+          <Tabs
+            value={scope}
+            onValueChange={(value) => setWhole(value === 'deployment')}
+            className="gap-4"
+          >
+            <TabsList aria-label={t('timeline.timeWindow')}>
+              <TabsTrigger value="interval">
+                {clock(range.start)}–{clock(range.end)}
+              </TabsTrigger>
+              <TabsTrigger value="deployment">{t('timeline.deployment')}</TabsTrigger>
+            </TabsList>
+            <TabsContent value={scope} className="min-w-0">
+              {record}
+            </TabsContent>
+          </Tabs>
+        ) : (
+          record
         )}
-        <UnitRecord
-          unit={focus}
-          compact
-          range={whole ? { start: 0, end: data.duration } : range}
-          onFollow={(target) => {
-            setStack((s) => [...s, unit.id]);
-            setInspect(target.id);
-          }}
-        />
       </div>
     </Dialog>
   );
@@ -409,10 +437,12 @@ export function Settlement() {
                     {sort === 'roi' ? roi(unit) : fmt(metric(unit))}
                     <span className="relative block h-1 overflow-hidden rounded-full bg-foreground/10">
                       <span
-                        className="absolute inset-y-0 left-0 rounded-full"
+                        className={cn(
+                          'absolute inset-y-0 left-0 rounded-full',
+                          teamBackground(unit.team),
+                        )}
                         style={{
                           width: 100 * magnitude(metric(unit), max, scale) + '%',
-                          background: ink(unit.team),
                         }}
                       />
                     </span>

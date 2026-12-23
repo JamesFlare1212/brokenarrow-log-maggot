@@ -5,7 +5,7 @@ import { ChevronRight } from 'lucide-react';
 import { Dialog } from '@/components/ui';
 import { Button } from '@/components/ui/button';
 import { TeamDot, UnitName, useTimeline } from './presentation';
-import { fmt, ink, lostInRange, unitState, type TradePoint, type Unit } from './model';
+import { fmt, teamBackground, lostInRange, unitState, type TradePoint, type Unit } from './model';
 
 export function ZeroDistribution({
   points,
@@ -147,7 +147,8 @@ export function ZeroDistribution({
                         {[alpha, bravo].map((count, team) => (
                           <span
                             key={team}
-                            style={{ width: (count / largest) * 100 + '%', background: ink(team) }}
+                            className={teamBackground(team)}
+                            style={{ width: (count / largest) * 100 + '%' }}
                           />
                         ))}
                       </span>

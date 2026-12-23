@@ -33,7 +33,12 @@ describe('production replay UI', () => {
     await user.click(screen.getByTestId('top-contributor'));
     const modal = await screen.findByRole('dialog', { name: '单位战果详情' });
     expect(within(modal).getByText(/21:33–23:03 的战果/)).toBeTruthy();
-    await user.click(within(modal).getByRole('button', { name: '整次部署' }));
+    const scopes = within(modal).getByRole('tablist', { name: '时间范围' });
+    expect(within(scopes).getByRole('tab', { name: '21:33–23:03', selected: true })).toBeTruthy();
+    expect(within(modal).getByTestId('net-equation').textContent).toContain('+200');
+    await user.click(within(scopes).getByRole('tab', { name: '整次部署' }));
+    expect(within(scopes).getByRole('tab', { name: '整次部署', selected: true })).toBeTruthy();
+    expect(within(modal).getByTestId('net-equation').textContent).toContain('+380');
     expect(within(modal).queryByText(/21:33–23:03 的战果/)).toBeNull();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

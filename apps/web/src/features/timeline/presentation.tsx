@@ -8,7 +8,7 @@ import {
   ArrowRight,
   SlidersHorizontal,
 } from 'lucide-react';
-import type { TimelineData } from '@ba/contracts';
+import type { TimelineData, TimelinePlayer } from '@ba/contracts';
 import { Button } from '@/components/ui/button';
 import {
   InputGroup,
@@ -28,7 +28,8 @@ import { chartMarkShapeClasses } from '@/lib/surfaces';
 import { cn } from '@/lib/utils';
 import { UnitSilhouette } from './UnitSilhouette';
 import type { ScaleMode } from './scales';
-import { defaultLossRadius, type MapSelection } from './density';
+import { defaultLossRadius } from './density';
+import { useMapHistory } from './mapHistory';
 import { ReplayContext } from './replay-context';
 import {
   clock,
@@ -37,7 +38,8 @@ import {
   noFilter,
   scopedUnits,
   teamName,
-  ink,
+  teamBackground,
+  teamText,
   matchesFilter,
   tradePoints,
   clusterBounds,
@@ -59,6 +61,7 @@ export function useWidth(fallback = 680) {
       if (element.clientWidth > 0) setWidth(element.clientWidth);
     };
     measure();
+    if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
@@ -72,9 +75,9 @@ function useViewPreferences() {
     metric: useState<'value' | 'change' | 'difference'>('value'),
     lifePosition: useState({ key: '', selected: null as string | null, index: 0 }),
     reportPosition: useRef({ key: '', selected: null as string | null, scroll: 0, size: 48 }),
-    area: useState<MapSelection | null>(null),
+    area: useMapHistory(),
     mapRadius: useState(defaultLossRadius),
-    scopedArea: useState<MapSelection | null>(null),
+    scopedArea: useMapHistory(),
     lifeSort: useState('deploy'),
     lifeState: useState('all'),
     tradeMetric: useState<TradeMetric>('kills'),
@@ -110,7 +113,7 @@ type MapScope = {
   filter: UnitFilter;
   selection: string | null;
 };
-export function useReplayState(data: TimelineData) {
+export function useReplayState(data: TimelineData, initialSecond?: number) {
   const prefs = useViewPreferences();
   const [relaxed, setRelaxed] = useState<string[]>([]);
   const [view, show] = useState<View>('overview');
@@ -123,7 +126,7 @@ export function useReplayState(data: TimelineData) {
   });
   const scale = scales[view];
   const setScale = (next: ScaleMode) => setScales((previous) => ({ ...previous, [view]: next }));
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(initialSecond === undefined ? null : '');
   const [mapScope, link] = useState<MapScope | null>(null);
   const [eventFilter, setEventFilter] = useState({ kind: 'all', player: 'all' });
   const [range, setWindow] = useState<TimeRange>({ start: 0, end: data.duration });
@@ -132,7 +135,7 @@ export function useReplayState(data: TimelineData) {
   const [inspectRange, setInspectRange] = useState<TimeRange | null>(null);
   const [origin, setOrigin] = useState<{ range: TimeRange; filter: UnitFilter } | null>(null);
   const [inspect, setInspect] = useState<string | null>(null);
-  const [time, setTime] = useState<number | null>(null);
+  const [time, setTime] = useState<number | null>(initialSecond ?? null);
   const index = useMemo(() => indexReplay(data), [data]);
   const units = useMemo(
     () => scopedUnits(data, filter, range, index),
@@ -163,7 +166,7 @@ export function useReplayState(data: TimelineData) {
   };
   const showLosses = (label: string, ids: string[], period: TimeRange, unit?: Unit) => {
     prefs.mapMode[1]('space');
-    prefs.scopedArea[1](null);
+    prefs.scopedArea.reset();
     prefs.mapWindow[1]('');
     prefs.mapHeat[1](true);
     link({
@@ -302,9 +305,9 @@ export function TeamDot({ team }: { team: number }) {
       aria-hidden="true"
       className={cn(
         'inline-block size-2 shrink-0',
+        teamBackground(team),
         team === 0 ? 'rounded-full' : [chartMarkShapeClasses, 'rotate-45'],
       )}
-      style={{ background: ink(team) }}
     />
   );
 }
@@ -320,10 +323,7 @@ export function UnitName({
 }) {
   return (
     <span className="@container/identity flex min-w-0 flex-1 items-center [contain-intrinsic-inline-size:10rem] gap-2 text-left">
-      <span
-        className="inline-flex shrink-0"
-        style={showTeam ? { color: ink(unit.team) } : undefined}
-      >
+      <span className={cn('inline-flex shrink-0', showTeam && teamText(unit.team))}>
         <UnitSilhouette unit={unit} className="h-auto w-8 @max-[8rem]/identity:w-6" />
       </span>
       <span className="grid min-w-0 gap-0.5">
@@ -348,8 +348,12 @@ export function Menu({
   onChange,
   icon,
   className,
+  size = 'sm',
+  renderItem,
 }: {
   label: string;
+  size?: 'sm' | 'default';
+  renderItem?: (key: string, name: string, trigger: boolean) => ReactNode;
   value: string;
   items: readonly (readonly [string, string])[];
   onChange: (key: string) => void;
@@ -364,25 +368,89 @@ export function Menu({
           <Button
             className={cn('min-w-0 max-w-full', className)}
             variant="outline"
-            size="sm"
+            size={size}
             aria-label={label + ' · ' + current}
           />
         }
       >
         {icon}
-        <span className="truncate">{current}</span>
+        {renderItem ? (
+          renderItem(value, current, true)
+        ) : (
+          <span className="truncate">{current}</span>
+        )}
         <ChevronDown data-icon="inline-end" />
       </DropdownMenuTrigger>
       <DropdownMenuContent width="content" align="start" aria-label={label}>
         <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
           {items.map(([key, name]) => (
             <DropdownMenuRadioItem key={key} value={key}>
-              <span className="max-w-64 truncate">{name}</span>
+              {renderItem ? (
+                renderItem(key, name, false)
+              ) : (
+                <span className="max-w-64 truncate">{name}</span>
+              )}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+export function PlayerMenu({
+  players,
+  value,
+  onChange,
+  label,
+  localId,
+  className,
+  allowAll = true,
+}: {
+  players: TimelinePlayer[];
+  value: string;
+  onChange: (id: string) => void;
+  label: string;
+  localId?: string | null;
+  className?: string;
+  allowAll?: boolean;
+}) {
+  const { t } = useI18n();
+  const ordered = [...players].sort((a, b) => a.team - b.team);
+  const items: [string, string][] = ordered.map((p) => [p.id, p.name.trim() || '#' + p.id]);
+  if (allowAll) items.unshift(['all', t('timeline.allPlayers')]);
+  return (
+    <Menu
+      label={label}
+      size={allowAll ? 'sm' : 'default'}
+      className={className}
+      value={value}
+      items={items}
+      onChange={onChange}
+      renderItem={(id, name, trigger) => {
+        const player = ordered.find((p) => p.id === id);
+        if (!player) return <span className="truncate">{name}</span>;
+        return (
+          <span
+            className={cn(
+              'flex min-w-0 items-center gap-2 text-left',
+              !trigger && 'flex-1 min-w-40',
+            )}
+          >
+            <TeamDot team={player.team} />
+            <span className="max-w-56 truncate" title={name}>
+              {name}
+            </span>
+            {id === localId && <span className="text-xs text-info">{t('review.self')}</span>}
+            {!trigger && (
+              <span className={cn('ml-auto pl-2 text-xs', teamText(player.team))}>
+                {teamName(player.team)}
+              </span>
+            )}
+          </span>
+        );
+      }}
+    />
   );
 }
 
@@ -473,17 +541,11 @@ export function ReplayFilters({
             setFilter({ ...filter, side: side as UnitFilter['side'], player: '' })
           }
         />
-        <Menu
+        <PlayerMenu
           label={t('timeline.filterPlayer')}
           className="max-w-48"
           value={filter.player || 'all'}
-          items={[
-            ['all', t('timeline.allPlayers')],
-            ...players.map(
-              (p) =>
-                [p.id, (filter.side === 'both' ? teamName(p.team) + ' · ' : '') + p.name] as const,
-            ),
-          ]}
+          players={players}
           onChange={(player) => setFilter({ ...filter, player: player === 'all' ? '' : player })}
         />
         {search && (

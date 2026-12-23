@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "capturedAt": 1796520925474,
-  "sha256": "eaf2cfb6e2f48c50b562886aa67ca3501135ffb0319afdc71730d5711c9bc184",
+  "capturedAt": 1797974960321,
+  "sha256": "a99daa4f258ccf7197775fb60ea258dcd2abff55f809c0488105433551e86752",
   "retainedSnapshots": [
     {
       "sha256": "5361b1563338b7abb0df0dad46b9d2f8e61d6a962b9e353ffa180f165c3cf87b",
@@ -10,12 +10,19 @@
     {
       "sha256": "cefa5ed3e2cd40da936591fd26d886ee2329dd6715c0c1409d5ffc1564ac0e84",
       "logFiles": 293
+    },
+    {
+      "sha256": "eaf2cfb6e2f48c50b562886aa67ca3501135ffb0319afdc71730d5711c9bc184",
+      "logFiles": 293
     }
   ],
   "matchFids": [
     "10006402",
     "10006426",
     "10006836",
+    "10266722",
+    "10267198",
+    "10267773",
     "8105853",
     "8106580",
     "8106652",
@@ -229,17 +236,17 @@
     "9993888"
   ],
   "source": {
-    "logFiles": 293,
-    "logBytes": 465493559,
+    "logFiles": 295,
+    "logBytes": 465694466,
     "databaseMatches": 13,
     "databasePlayers": 600
   },
   "expected": {
-    "sessions": 544,
-    "uniqueFids": 214,
+    "sessions": 547,
+    "uniqueFids": 217,
     "withoutFid": 329,
-    "logMatches": 543,
-    "seededMatches": 543
+    "logMatches": 546,
+    "seededMatches": 546
   },
   "files": [
     {
@@ -2878,6 +2885,24 @@
       "eventSha256": "5ee1028081a30d8632a9ab11315c41def32b206aa1b191e17d7d463ce577a250",
       "eventLines": 6,
       "matchFactsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "path": "Gamelog__2026_12_19__16_27.log",
+      "sourceSha256": "ebfeb98492c3e2c9a4399a634161925b20a5847aa3c72a1284899960a32c0b85",
+      "sourceBytes": 11116,
+      "sourceLines": 245,
+      "eventSha256": "a7bed246feac682bedc79477326d51e9a045ed6c50d5dbf20c976794d17fa14b",
+      "eventLines": 6,
+      "matchFactsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "path": "Gamelog__2026_12_22__10_00.log",
+      "sourceSha256": "0705e2d6dba4369d53ec5f674148bfe3583f8609aaa45ec4fee7d5ec121b69fb",
+      "sourceBytes": 189791,
+      "sourceLines": 4569,
+      "eventSha256": "e7b3d8ba9f16cb30738bb315cb2e46809641735256c399fecfbe91a2d2586526",
+      "eventLines": 210,
+      "matchFactsSha256": "9ddf114181f164790a96701e66940e3811b257c6f4747302703ae923baab047b"
     }
   ]
 }

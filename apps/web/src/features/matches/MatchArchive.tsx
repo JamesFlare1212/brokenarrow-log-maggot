@@ -46,7 +46,7 @@ import {
 } from 'lucide-react';
 import { Icon } from '../../components/Icon';
 import type { Match, Account } from '@ba/contracts';
-import { formatTime, formatDuration, outcomeTone } from '@ba/shared';
+import { awaitingMatchReport, formatTime, formatDuration, outcomeTone } from '@ba/shared';
 import { archiveSummaryColumns } from './archive-summary-columns';
 import { cn } from '@/lib/utils';
 import { useApp } from '../../app/state';
@@ -80,6 +80,7 @@ import { MatchArchiveActions } from './MatchArchiveActions';
 import { LoadingStatus } from '../../components/LoadingState';
 import { Skeleton } from '@/components/ui/skeleton';
 import { MatchDetails } from './MatchDetails';
+import { PendingReport, usePendingReports } from './PendingReport';
 import { archiveMatchFromHash, archiveMatchHash } from './routes';
 import { usePageBreadcrumb } from '../../hooks/usePageBreadcrumb';
 function ArchiveTableHints({ children }: { children: ReactNode }) {
@@ -187,6 +188,7 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
   const validFid = /^\d+$/.test(fid.trim());
   const fidError = addError || (fid.trim() && !validFid ? t('matchIdInvalid') : null);
   const gridData = matches.data ?? matches.previewData;
+  const pendingReports = usePendingReports(gridData);
   const filtered = useMemo(
     () =>
       [...(gridData || [])]
@@ -194,9 +196,9 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
         .filter(
           (m) =>
             (outcome === 'all' || m.outcome === outcome) &&
-            (!hideUnknown || m.outcome !== 'unknown'),
+            (!hideUnknown || m.outcome !== 'unknown' || pendingReports.has(m.id)),
         ),
-    [gridData, outcome, hideUnknown],
+    [gridData, outcome, hideUnknown, pendingReports],
   );
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pages);
@@ -241,17 +243,20 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
         accessorKey: 'outcome',
         header: t('result'),
         size: locale === 'en' ? 120 : 84,
-        cell: ({ row }) => (
-          <Badge tone={outcomeTone(row.original.outcome)}>
-            {t(
-              row.original.restarted
-                ? 'restarted'
-                : !row.original.fid && row.original.outcome === 'unknown'
-                  ? 'matchUnrecorded'
-                  : row.original.outcome,
-            )}
-          </Badge>
-        ),
+        cell: ({ row }) =>
+          awaitingMatchReport(row.original) ? (
+            <PendingReport compact />
+          ) : (
+            <Badge tone={outcomeTone(row.original.outcome)}>
+              {t(
+                row.original.restarted
+                  ? 'restarted'
+                  : !row.original.fid && row.original.outcome === 'unknown'
+                    ? 'matchUnrecorded'
+                    : row.original.outcome,
+              )}
+            </Badge>
+          ),
       },
       ...archiveSummaryColumns(locale),
       {
@@ -467,9 +472,13 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
             filters
           )}
           <div className="archive-results-actions flex flex-wrap items-center gap-3 shrink-0 max-w-full ml-auto [&_small]:whitespace-nowrap viewport-max-479:ml-0 viewport-max-479:w-full viewport-max-479:justify-end">
-            <small className="muted text-muted-foreground inline-flex items-center gap-2">
+            <small className="muted text-muted-foreground inline-flex items-center gap-1 tabular-nums">
               {t('samples')}:{' '}
-              {loading ? <Skeleton className="h-4 w-8" aria-hidden="true" /> : filtered.length}
+              {loading && !gridData ? (
+                <Skeleton className="h-3 w-[3ch]" aria-hidden="true" />
+              ) : (
+                filtered.length
+              )}
             </small>
             <ToggleGroup
               size="lg"
@@ -530,6 +539,7 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
                         ) : (
                           <MatchArchiveCard
                             match={row.original}
+                            waiting={pendingReports.has(row.original.id)}
                             onOpen={openMatch}
                             openModal={openModal}
                           />

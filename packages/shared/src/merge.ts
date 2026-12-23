@@ -15,9 +15,9 @@ export function mergePlayers(
     for (const key of Object.keys(next) as Array<keyof MatchPlayer>) {
       const value = next[key];
       if (
-        value !== null &&
+        value != null &&
         value !== '' &&
-        (!fillOnly || previous[key] === null || previous[key] === '')
+        (!fillOnly || previous[key] == null || previous[key] === '')
       )
         Object.assign(merged, { [key]: value });
     }

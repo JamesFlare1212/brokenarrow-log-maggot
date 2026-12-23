@@ -206,10 +206,7 @@ export function Efficiency() {
                 Bravo
               </span>
               <span>
-                <span
-                  className="size-2.5 rounded-full"
-                  style={{ background: 'linear-gradient(90deg,var(--alpha) 50%,var(--bravo) 50%)' }}
-                />
+                <span className="size-2.5 rounded-full bg-linear-to-r from-alpha from-50% to-bravo to-50%" />
                 {t('timeline.mixed')}
               </span>
               <span>

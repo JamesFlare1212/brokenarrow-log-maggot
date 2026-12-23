@@ -324,6 +324,13 @@ export class Database {
   matches(accountId?: string): Match[] {
     return this.matchRows(accountId).map(readMatchRow);
   }
+  matchesEndedSince(since: number): Match[] {
+    return this.prepare(
+      'SELECT payload FROM matches WHERE end_time > ? AND fid IS NOT NULL ORDER BY end_time DESC',
+    )
+      .all(since)
+      .map((row) => JSON.parse(String(row.payload)) as Match);
+  }
   projectedMatches(
     accountId: string | undefined,
     overlay: boolean,

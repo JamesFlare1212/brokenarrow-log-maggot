@@ -13,11 +13,12 @@ function RecentMapAction({ match, name }: { match: Match; name: string }) {
     <Button
       variant="link"
       size="sm"
-      className="flex h-auto min-h-5 max-w-full justify-start border-0 whitespace-normal wrap-anywhere p-0 text-left"
+      className="flex h-auto min-h-5 max-w-full justify-start border-0 p-0 text-left"
+      title={name}
       aria-haspopup="dialog"
       onClick={() => openModal({ type: 'match', fid: match.fid || match.id })}
     >
-      {name}
+      <span className="truncate">{name}</span>
     </Button>
   );
 }
@@ -29,7 +30,10 @@ export function RecentMatchTable({ matches, loading }: { matches: Match[]; loadi
     (match: Match) => openModal({ type: 'match', fid: match.fid || match.id }),
     [openModal],
   );
-  const columns = useMemo(() => archiveSummaryColumns(locale, RecentMapAction), [locale]);
+  const columns = useMemo(
+    () => archiveSummaryColumns(locale, { MapAction: RecentMapAction }),
+    [locale],
+  );
   const table = useReactTable({
     data: matches,
     columns,
@@ -38,7 +42,8 @@ export function RecentMatchTable({ matches, loading }: { matches: Match[]; loadi
   });
   return (
     <DataTable
-      className="recent-matches [--table-skeleton-content-height:1.25rem] [scrollbar-gutter:auto] [&_[data-slot='badge']]:flex [&_[data-slot='table-cell']]:px-2 [&_[data-slot='table-head']]:px-2"
+      className="recent-matches [--table-skeleton-content-height:1.25rem] [scrollbar-gutter:auto] [&_table]:table-fixed [&_[data-slot='badge']]:flex [&_[data-slot='table-cell']]:px-2 [&_[data-slot='table-head']]:px-2"
+      fillColumn="map"
       table={table}
       label={t('recent')}
       pending={loading}

@@ -20,9 +20,6 @@ import { PanelLeftIcon } from 'lucide-react';
 
 const SIDEBAR_COOKIE_NAME = 'sidebar_state';
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
-const SIDEBAR_WIDTH = '16rem';
-const SIDEBAR_WIDTH_MOBILE = '18rem';
-const SIDEBAR_WIDTH_ICON = '3rem';
 const SIDEBAR_KEYBOARD_SHORTCUT = 'b';
 
 type SidebarContextProps = {
@@ -114,15 +111,9 @@ function SidebarProvider({
     <SidebarContext.Provider value={contextValue}>
       <div
         data-slot="sidebar-wrapper"
-        style={
-          {
-            '--sidebar-width': SIDEBAR_WIDTH,
-            '--sidebar-width-icon': SIDEBAR_WIDTH_ICON,
-            ...style,
-          } as React.CSSProperties
-        }
+        style={style}
         className={cn(
-          'group/sidebar-wrapper flex min-h-svh w-full has-data-[variant=inset]:bg-sidebar',
+          'group/sidebar-wrapper [--sidebar-width:16rem] [--sidebar-width-icon:3rem] flex min-h-svh w-full has-data-[variant=inset]:bg-sidebar',
           className,
         )}
         {...props}
@@ -178,12 +169,7 @@ function Sidebar({
           initialFocus='[data-sidebar="close"]'
           showCloseButton={false}
           data-mobile="true"
-          className="w-(--sidebar-width) max-w-[calc(100vw-2rem)] data-[side=left]:w-(--sidebar-width) data-[side=right]:w-(--sidebar-width) p-0"
-          style={
-            {
-              '--sidebar-width': SIDEBAR_WIDTH_MOBILE,
-            } as React.CSSProperties
-          }
+          className="[--sidebar-width:18rem] w-(--sidebar-width) max-w-[calc(100vw-2rem)] data-[side=left]:w-(--sidebar-width) data-[side=right]:w-(--sidebar-width) p-0"
           side={side}
         >
           <SheetHeader className="sr-only">
@@ -331,7 +317,10 @@ function SidebarHeader({ className, ...props }: React.ComponentProps<'div'>) {
     <div
       data-slot="sidebar-header"
       data-sidebar="header"
-      className={cn('flex flex-col gap-2 p-2', className)}
+      className={cn(
+        'native-window:min-h-[calc(var(--window-controls-height)+1px)] native-window:[-webkit-app-region:drag] native-window:select-none flex flex-col gap-2 p-2',
+        className,
+      )}
       {...props}
     />
   );

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { TimelineData } from '@ba/contracts';
 import { ArrowLeft, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -6,7 +6,7 @@ import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { useI18n } from '@/hooks/useI18n';
 import { useReplayState } from './presentation';
 import { ReplayContext } from './replay-context';
-import { type View } from './model';
+import { type ReplayTarget, type View } from './model';
 import { scrollToElement } from './scroll';
 import { TimelineToolbar } from './TimelineToolbar';
 import { TimelinePlot } from './TimelinePlot';
@@ -20,13 +20,23 @@ export function TimelineView({
   scrollContainer,
   onRetry,
   pending = false,
+  initialTarget,
 }: {
   data: TimelineData;
   scrollContainer?: HTMLElement | null;
   onRetry?: () => void;
   pending?: boolean;
+  initialTarget?: ReplayTarget;
 }) {
-  const ctx = useReplayState(data);
+  const ctx = useReplayState(data, typeof initialTarget === 'number' ? initialTarget : undefined);
+  const applied = useRef(false);
+  useLayoutEffect(() => {
+    if (applied.current || typeof initialTarget !== 'object') return;
+    const unit = ctx.index.units.get(initialTarget.unitId);
+    if (!unit) return;
+    applied.current = true;
+    ctx.locate(unit, initialTarget.view, ctx.range);
+  }, [initialTarget, ctx]);
   const { view, setView, scale, setScale } = ctx;
   const { t } = useI18n();
   const root = useRef<HTMLDivElement>(null);

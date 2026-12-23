@@ -165,6 +165,7 @@ export function Dialog({
   children,
   className,
   showHeader = true,
+  compact = false,
   banner,
   onBack,
   headerActions,
@@ -177,6 +178,7 @@ export function Dialog({
   children: ReactNode;
   className?: string;
   showHeader?: boolean;
+  compact?: boolean;
   banner?: ReactNode;
   onBack?: () => void;
   headerActions?: ReactNode;
@@ -192,18 +194,23 @@ export function Dialog({
       autoFocus.current = false;
     });
     const active = document.activeElement;
-    if (
-      active instanceof HTMLElement &&
-      active !== document.body &&
-      !active.closest('[role="dialog"]')
-    ) {
+    const parent = active?.closest('[role="dialog"]');
+    if (active instanceof HTMLElement && active !== document.body && !parent) {
       const trigger = active.closest('[role="menu"]')?.getAttribute('aria-labelledby');
       dialogOpeners.set(document, (trigger ? document.getElementById(trigger) : null) ?? active);
     }
     return () =>
       queueMicrotask(() => {
-        if (document.querySelector('[role="dialog"][data-open], [role="alertdialog"][data-open]'))
+        if (document.querySelector('[role="dialog"][data-open], [role="alertdialog"][data-open]')) {
+          if (
+            parent?.hasAttribute('data-open') &&
+            active instanceof HTMLElement &&
+            active.isConnected &&
+            document.activeElement === document.body
+          )
+            active.focus({ preventScroll: true });
           return;
+        }
         const opener = dialogOpeners.get(document);
         (opener?.isConnected ? opener : document.getElementById('main-content'))?.focus({
           preventScroll: true,
@@ -221,6 +228,7 @@ export function Dialog({
         }}
       >
         <DialogContent
+          data-compact={compact || undefined}
           className={cn(
             "app-dialog [&_[data-slot='dialog-title']]:wrap-anywhere flex flex-col gap-0 overflow-hidden p-0",
             className,
@@ -230,7 +238,7 @@ export function Dialog({
           initialFocus={initialFocus}
           finalFocus="none"
         >
-          <DialogHeader className="@container/dialog-header">
+          <DialogHeader className={cn('@container/dialog-header', compact && 'p-2.5')}>
             {onBack && (
               <Button
                 variant="ghost"

@@ -36,8 +36,11 @@ export async function verifyMatchDetails(window: BrowserWindow) {
         const available = grid.getBoundingClientRect().width;
         const gap = parseFloat(getComputedStyle(grid).gap);
         const teamBounds = Array.from(teams, team => team.getBoundingClientRect());
-        const requiredWidths = Array.from(teams, team => parseFloat(team.style.getPropertyValue('--match-team-width')));
-        const fits = requiredWidths.reduce((sum, required) => sum + required, 0) + gap <= available + 0.1;
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const teamMinimum = (document.documentElement.lang === 'en' ? 46 : 39) * rem;
+        const expectedColumns = available < (document.documentElement.lang === 'en' ? 750 : 624) ? 4 : 7;
+        const fits = 2 * teamMinimum + gap <= available + 0.1;
+        const expectedWidth = fits ? (available - gap) / 2 : available;
         const paired = teamBounds.length === 2 && Math.abs(teamBounds[0].top - teamBounds[1].top) < 1;
         const topbar = document.querySelector('.topbar');
         const actions = topbar.querySelector('.topbar-actions');
@@ -51,11 +54,12 @@ export async function verifyMatchDetails(window: BrowserWindow) {
           mergedTitlebar: pager?.querySelectorAll('button').length === 3 && !page.querySelector('.match-detail-navigation') && id.scrollWidth <= id.clientWidth + 1,
           nativeTitlebarSpace: !navigator.windowControlsOverlay?.visible || (getComputedStyle(dragTarget).webkitAppRegion === 'drag' && right - left >= 8 && actions.getBoundingClientRect().right < caption.right && Array.from(pager.querySelectorAll('button')).every(button => getComputedStyle(button).webkitAppRegion === 'no-drag')),
           route: location.hash.startsWith('#archive/match/'),
-          latestCapturedDetail: location.hash === '#archive/match/10205642' && page.querySelector('.match-scoreboard-grid').textContent.includes('JamesFlare') && page.querySelectorAll('.match-player-toggle').length === 10,
-          scoreboard: teams.length >= 2 && Array.from(teams).every(team => team.querySelectorAll('thead th').length === 6),
-          responsive: requiredWidths.every(Number.isFinite) && paired === fits &&
-            (paired ? teamBounds[0].right + gap <= teamBounds[1].left + 1 :
-              teamBounds.every(bounds => Math.abs(bounds.width - available) < 1)),
+          latestCapturedDetail: location.hash === '#archive/match/10267773' && page.querySelector('.match-scoreboard-grid').textContent.includes('JamesFlare') && page.querySelectorAll('.match-player-toggle').length === 10,
+          scoreboard: teams.length >= 2 && Array.from(teams).every(team => team.querySelectorAll('thead th').length === expectedColumns),
+          responsive: teamBounds.length === 2 && paired === fits &&
+            teamBounds.every(bounds => Math.abs(bounds.width - expectedWidth) < 1) &&
+            Math.abs((paired ? teamBounds[1].left - teamBounds[0].right :
+              teamBounds[1].top - teamBounds[0].bottom) - gap) < 1,
           widthCapped: width <= 1537,
           contained: page.scrollWidth <= page.clientWidth + 1 && details.scrollWidth <= details.clientWidth + 1,
           readable: Array.from(page.querySelectorAll('.match-player-toggle')).every(button => button.getBoundingClientRect().width > 40),
@@ -81,7 +85,7 @@ export async function verifyMatchDetails(window: BrowserWindow) {
     }
     const interaction = await window.webContents.executeJavaScript(`(async () => {
       const page = document.querySelector('.match-detail-page');
-      const metricTab = page.querySelector('[data-testid="match-detail-views"] [role="tab"][aria-selected="false"]');
+      const metricTab = page.querySelector('[data-testid="review-tabs"] [role="tab"][aria-selected="false"]');
       metricTab.focus();
       metricTab.click();
       await new Promise(resolve => requestAnimationFrame(resolve));

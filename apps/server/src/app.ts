@@ -26,7 +26,10 @@ import { array, object, text, number, errorMessage, MAP_NAMES } from '@ba/shared
 import { Database } from './storage/database';
 import { migrateLegacy } from './storage/migrate';
 import { BatraceClient, OfflineCacheMiss } from './network/client';
+import { replayHttp } from './dev/http-replay';
+import { SessionPlayback } from './dev/session-playback';
 import { GameApi, searchEntry, mapLimited } from './network/game-api';
+import { PendingReports } from './players/pending-reports';
 import { gameStatistics } from './network/statistics';
 import { StatusService } from './network/status';
 import { Analyzer } from './players/analyzer';
@@ -59,6 +62,8 @@ export class Application {
   private game: GameApi;
   private analyzer: Analyzer;
   private tracker: TrackerService;
+  private pendingReports?: PendingReports;
+  private playback?: SessionPlayback;
   private decks: DeckService;
   private statuses: StatusService;
   private revision = 0;
@@ -108,10 +113,15 @@ export class Application {
       sampleRuntime: platform.analytics?.sampleRuntime,
     });
     this.files = new ReplayFiles(this.db, dir, () => this.requireRecordings());
+    const transport =
+      platform.http.offline === 'fixture-cache' &&
+      this.db.state<number>('fixtureHttpVersion', 0) === 1
+        ? replayHttp(this.db)
+        : platform.http;
     const http = {
-      ...platform.http,
+      ...transport,
       fetch: ((input, options = {}) =>
-        platform.http.fetch(input, {
+        transport.fetch(input, {
           ...options,
           signal: AbortSignal.any([
             this.lifetime.signal,
@@ -128,8 +138,16 @@ export class Application {
       this.analyzer,
       platform.gameReplayDirectory,
     );
+    if ((network || this.client.replaying) && !this.client.offline) {
+      this.pendingReports = new PendingReports(
+        this.db,
+        this.tracker,
+        (task) => this.fire(task),
+        () => this.event({ type: 'matches' }),
+      );
+    }
     this.decks = new DeckService(this.db);
-    this.statuses = new StatusService(this.db, this.client, !platform.http.offline, (health) =>
+    this.statuses = new StatusService(this.db, this.client, !this.client.offline, (health) =>
       this.event({ type: 'health', health }),
     );
     this.parser = new LogParser((event) => this.onLog(event));
@@ -160,6 +178,18 @@ export class Application {
         return null;
       },
       'app.bootstrap': () => this.snapshot(),
+      'dev.playback': (input) => {
+        if (!this.client.fixtureCache || !this.client.replaying || this.network)
+          throw new Error('Session playback requires an isolated development profile');
+        this.playback ??= new SessionPlayback(
+          this.dir,
+          this.db,
+          this.platform.version,
+          (directory, platform, send) => new Application(directory, platform, send, false),
+          this.broadcast,
+        );
+        return this.playback.command(input);
+      },
       'cache.stats': () => this.db.cacheStats(),
       'cache.clear': ({ mode }) => this.db.clearCache(mode),
       'config.update': async (patch) => {
@@ -198,6 +228,7 @@ export class Application {
         this.analytics.configure(next.analyticsEnabled && hasAnalyticsChoice(next), next.lang);
         if (platform.updates) this.analytics.observeUpdate(platform.updates.status());
         this.event({ type: 'config', config: next });
+        if (next.matchSyncEnabled !== before.matchSyncEnabled) this.pendingReports?.refresh();
         if (before.logDir !== next.logDir) {
           this.archive.cancel();
           this.watcher.start(next.logDir);
@@ -261,6 +292,7 @@ export class Application {
         return null;
       },
       'matches.detail': async ({ fid, force }) => {
+        if (!force && this.pendingReports?.has(fid)) return this.tracker.localDetail(fid);
         const match = await this.tracker.detail(fid, force);
         this.event({ type: 'matches' });
         return match;
@@ -436,6 +468,7 @@ export class Application {
   }
   event(event: EventInput, cause?: unknown): void {
     if (!this.disposed && !this.closing) {
+      if (event.type === 'matches') this.pendingReports?.refresh();
       if (event.type === 'recording') {
         const active = event.recording.phase === 'recording';
         if (active !== this.analyticsRecordingActive)
@@ -580,6 +613,7 @@ export class Application {
         }, 1000),
       );
     if (this.network) {
+      this.pendingReports?.refresh();
       this.fire(this.probeHealth());
       this.fire(this.syncBackground());
     }
@@ -718,7 +752,7 @@ export class Application {
         .sort()
         .join(',');
     if (
-      this.network &&
+      (this.network || (this.client.replaying && !this.client.offline)) &&
       live &&
       this.db.config().autoQueryCurrentMatch &&
       players.length &&
@@ -878,7 +912,9 @@ export class Application {
   private async stopInternal(): Promise<void> {
     if (this.disposed) return;
     this.closing = true;
+    this.pendingReports?.stop();
     const failures: unknown[] = [];
+    if (this.playback) await this.playback.close().catch((error) => failures.push(error));
     try {
       await this.analytics.flush();
     } catch (error) {

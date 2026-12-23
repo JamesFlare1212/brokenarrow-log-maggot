@@ -69,8 +69,7 @@ export function useAppearance(appearance: Appearance | undefined) {
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.style.setProperty('--glass-opacity', `${glassOpacity}%`);
-    if (glassOpacity === GLASS_OPACITY.max) root.style.setProperty('--glass-blur', '0px');
-    else root.style.removeProperty('--glass-blur');
+    root.classList.toggle('[--glass-blur:0px]!', glassOpacity === GLASS_OPACITY.max);
   }, [glassOpacity]);
   useLayoutEffect(() => {
     if (!theme || !themeMode) return;
@@ -81,7 +80,6 @@ export function useAppearance(appearance: Appearance | undefined) {
       root.dataset.theme = colorSchemeFor({ theme, lightTheme, darkTheme }, mode);
       root.dataset.mode = mode;
       root.classList.toggle('dark', mode === 'dark');
-      root.style.colorScheme = mode;
       root.dataset.windowControlsOverlay = String(Boolean(window.assistant?.setWindowTheme));
       const setWindowTheme = window.assistant?.setWindowTheme;
       if (setWindowTheme) {

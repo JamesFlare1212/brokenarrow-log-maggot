@@ -1,5 +1,75 @@
 import { expect, test } from '@playwright/test';
 
+test('replays the latest lobby, automatic lookups and report retries in an isolated profile', async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  await page.setViewportSize({ width: 1333, height: 850 });
+  await page.goto('/#archive/match/10205642');
+  const tools = page.getByRole('button', { name: '开发工具', exact: true });
+  const panel = page.locator('.development-tools-panel');
+  const action = (name: string) => panel.getByRole('button', { name, exact: true }).click();
+  await expect(page.locator('.match-detail-page')).toContainText('NuclearLenin');
+  await tools.click();
+  await action('实战复演');
+  await expect(panel).toContainText('#10267773');
+  await expect(page).toHaveURL(/#radar$/);
+  await action('开始对局');
+  await expect(
+    page.locator('.session-layout .player-rating strong').filter({ hasText: /\d/ }),
+  ).toHaveCount(10, { timeout: 15000 });
+  await action('结束对局');
+  await expect(page).toHaveURL(/#archive$/);
+  const card = page.locator('.archive-card');
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText('等待战报');
+  await expect(card).toContainText('JamesFlare');
+  await page.keyboard.press('Escape');
+  await expect(card).toContainText('24:16', { timeout: 30000 });
+  await expect(card).not.toContainText('等待战报');
+  await card.locator('[data-match-open="10267773"]').first().click();
+  await page.getByTestId('match-detail-views').getByRole('tab', { name: '时间线' }).click();
+  await page.getByTestId('view-map').click();
+  await expect(page.getByTestId('loss-map')).toBeVisible();
+  await expect(page.getByTestId('map-terrain')).toBeVisible();
+  await tools.click();
+  await action('退出复演');
+  await expect(page).toHaveURL(/#archive\/match\/10205642$/);
+  await expect(page.locator('.match-detail-page')).toContainText('NuclearLenin');
+});
+
+test('pending report preview follows the open match and restores its timeline in place', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1077, height: 900 });
+  await page.goto('/#archive/match/10205196');
+  const tools = page.getByRole('button', { name: '开发工具', exact: true });
+  const panel = page.locator('.development-tools-panel');
+  const toggle = panel.getByRole('switch', { name: '等待战报' });
+  const detail = page.locator('.match-detail-page');
+  const rating = detail.locator('.match-outcome');
+  await expect(rating).toContainText('+5.52');
+  await tools.click();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  await expect(toggle).toBeFocused();
+  await expect(panel).toContainText('#10205196');
+  await expect(rating).toContainText('等待战报');
+  await expect(detail.locator('.match-player-cell')).toHaveCount(10);
+  await expect(detail).toContainText('JamesFlare');
+  await expect(detail).not.toContainText('+5.52');
+  await page.keyboard.press('Escape');
+  const timeline = detail.getByRole('tab', { name: '时间线' });
+  await timeline.click();
+  await expect(detail).toContainText('等待官方回放');
+  await tools.click();
+  await toggle.click();
+  await expect(timeline).toHaveAttribute('aria-selected', 'true');
+  await expect(detail.getByTestId('replay-analysis')).toBeVisible();
+  await expect(rating).toContainText('+5.52');
+  await expect(page).toHaveURL(/#archive\/match\/10205196$/);
+});
+
 test('toggling expiry refreshes the selected player without leaving a live party', async ({
   page,
 }) => {

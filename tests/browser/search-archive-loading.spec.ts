@@ -25,12 +25,30 @@ for (const width of [1090, 390]) {
     await page.goto('/#archive');
     const card = page.locator('.archive-card').first();
     await expect(card.locator('.archive-card-map')).toBeVisible();
-    const height = (await card.boundingBox())!.height;
+    const geometry = () =>
+      card.evaluate(async (el) => {
+        await document.fonts.ready;
+        return [el, ...el.querySelectorAll('.archive-card-meta, .archive-card-time, h4, li')].map(
+          (node) => {
+            const { x, y, width, height } = node.getBoundingClientRect();
+            return [x, y, width, height];
+          },
+        );
+      });
+    const ready = await geometry();
     const labels = await card.locator('h4').allTextContents();
     await tools.click();
+    const waiting = page.getByRole('switch', { name: '等待战报' });
+    await waiting.click();
+    await expect(card.getByTestId('pending-report')).toBeVisible();
+    await expect(card.locator('.archive-card-players [data-slot=skeleton]')).toHaveCount(10);
+    expect(await geometry()).toEqual(ready);
+    await waiting.click();
+    await expect(card.getByTestId('pending-report')).toHaveCount(0);
+    expect(await geometry()).toEqual(ready);
     await toggle.click();
     await expect(card.locator('[data-slot="skeleton"]').first()).toBeVisible();
-    expect((await card.boundingBox())!.height).toBeCloseTo(height, 1);
+    expect(await geometry()).toEqual(ready);
     await expect(card.locator('h4')).toHaveText(labels);
     await expect(card.locator('h4 [data-slot="skeleton"]')).toHaveCount(0);
   });

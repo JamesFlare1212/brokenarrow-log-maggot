@@ -5,6 +5,7 @@ import { gunzipSync } from 'node:zlib';
 import { object } from '@ba/shared';
 import type { Database } from '../storage/database';
 import type { RealDataManifest } from './real-data';
+import type { HttpArchive } from './http-replay';
 
 export type OfflineFixtureKind = 'match' | 'amatch' | 'info' | 'analysis' | 'myMatches';
 export interface OfflineFixtureRecord {
@@ -119,6 +120,7 @@ export async function seedOfflineFixtureCaches(
   db: Database,
   directory: string,
   selection?: { playerIds: ReadonlySet<string>; matchIds: ReadonlySet<string> },
+  archive?: HttpArchive,
 ): Promise<OfflineFixtureManifest | null> {
   try {
     await readFile(join(directory, 'manifest.json'));
@@ -144,6 +146,7 @@ export async function seedOfflineFixtureCaches(
     for (const player of manifest.players)
       if (!selection || selection.playerIds.has(player.id)) db.ensurePlayer(player.id, player.name);
     for await (const record of readOfflineFixtureRecords(directory, manifest, selectedKeys)) {
+      archive?.batrace(record);
       if (record.error) {
         const status = record.requests.at(-1)?.status;
         failures[record.key] = {

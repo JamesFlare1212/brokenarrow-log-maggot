@@ -34,20 +34,8 @@ export function useDevelopmentLayer(onEscape: () => void) {
     host.setAttribute('data-development-layer', '');
     host.setAttribute('aria-live', 'off');
     host.setAttribute('popover', 'manual');
-    Object.assign(host.style, {
-      position: 'fixed',
-      inset: '0',
-      width: '100vw',
-      height: '100dvh',
-      margin: '0',
-      padding: '0',
-      border: '0',
-      background: 'transparent',
-      overflow: 'visible',
-      pointerEvents: 'none',
-      maxWidth: 'none',
-      maxHeight: 'none',
-    });
+    host.className =
+      'fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-visible border-0 bg-transparent p-0 pointer-events-none backdrop:bg-transparent backdrop:pointer-events-none';
     const root = host.attachShadow({ mode: 'open' });
     const selectPortal = document.createElement('div');
     selectPortal.slot = 'select-content';
@@ -85,7 +73,7 @@ export function useDevelopmentLayer(onEscape: () => void) {
     if (typeof host.showPopover === 'function') {
       host.showPopover();
       document.addEventListener('beforetoggle', raise, true);
-    } else host.style.zIndex = '2147483647';
+    } else host.classList.add('z-[2147483647]');
     setLayer({ root, selectPortal });
     return () => {
       window.removeEventListener('keydown', escape, true);

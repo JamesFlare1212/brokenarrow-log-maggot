@@ -12,7 +12,14 @@ const refs: Record<
   { slug: string; width: number; height: number; points: { name: string; x: number; z: number }[] }
 > = maps;
 export type MapPoint = { x: number; z: number };
-export type MapSelection = { center: MapPoint; strokes?: MapPoint[][] };
+export type MapStroke = { points: MapPoint[]; radius: number; erase: boolean };
+export type MapSelection = {
+  center: MapPoint;
+  radius?: number;
+  automatic?: boolean;
+  strokes?: MapStroke[];
+  full?: boolean;
+};
 export const defaultLossRadius = 500;
 export const radiusStep = 100;
 
@@ -135,29 +142,48 @@ function touchesStroke(point: MapPoint, path: MapPoint[], radiusSquared: number)
   return false;
 }
 
+export function paintSelection(base: MapSelection, stroke: MapStroke): MapSelection {
+  const center = stroke.points.at(-1)!;
+  if (base.full && !base.strokes?.length && !stroke.erase) return base;
+  if ((base.automatic && !stroke.erase) || (base.strokes?.length === 0 && !base.full)) {
+    if (stroke.erase) return base;
+    if (stroke.points.length === 1) return { center, radius: stroke.radius };
+    return { center, strokes: [stroke] };
+  }
+  const previous = base.strokes ?? [
+    { points: [base.center], radius: base.radius ?? defaultLossRadius, erase: false },
+  ];
+  return { center, full: base.full, strokes: [...previous, stroke] };
+}
+
+function inSelection(point: MapPoint, area: MapSelection, radius: number) {
+  if (!area.strokes) return distanceSquared(point, area.center) <= radius ** 2;
+  for (let i = area.strokes.length - 1; i >= 0; i--) {
+    const stroke = area.strokes[i]!;
+    if (touchesStroke(point, stroke.points, stroke.radius ** 2)) return !stroke.erase;
+  }
+  return !!area.full;
+}
+
 export function selectionLosses(
   grid: Grid,
   events: LocatedDeath[],
-  { center, strokes }: MapSelection,
-  radius = defaultLossRadius,
+  area: MapSelection,
+  radius = area.radius ?? defaultLossRadius,
 ) {
   const inside: LocatedDeath[] = [];
   let alpha = 0,
     bravo = 0;
   for (const event of events) {
-    const selected = strokes
-      ? strokes.some((path) => touchesStroke(event.position, path, radius ** 2))
-      : distanceSquared(event.position, center) <= radius ** 2;
-    if (!selected) continue;
+    if (!inSelection(event.position, area, radius)) continue;
     inside.push(event);
     if (event.victim.team === 0) alpha += event.victim.cost;
     else bravo += event.victim.cost;
   }
   return {
-    center,
-    strokes,
+    ...area,
     radius,
-    key: grid.cell(center),
+    key: grid.cell(area.center),
     events: inside,
     alpha,
     bravo,

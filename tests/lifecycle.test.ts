@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { idleRecordingState, isRecordingRetired, type AppEvent } from '@ba/contracts';
+import { emptyMatch, matchReportWindow } from '@ba/shared';
 import type { Platform } from '../apps/server/src/ports';
 
 vi.mock('../apps/server/src/config', async (importOriginal) => {
@@ -307,6 +308,126 @@ describe('application cache management', () => {
   });
 });
 
+describe('recent match reports', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  it('keeps log data, bypasses partial caches and publishes the result before optional analysis', async () => {
+    vi.useFakeTimers();
+    const events: AppEvent[] = [];
+    const at = Date.now();
+    const analysis = deferred<Response>();
+    let attempts = 0;
+    const fetchImpl = vi.fn<typeof fetch>(async (url) => {
+      const path = new URL(String(url)).pathname;
+      if (path === '/fights/fight_1234.json') {
+        attempts++;
+        if (attempts > 1)
+          return Response.json({
+            Id: 1234,
+            StartTime: at - 45_000,
+            EndTime: at,
+            TotalPlayTimeInSec: 45,
+            Data: {
+              1: {
+                Name: 'Local',
+                TeamId: 0,
+                OldRating: 1500,
+                ...(attempts >= 3 && { NewRating: 1520 }),
+              },
+              2: { Name: 'Second', TeamId: 1, DestructionScore: 320 },
+            },
+          });
+      }
+      if (path === '/api/analysis/match' && attempts >= 3) return analysis.promise;
+      return new Response(null, { status: 404 });
+    });
+    const app = application(platform(fetchImpl), events, true);
+    app.parser.feed([
+      'Log: GetPersonaName Local',
+      'Log: Start loading battle... map: Dam, scenario: Test',
+      'Log: Player list:',
+      'ID: 1, Name: Local, Team: Alpha',
+      'ID: 2, Name: Second, Team: Bravo',
+      'Log: FID:1234',
+      'Log: TOTAL POINTS: 25',
+      'Log: GameController dispose called',
+    ]);
+    try {
+      await vi.advanceTimersByTimeAsync(100);
+      expect(attempts).toBe(1);
+      expect(await app.invoke('matches.detail', { fid: '1234', force: false })).toMatchObject({
+        map: 'Dam',
+        outcome: 'unknown',
+        points: 25,
+        players: [{ name: 'Local' }, { name: 'Second' }],
+      });
+      app.event({ type: 'matches' });
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(attempts).toBe(2);
+      expect(app.db.match('1234')).toMatchObject({
+        outcome: 'unknown',
+        eloBefore: 1500,
+        players: [{ name: 'Local' }, { destructionScore: 320 }],
+      });
+      const before = events.length;
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(attempts).toBe(3);
+      expect(events.slice(before).some((e) => e.type === 'matches')).toBe(true);
+      expect(app.db.match('1234')).toMatchObject({
+        map: 'Dam',
+        points: 25,
+        durationSec: 45,
+        outcome: 'win',
+        eloAfter: 1520,
+      });
+      analysis.resolve(Response.json({}));
+      await vi.advanceTimersByTimeAsync(matchReportWindow);
+      expect(attempts).toBe(3);
+      expect(events.some((e) => e.type === 'error')).toBe(false);
+    } finally {
+      analysis.resolve(Response.json({}));
+    }
+  });
+
+  it('limits forced retries to eligible matches and honors expiry, opt-out, deletion and shutdown', async () => {
+    vi.useFakeTimers();
+    const fetchImpl = vi.fn<typeof fetch>(async () => new Response(null, { status: 404 }));
+    const app = application(platform(fetchImpl), [], true);
+    const fightRequests = () =>
+      fetchImpl.mock.calls.flatMap(([url]) => String(url).match(/fight_\d+.json/g) ?? []);
+    const endedAt = Date.now() - matchReportWindow + 6_000;
+    for (const match of [
+      { ...emptyMatch('10'), endedAt },
+      { ...emptyMatch('11'), endedAt: Date.now() - matchReportWindow },
+      { ...emptyMatch('12'), endedAt, mode: 'pve' as const },
+      { ...emptyMatch('13'), endedAt, restarted: true },
+      { ...emptyMatch('14'), endedAt, outcome: 'spectator' as const },
+      { ...emptyMatch('local:15'), endedAt },
+      emptyMatch('16', Date.now()),
+    ])
+      app.db.saveMatch(match);
+    app.event({ type: 'matches' });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(fightRequests()).toEqual(['fight_10.json', 'fight_10.json']);
+    await app.invoke('config.update', { matchSyncEnabled: false });
+    app.db.saveMatch({ ...emptyMatch('20'), endedAt: Date.now() });
+    app.event({ type: 'matches' });
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(fightRequests()).toHaveLength(2);
+    await app.invoke('config.update', { matchSyncEnabled: true });
+    await vi.advanceTimersByTimeAsync(50);
+    await app.invoke('matches.delete', { id: '20' });
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(fightRequests().slice(2)).toEqual(['fight_20.json']);
+    app.db.saveMatch({ ...emptyMatch('30'), endedAt: Date.now() });
+    app.event({ type: 'matches' });
+    await app.stop();
+    await vi.advanceTimersByTimeAsync(matchReportWindow);
+    expect(fightRequests()).toHaveLength(3);
+  });
+});
+
 describe('application analytics', () => {
   it('counts live match starts while excluding recovered logs, metadata, and repeated room notifications', async () => {
     vi.useFakeTimers();
@@ -315,7 +436,7 @@ describe('application analytics', () => {
     p.analytics = { enabled: true, distribution: 'installed' };
     const app = application(p, [], true);
     try {
-      await app.invoke('config.update', { analyticsEnabled: true });
+      await app.invoke('config.update', { analyticsEnabled: true, matchSyncEnabled: false });
       const start = 'Log: Start loading battle... map: Dam, scenario: Test';
       app.parser.reset('private-game.log');
       app.parser.feed([start, 'Log: GameController dispose called'], true);

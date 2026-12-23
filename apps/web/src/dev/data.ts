@@ -27,6 +27,42 @@ export interface DevelopmentData {
 
 const numericId = /^\d{1,32}$/;
 
+export function pendingReportSample(matches: Match[], target: string | null, endedAt: number) {
+  const match = matches
+    .filter(
+      (m) =>
+        m.fid &&
+        numericId.test(m.fid) &&
+        (!target || m.fid === target) &&
+        m.endedAt !== null &&
+        !m.restarted &&
+        m.mode !== 'pve' &&
+        (m.outcome === 'win' || m.outcome === 'loss'),
+    )
+    .sort((a, b) => b.endedAt! - a.endedAt!)[0];
+  if (!match?.fid) return null;
+  const duration = match.durationSec;
+  return {
+    ...emptyMatch(match.id),
+    fid: match.fid,
+    sessionId: match.sessionId,
+    map: match.map,
+    mapId: match.mapId,
+    scenario: match.scenario,
+    mode: match.mode,
+    localPlayerId: match.localPlayerId,
+    localPersona: match.localPersona,
+    localDeck: match.localDeck,
+    points: match.points,
+    startedAt: duration === null ? null : endedAt - duration * 1000,
+    endedAt,
+    updatedAt: endedAt,
+    durationSec: duration,
+    durationSource: duration === null ? null : 'log',
+    players: match.players.map(({ id, name, teamId }) => ({ ...emptyPlayer(id, name), teamId })),
+  } satisfies Match;
+}
+
 function isCompleteFiveVsFive(match: Match): boolean {
   const players = match.players;
   return (

@@ -103,7 +103,7 @@ export function LossTimes({
         return box.left >= start && box.right <= end;
       });
       labels.forEach((label, i) => {
-        label.style.visibility = visible[i] ? '' : 'hidden';
+        label.classList.toggle('invisible', !visible[i]);
       });
     };
     align();
@@ -112,7 +112,7 @@ export function LossTimes({
     return () => {
       wrap.removeEventListener('scroll', align);
       document.fonts?.removeEventListener('loadingdone', align);
-      for (const label of labels) label.style.visibility = '';
+      for (const label of labels) label.classList.remove('invisible');
     };
   }, [
     ref,

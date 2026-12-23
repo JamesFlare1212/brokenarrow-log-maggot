@@ -4,7 +4,7 @@ import { ArrowUpRight, ChevronRight, Focus, X, ChevronLeft } from 'lucide-react'
 import type { TimelineMoment } from '@ba/contracts';
 import { Button } from '@/components/ui/button';
 import { TeamDot, useTimeline, RangeText } from './presentation';
-import { fmt, ink, roi, teamName, within, signed, valueFlow, type Unit } from './model';
+import { fmt, teamText, roi, teamName, within, signed, valueFlow, type Unit } from './model';
 
 export function Insight({
   moment,
@@ -60,8 +60,10 @@ export function Insight({
           </span>
           {moment.kind === 'turn' && (
             <span
-              className="inline-flex items-center gap-0.5 font-semibold tabular-nums"
-              style={{ color: ink(moment.team) }}
+              className={cn(
+                'inline-flex items-center gap-0.5 font-semibold tabular-nums',
+                teamText(moment.team),
+              )}
             >
               <ArrowUpRight className="size-3.5" />
               {t('timeline.swing', { value: fmt(moment.value) })}

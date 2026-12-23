@@ -13,7 +13,13 @@ import type {
   RpcOutputs,
   Session,
 } from '@ba/contracts';
-import { loadDevelopmentData, developmentPreview, type DevelopmentData } from './data';
+import { matchReportWindow } from '@ba/shared';
+import {
+  loadDevelopmentData,
+  developmentPreview,
+  pendingReportSample,
+  type DevelopmentData,
+} from './data';
 import { createDevelopmentVideo } from './media';
 import { previewCacheStats, previewEvent, previewResponse } from './cache-preview';
 
@@ -31,6 +37,7 @@ export interface DevelopmentSnapshot {
   lobbyPlayerCount: DevelopmentLobbyPlayerCount | null;
   hasLobbyRoster: boolean;
   cacheExpiryEnabled: boolean;
+  pendingReport: ReturnType<typeof pendingReportSample>;
 }
 type WithoutRevision<T> = T extends unknown ? Omit<T, 'revision'> : never;
 type Handlers = {
@@ -53,11 +60,14 @@ export function createDevelopmentRuntime(
     lobbyPlayerCount: null,
     hasLobbyRoster: false,
     cacheExpiryEnabled: false,
+    pendingReport: null,
   };
   let local: DevelopmentData | null = null;
   let demoSession: Session | null = null;
   let rosterHydrated = false;
   let clock: ReturnType<typeof setInterval> | undefined;
+  let reportTimeout: ReturnType<typeof setTimeout> | undefined;
+  let reportRequest = 0;
   let video: Promise<string> | null = null;
   let cacheAfterClear: RpcOutputs['cache.stats'] | null = null;
   const cacheUsage = () => cacheAfterClear ?? local?.cache ?? base.invoke('cache.stats', null);
@@ -430,6 +440,10 @@ export function createDevelopmentRuntime(
     'decks.list': () => data().decks,
     'cache.stats': async () => previewCacheStats(await cacheUsage(), snapshot.cacheExpiryEnabled),
     'cache.clear': async ({ mode }) => {
+      if (snapshot.mode === 'captured' && !snapshot.cacheExpiryEnabled && mode === 'all') {
+        cacheAfterClear = null;
+        return base.invoke('cache.clear', { mode });
+      }
       const generation = snapshot.generation;
       const stats = previewCacheStats(await cacheUsage(), snapshot.cacheExpiryEnabled);
       if (generation !== snapshot.generation) throw new Error('Development scene changed.');
@@ -454,6 +468,26 @@ export function createDevelopmentRuntime(
     return {
       async invoke<K extends RpcMethod>(method: K, input: RpcInputs[K]): Promise<RpcOutputs[K]> {
         if (generation !== snapshot.generation) throw new Error('Development scene changed.');
+        const report = snapshot.pendingReport;
+        if (report) {
+          if (
+            (method === 'matches.detail' &&
+              (input as RpcInputs['matches.detail']).fid === report.fid) ||
+            (method === 'matches.local' && (input as RpcInputs['matches.local']).id === report.id)
+          )
+            return structuredClone(report) as RpcOutputs[K];
+          if (
+            method === 'matches.timeline' &&
+            (input as RpcInputs['matches.timeline']).fid === report.fid
+          )
+            return {
+              status: 'unavailable',
+              reason: 'replay-unavailable',
+              data: null,
+              source: 'local',
+              updatedAt: null,
+            } as RpcOutputs[K];
+        }
         const mode = snapshot.mode;
         const offset = capturedOffset;
         const handler = handlers[method] as
@@ -478,6 +512,14 @@ export function createDevelopmentRuntime(
           if (locale !== snapshot.locale) publish({ locale });
         }
         const value = previewResponse(method, result, snapshot.cacheExpiryEnabled);
+        if (method === 'matches.list' && report) {
+          const matches = value as RpcOutputs['matches.list'];
+          const index = matches.findIndex((match) => match.fid === report.fid);
+          if (index >= 0) {
+            matches.splice(index, 1);
+            matches.unshift(structuredClone(report));
+          }
+        }
         if (mode === 'captured' && method === 'app.bootstrap')
           (value as RpcOutputs['app.bootstrap']).revision += offset;
         return value;
@@ -486,6 +528,7 @@ export function createDevelopmentRuntime(
         const listener = { generation, callback };
         listeners.add(listener);
         const unsubscribe = base.subscribe((event) => {
+          if (event.playbackId) return;
           if (generation === snapshot.generation && snapshot.mode === 'captured') {
             if (event.type === 'config' && event.config.lang !== snapshot.locale)
               publish({ locale: event.config.lang });
@@ -517,6 +560,13 @@ export function createDevelopmentRuntime(
   };
   let api = createBridge();
   let bootstrapApi = api;
+  const clearPendingReport = () => {
+    reportRequest++;
+    clearTimeout(reportTimeout);
+    if (!snapshot.pendingReport) return;
+    api = createBridge();
+    publish({ pendingReport: null });
+  };
   return {
     get bootstrapApi() {
       return bootstrapApi;
@@ -537,6 +587,7 @@ export function createDevelopmentRuntime(
       },
       async setMode(mode: DevelopmentMode) {
         if (snapshot.pending) return;
+        reportRequest++;
         publish({ pending: true });
         try {
           const baseState = await base.invoke('app.bootstrap', null);
@@ -545,6 +596,7 @@ export function createDevelopmentRuntime(
               ? null
               : await loadDevelopmentData(base, baseState, mode === 'empty', now());
           stopClock();
+          clearTimeout(reportTimeout);
           local = next;
           demoSession = mode === 'demo' ? structuredClone(local!.bootstrap.session) : null;
           rosterHydrated = false;
@@ -555,6 +607,7 @@ export function createDevelopmentRuntime(
           rosters.previous.clear();
           snapshot = {
             cacheExpiryEnabled: snapshot.cacheExpiryEnabled,
+            pendingReport: null,
             locale: baseState.config.lang,
             mode,
             generation: snapshot.generation + 1,
@@ -571,8 +624,22 @@ export function createDevelopmentRuntime(
           throw error;
         }
       },
+      async setPendingReport(enabled: boolean, target: string | null = null) {
+        if (!enabled) return clearPendingReport();
+        if (snapshot.pending || snapshot.pendingReport || snapshot.mode === 'empty') return;
+        const request = ++reportRequest;
+        const matches = local?.matches ?? (await base.invoke('matches.list', {}));
+        if (request !== reportRequest) return;
+        const pendingReport = pendingReportSample(matches, target, now());
+        if (!pendingReport) return false;
+        api = createBridge();
+        reportTimeout = setTimeout(clearPendingReport, matchReportWindow);
+        publish({ pendingReport });
+        return true;
+      },
       setCacheExpiryEnabled(enabled: boolean) {
         if (snapshot.pending || snapshot.cacheExpiryEnabled === enabled) return;
+        cacheAfterClear = null;
         api = createBridge();
         publish({ cacheExpiryEnabled: enabled });
         for (const rows of Object.values(rosters)) {
@@ -590,6 +657,8 @@ export function createDevelopmentRuntime(
     },
     dispose() {
       stopClock();
+      reportRequest++;
+      clearTimeout(reportTimeout);
       if (video) void video.then((url) => URL.revokeObjectURL(url)).catch(() => {});
       video = null;
     },

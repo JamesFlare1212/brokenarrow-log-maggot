@@ -62,6 +62,24 @@ export function emptyPlayer(id: string, name = id): MatchPlayer {
     medals: null,
   };
 }
+export const matchReportWindow = 10 * 60_000;
+
+export function awaitingMatchReport(
+  match: Match,
+  now = Date.now(),
+): match is Match & { fid: string; endedAt: number } {
+  return (
+    match.outcome === 'unknown' &&
+    !match.restarted &&
+    match.mode !== 'pve' &&
+    !!match.fid &&
+    /^[1-9]\d*$/.test(match.fid) &&
+    match.endedAt !== null &&
+    match.endedAt <= now &&
+    now - match.endedAt < matchReportWindow
+  );
+}
+
 export function emptyMatch(id: string, at: number | null = null): Match {
   return {
     id,
@@ -113,6 +131,12 @@ export function normalizePlayer(
     damageReceived: metric('damageReceived', 'DamageReceived'),
     dlRatio: metric('dlRatio', 'DLRatio'),
     supplyPoints: metric('supplyPoints', 'SupplyPointsConsumed'),
+    lossCount: metric('lossCount', 'Losses'),
+    supplyProvided: metric('supplyProvided', 'SupplyPointsConsumedByAllies'),
+    supplyFromAllies: metric('supplyFromAllies', 'SupplyPointsConsumedFromAllies'),
+    supplyDestroyed: metric('supplyDestroyed', 'SupplyDestroyed'),
+    deployedValue: metric('deployedValue', 'TotalSpawnedUnitScore'),
+    refundedValue: metric('refundedValue', 'TotalRefundedUnitScore'),
     exp: metric('exp', 'TotalExp'),
     medals: Array.isArray(p.Medals) ? p.Medals.length : metric('medals', 'Medals'),
   };

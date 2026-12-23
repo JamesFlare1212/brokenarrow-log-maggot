@@ -19,7 +19,7 @@ const toggleVariants = cva(
         card: cn(
           cardSurfaceClasses,
           'has-[>[data-slot=card-preview]]:[--preview-inset:--spacing(2)] has-[>[data-slot=card-preview]]:p-(--preview-inset)',
-          'hover:border-foreground/20 hover:bg-(--glass-surface) data-pressed:border-(--appearance-selection) data-pressed:bg-(--glass-surface)',
+          'hover:border-foreground/20 hover:bg-(--glass-surface) data-pressed:border-ring data-pressed:bg-(--glass-surface)',
         ),
         sphere: 'rounded-full bg-transparent hover:bg-transparent data-pressed:bg-transparent',
       },

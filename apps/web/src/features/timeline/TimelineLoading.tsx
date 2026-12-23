@@ -227,7 +227,17 @@ function MomentsLoading() {
       }
     >
       <div data-testid="waiting-moment-list" className={momentListClass}>
-        {[55, 75, 66, 58, 77, 48, 73, 60, 52].map((w, i) => (
+        {[
+          ['w-[55%]', 'w-[73%]'],
+          ['w-[75%]', 'w-[93%]'],
+          ['w-[66%]', 'w-[84%]'],
+          ['w-[58%]', 'w-[76%]'],
+          ['w-[77%]', 'w-[95%]'],
+          ['w-[48%]', 'w-[66%]'],
+          ['w-[73%]', 'w-[91%]'],
+          ['w-[60%]', 'w-[78%]'],
+          ['w-[52%]', 'w-[70%]'],
+        ].map(([title, detail], i) => (
           <div key={i} className={momentRowClass + ' border-transparent'}>
             <MomentRow
               time={<Skeleton className="h-2.5 w-8" />}
@@ -238,13 +248,8 @@ function MomentsLoading() {
                   <Skeleton className="h-2.5 w-12" />
                 </>
               }
-              title={<Skeleton className="h-3 max-w-40" style={{ width: w + '%' }} />}
-              detail={
-                <Skeleton
-                  className="h-2.5 max-w-52"
-                  style={{ width: Math.min(96, w + 18) + '%' }}
-                />
-              }
+              title={<Skeleton className={cn('h-3 max-w-40', title)} />}
+              detail={<Skeleton className={cn('h-2.5 max-w-52', detail)} />}
             />
           </div>
         ))}

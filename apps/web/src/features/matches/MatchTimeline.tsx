@@ -6,6 +6,7 @@ import { useI18n } from '@/hooks/useI18n';
 import { useRequest } from '@/hooks/useRequest';
 import { Empty, Notice } from '@/components/ui';
 import { Button } from '@/components/ui/button';
+import type { ReplayTarget } from '../timeline/model';
 import { TimelineLoading } from '../timeline/TimelineLoading';
 import { LoadingStatus } from '@/components/LoadingState';
 
@@ -25,18 +26,24 @@ export function MatchTimeline({
   fid,
   mode,
   duration,
+  report,
   refreshVersion = 0,
+  initialTarget,
 }: {
   fid: string | null;
   mode?: Mode;
   duration?: number | null;
+  report?: 'waiting' | 'ready';
   refreshVersion?: number;
+  initialTarget?: ReplayTarget;
 }) {
   const { api } = useApp();
   const { t } = useI18n();
   const request = useRequest<MatchTimelineResult>();
   const host = useRef<HTMLDivElement>(null);
   const previousRefresh = useRef(refreshVersion);
+  const waiting = report === 'waiting';
+  const previousWaiting = useRef(waiting);
   const [scrollContainer, setScrollContainer] = useState<HTMLElement | null>(null);
   const supported = !!fid && mode !== 'pve';
   useLayoutEffect(() => {
@@ -94,6 +101,13 @@ export function MatchTimeline({
     result?.status === 'ready' &&
     !!result.data?.frames.length &&
     !!result.data.points.length;
+  useEffect(() => {
+    if (previousWaiting.current && report === 'ready' && !ready && supported) {
+      if (request.pending) return;
+      reload();
+    }
+    previousWaiting.current = waiting;
+  }, [report, ready, supported, request.pending]);
   return (
     <div
       ref={host}
@@ -102,7 +116,7 @@ export function MatchTimeline({
       aria-busy={request.pending}
       data-testid="match-timeline"
     >
-      {supported && request.error && (
+      {supported && request.error && !waiting && (
         <Notice error>
           <span>
             {t('matchTimelineError')}: {request.error}
@@ -114,9 +128,9 @@ export function MatchTimeline({
       )}
       {supported && !result && !request.error ? (
         <TimelineLoading duration={duration} />
-      ) : !ready && (!supported || !!result) ? (
+      ) : !ready && (!supported || !!result || waiting) ? (
         <Empty
-          description={t(reason)}
+          description={t(waiting ? 'matchTimelinePendingHint' : reason)}
           action={
             supported && result?.reason !== 'unsupported-mode' ? (
               <Button variant="outline" onClick={reload} disabled={request.pending}>
@@ -126,7 +140,7 @@ export function MatchTimeline({
             ) : undefined
           }
         >
-          {t('matchTimelineUnavailable')}
+          {t(waiting ? 'matchTimelinePending' : 'matchTimelineUnavailable')}
         </Empty>
       ) : null}
       {ready && result?.data && (
@@ -139,6 +153,7 @@ export function MatchTimeline({
               onRetry={reload}
               pending={request.pending}
               data={result.data}
+              initialTarget={initialTarget}
               scrollContainer={scrollContainer}
             />
           </Suspense>

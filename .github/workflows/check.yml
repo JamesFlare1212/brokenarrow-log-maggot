@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: pnpm format:check
-      - name: Run application checks and production builds
+      - name: Enforce Tailwind and component rules, test and build
         env:
           BA_VITEST_JSON_REPORT: ${{ runner.temp }}/vitest.json
         run: pnpm check

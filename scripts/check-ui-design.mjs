@@ -2,6 +2,7 @@ import { readdir, readFile, access } from 'node:fs/promises';
 import { resolve, relative, dirname, extname } from 'node:path';
 import { parsers as cssParsers } from 'prettier/plugins/postcss';
 import { parsers } from 'prettier/plugins/typescript';
+import { checkHtml, checkInlineStyles } from './tailwind-rules.mjs';
 
 const root = resolve('.');
 function staticClasses(node, helpers) {
@@ -173,6 +174,11 @@ async function filesIn(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
   const nested = await Promise.all(
     entries.map((entry) => {
+      if (
+        entry.isDirectory() &&
+        ['node_modules', 'dist', '.test-data', '.vite'].includes(entry.name)
+      )
+        return [];
       const path = resolve(directory, entry.name);
       return entry.isDirectory() ? filesIn(path) : [path];
     }),
@@ -180,7 +186,16 @@ async function filesIn(directory) {
   return nested.flat().sort();
 }
 const webRoot = resolve('apps/web/src');
-const sourceFiles = await filesIn(webRoot);
+const rendererFiles = await filesIn(resolve('apps/web'));
+const sourceFiles = rendererFiles.filter((path) => !relative(webRoot, path).startsWith('..'));
+const cssBoundaryViolations = [];
+for (const path of rendererFiles.filter((path) => /\.html?$/i.test(path))) {
+  checkHtml(
+    relative(root, path).replaceAll('\\', '/'),
+    await readFile(path, 'utf8'),
+    cssBoundaryViolations,
+  );
+}
 const jsxFiles = sourceFiles.filter((path) => extname(path) === '.tsx');
 const cardUses = [];
 const overlayUses = [];
@@ -224,12 +239,13 @@ const consumerClassIssues = [];
 const paletteColor =
   /^(?:bg|text|border|ring|outline|fill|stroke|decoration|accent|caret)-(?:black\b|white\b|(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone)-\d+\b|\[#(?:[a-f\d]{3,8})\])/i;
 const retiredVariants = [];
-for (const path of sourceFiles.filter((entry) => /\.tsx?$/.test(entry))) {
+for (const path of sourceFiles.filter((entry) => /\.[cm]?[jt]sx?$/i.test(entry))) {
   const file = relative(root, path).replaceAll('\\', '/');
   const shared =
     file.startsWith('apps/web/src/components/ui/') || file.endsWith('/lib/surfaces.ts');
   const source = await readFile(path, 'utf8');
   const ast = parsers.typescript.parse(source, { filepath: path });
+  const checkStyle = checkInlineStyles(file, cssBoundaryViolations);
   const aliases = new Set();
   const overlayAliases = new Set();
   const controlAliases = new Set();
@@ -259,6 +275,7 @@ for (const path of sourceFiles.filter((entry) => /\.tsx?$/.test(entry))) {
   const visit = (node, continuous = false, owner, roundParent = false) => {
     if (!node || typeof node !== 'object' || visited.has(node)) return;
     visited.add(node);
+    checkStyle(node);
     if (node.type === 'JSXElement') {
       const attribute = (key) =>
         node.openingElement.attributes.find((attr) => attr.name?.name === key)?.value;
@@ -378,31 +395,38 @@ const surfaceClasses = new Set(
   [...cardUses, ...overlayUses].flatMap((entry) => entry.classes.split(/\s+/)).filter(Boolean),
 );
 const cssOverrides = [];
-const cssBoundaryViolations = [];
-const baseSelectors = new Set(['*', 'html', 'body']);
+const baseSelectors = new Set([
+  '*',
+  'html',
+  'body',
+  '::selection',
+  'button:not(:disabled)',
+  "[role='button']:not([aria-disabled='true'])",
+]);
 const sharedDeclarations = new Map([
   ['[popover]:not(:popover-open)', ['display']],
-  ["[data-slot='field-error']", ['overflow-wrap']],
-  ["[data-slot='dialog-content']", ['top', 'max-height']],
-  ["[data-slot='alert-dialog-content']", ['top', 'max-height']],
-  ['[data-row-action]', ['cursor']],
-  ['[data-row-action]:focus-within', ['background']],
-  ['button:not(:disabled)', ['cursor']],
-  ["[role='button']:not([aria-disabled='true'])", ['cursor']],
+  ['[hidden]', ['display']],
+  ['*', ['scrollbar-color', 'scrollbar-width']],
 ]);
 
-function sharedDeclaration(selector, prop) {
-  if (prop.startsWith('--') || baseSelectors.has(selector)) return true;
-  if ([':root', '#root', '[hidden]', '::selection'].includes(selector)) return true;
-  if (/::-webkit-scrollbar(?:-[\w-]+)?(?::[\w-]+)*$/.test(selector)) return true;
-  if (prop === '-webkit-app-region') return true;
+function sharedDeclaration(selector, prop, accessibility) {
   if (
-    prop === 'color-scheme' &&
-    /^(?::root|\.theme-palette)\[data-mode='(?:dark|light)'\]$/.test(selector)
+    /^(?::root|\.theme-palette)(?:\.dark|\[data-(?:mode|theme|elo-color-scheme|window-controls-overlay)='[\w-]+'\])?$/.test(
+      selector,
+    )
+  )
+    return prop.startsWith('--') || prop === 'color-scheme';
+  if (/^::-webkit-scrollbar(?:-[\w-]+)?(?::[\w-]+)*$/.test(selector)) return true;
+  if (selector === '.panel-dialog .dialog-body::-webkit-scrollbar-track:vertical')
+    return prop === 'margin-block';
+  if (prop === '-webkit-app-region')
+    return ['button', 'a', 'input', 'select', 'textarea'].includes(selector);
+  if (
+    accessibility &&
+    ['*', '*::before', '*::after'].includes(selector) &&
+    /^(animation-|transition-|scroll-behavior)/.test(prop)
   )
     return true;
-  if (selector.startsWith(":root[data-window-controls-overlay='true'] "))
-    return ['height', 'min-height', 'padding-right', 'user-select'].includes(prop);
   return sharedDeclarations.get(selector)?.includes(prop) ?? false;
 }
 
@@ -430,15 +454,23 @@ function accessibilityMedia(node) {
   );
 }
 
-const cssFiles = sourceFiles.filter((entry) => extname(entry).toLowerCase() === '.css');
+const cssFiles = rendererFiles.filter((entry) =>
+  /\.(?:css|[ps]css|sass|less|styl|stylus|postcss)$/i.test(entry),
+);
+const stylesheets = new Set(['styles/index.css', 'styles/layout.css', 'recorder.css']);
+const themeImports = new Set([
+  'tailwindcss',
+  'tw-animate-css',
+  'shadcn/tailwind.css',
+  '@fontsource-variable/geist',
+  './layout.css',
+]);
 
 for (const path of cssFiles) {
   const sheet = relative(webRoot, path).replaceAll('\\', '/');
   const file = relative(root, path).replaceAll('\\', '/');
-  const shared = sheet.startsWith('styles/');
-  const shadowHost = sheet === 'dev/tools.css';
   const recorder = sheet === 'recorder.css';
-  if (!shared && !shadowHost && !recorder) {
+  if (!stylesheets.has(sheet)) {
     cssBoundaryViolations.push({
       file,
       reason: 'Keep renderer styles in Tailwind classes or a reviewed shared/native stylesheet.',
@@ -449,6 +481,23 @@ for (const path of cssFiles) {
   const ast = cssParsers.css.parse(css, { filepath: path });
   function visit(node, ancestors) {
     const line = node.source.start.line;
+    if (node.name === 'import' || node.name === 'source') {
+      const params = node.raws.params.replaceAll('"', "'");
+      const allowed = recorder
+        ? (node.name === 'import' && params === "'tailwindcss' source(none)") ||
+          (node.name === 'source' && params === "'../recorder.html'")
+        : sheet === 'styles/index.css' &&
+          node.name === 'import' &&
+          themeImports.has(params.slice(1, -1)) &&
+          params.startsWith("'") &&
+          params.endsWith("'");
+      if (!allowed || ancestors.length)
+        cssBoundaryViolations.push({
+          file,
+          line,
+          reason: 'Only import approved Tailwind entries and shared dependencies.',
+        });
+    }
     if (node.name === 'apply' && !(sheet === 'styles/index.css' && documentBase(ancestors)))
       cssBoundaryViolations.push({
         file,
@@ -461,7 +510,7 @@ for (const path of cssFiles) {
     if (declarations.length) {
       const rules = scope.filter((part) => part.type === 'css-rule');
       const selectors = rules.flatMap(selectorsOf);
-      const accessibility = shared && scope.some(accessibilityMedia);
+      const accessibility = scope.some(accessibilityMedia);
       if (
         !accessibility &&
         rules.length &&
@@ -498,14 +547,14 @@ for (const path of cssFiles) {
             });
         }
         const disallowed = declarations.filter(({ prop }) => {
-          if (shadowHost) return ![':host', ':host::backdrop'].includes(selector);
-          if (recorder) return !['html', 'body', '#capture'].includes(selector);
+          if (recorder) return true;
           if (!rules.length)
             return !(
-              (node.name === 'theme' && prop.startsWith('--')) ||
-              ['font-face', 'property'].includes(node.name)
+              sheet === 'styles/index.css' &&
+              node.name === 'theme' &&
+              prop.startsWith('--')
             );
-          return !accessibility && !sharedDeclaration(selector, prop);
+          return rules.length !== 1 || !sharedDeclaration(selector, prop, accessibility);
         });
         if (disallowed.length)
           cssBoundaryViolations.push({
@@ -580,6 +629,12 @@ if (
   retiredVariants.length ||
   brokenLinks.length
 ) {
+  if (process.env.GITHUB_ACTIONS === 'true' && !process.argv.includes('--json')) {
+    for (const { file, line = 1, reason, prop, properties } of cssBoundaryViolations) {
+      const detail = [prop, ...(properties ?? [])].filter(Boolean).join(', ');
+      console.log(`::error file=${file},line=${line},title=Tailwind::${reason} ${detail}`);
+    }
+  }
   console.error(
     JSON.stringify(
       {

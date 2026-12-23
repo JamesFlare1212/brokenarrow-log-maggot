@@ -28,7 +28,7 @@ export const MatchAwards = memo(function MatchAwards({
       {groups.map((group) => (
         <div
           key={group.source}
-          className="match-awards [.match-player-labels_&]:max-w-none [.match-player-labels_&]:shrink-0 [.match-player-labels_&]:flex-nowrap inline-flex items-center flex-wrap gap-1 min-w-0 max-w-full"
+          className="match-awards inline-flex items-center flex-wrap gap-1 min-w-0 max-w-full"
           data-award-source={group.source}
           role="group"
           aria-label={group.name}

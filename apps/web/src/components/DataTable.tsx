@@ -108,6 +108,7 @@ export function DataTable<T>({
               <TableRow
                 key={row.id}
                 data-row-action={onRowOpen ? true : undefined}
+                className={onRowOpen ? 'cursor-pointer focus-within:bg-muted' : undefined}
                 onClick={
                   onRowOpen
                     ? (event) => {

@@ -103,7 +103,7 @@ describe('match timeline integration', () => {
     render(<MatchDetails matchId="9485138" />, { wrapper });
     await screen.findByRole('heading', { name: 'Baltiisk' });
     const user = userEvent.setup();
-    for (const name of ['战斗数据', '支援数据']) {
+    for (const name of ['作战效率', '补给与占点']) {
       await user.click(screen.getByRole('tab', { name }));
       expect(screen.getByRole('tab', { name }).getAttribute('aria-selected')).toBe('true');
     }
@@ -111,9 +111,9 @@ describe('match timeline integration', () => {
     await userEvent.setup().click(screen.getByRole('tab', { name: '时间线' }));
     await screen.findByTestId('timeline-presentation');
     expect(invoke).toHaveBeenCalledWith('matches.timeline', { fid: '9485138', force: false });
-    await userEvent.setup().click(screen.getByRole('tab', { name: '核心战绩' }));
+    await userEvent.setup().click(screen.getByRole('tab', { name: '双方对照' }));
     expect(screen.queryByTestId('timeline-presentation')).toBeNull();
-    expect(screen.getByRole('tab', { name: '核心战绩' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: '双方对照' })).toBeTruthy();
   });
 
   it.each([

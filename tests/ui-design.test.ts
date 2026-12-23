@@ -204,11 +204,11 @@ export const Floating = () => <Hint className="bg-foreground text-background">De
     expect(JSON.parse(result.stderr).overlayOverrides).toHaveLength(1);
   });
 
-  it('allows layout-only card styling, renamed imports, and deliberate table surfaces', async () => {
+  it('allows Tailwind card layout, shared tokens and native accessibility defaults', async () => {
     const directory = await fixture(
       compliantSource,
-      `.layout-card { --card-spacing: 1rem; }
-       @media (forced-colors: active) { .table-frame { background: Canvas; border: 1px solid CanvasText; } }`,
+      `:root { --content-gap: 1rem; }
+       @media (forced-colors: active) { * { scrollbar-color: auto; } }`,
     );
     const result = check(directory);
     expect(result.status, result.stderr).toBe(0);
@@ -264,40 +264,90 @@ export const Floating = () => <Hint className="bg-foreground text-background">De
     ).toEqual(files.map((file) => `apps/web/src/${file}`));
   });
 
-  it('allows shared variables, native geometry, the recorder and the Shadow host, but not page styling hidden alongside them', async () => {
+  it('limits stylesheets to Tailwind inputs, global tokens and platform defaults', async () => {
     const directory = await fixture(
       compliantSource,
       `
-      @container workspace (max-width: 48rem) { .session-layout { --rows: 2; } }
-      :root[data-window-controls-overlay="true"] .page-toolbar { height: env(titlebar-area-height); }
-      @supports selector(::-webkit-scrollbar) { .dialog-body::-webkit-scrollbar-thumb:hover { background: gray; } }
-      @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+      :root[data-window-controls-overlay="true"] { --controls-height: env(titlebar-area-height); }
+      @supports selector(::-webkit-scrollbar) { ::-webkit-scrollbar-thumb:hover { background: gray; } }
+      @media (prefers-reduced-motion: reduce) { * { animation-duration: 0.01ms; } }
     `,
     );
     const shadow = 'apps/web/src/dev/tools.css';
     const capture = 'apps/web/src/recorder.css';
-    await put(directory, shadow, ':host, :host::backdrop { pointer-events: none; }');
-    await put(directory, capture, 'html, body { overflow: hidden; } #capture { opacity: 0; }');
+    await put(
+      directory,
+      capture,
+      "@import 'tailwindcss' source(none); @source '../recorder.html';",
+    );
     const pass = check(directory);
     expect(pass.status, pass.stderr).toBe(0);
     await put(directory, shadow, ':host, .panel { background: white; }');
     await put(directory, capture, '#capture .panel { padding: 1rem; }');
+    await put(directory, 'apps/web/src/styles/extra.css', ':root { --custom: 1rem; }');
     await put(
       directory,
-      'apps/web/src/styles/panel.css',
+      'apps/web/src/styles/layout.css',
       `
+      @import './other.css';
       @layer components { .panel { --gap: 2px; @media (min-width: 20rem) { gap: var(--gap); } } }
       @utility feature-header { padding: 1rem; }
+      @media (forced-colors: active) { .table-frame { padding: 1rem; } }
+      body { margin: 1rem; }
     `,
     );
     const fail = check(directory);
     expect(fail.status, fail.stderr).toBe(1);
     expect(JSON.parse(fail.stderr).cssBoundaryViolations).toMatchObject([
-      { file: shadow, selector: '.panel' },
+      { file: shadow },
       { file: capture, selector: '#capture .panel' },
-      { file: 'apps/web/src/styles/panel.css', selector: '.panel', properties: ['gap'] },
-      { file: 'apps/web/src/styles/panel.css', selector: '@utility', properties: ['padding'] },
+      { file: 'apps/web/src/styles/extra.css' },
+      { file: 'apps/web/src/styles/layout.css', line: 2 },
+      { selector: '.panel', properties: ['--gap'] },
+      { selector: '.panel', properties: ['gap'] },
+      { selector: '@utility', properties: ['padding'] },
+      { selector: '.table-frame', properties: ['padding'] },
+      { selector: 'body', properties: ['margin'] },
     ]);
+  });
+
+  it('rejects static HTML, JSX and DOM styles, including aliases and conditional branches', async () => {
+    const directory = await fixture(`
+      const layout = { margin: 8, '--row-height': '20px' } as const;
+      const panel = <div style={layout}><style>{rules}</style></div>;
+      const item = <div style={ok ? { width: '50%' } : { display: mode }} />;
+      target.style.visibility = 'hidden';
+      target.style.setProperty('padding', size);
+      Object.assign(target.style, { gap: '1rem' });
+    `);
+    await put(
+      directory,
+      'apps/web/index.html',
+      '<body style="margin:0"><style>div{color:red}</style></body>',
+    );
+    const result = check(directory);
+    expect(result.status).toBe(1);
+    const issues = JSON.parse(result.stderr).cssBoundaryViolations;
+    expect(issues).toHaveLength(10);
+    expect(issues.filter((issue: { file: string }) => issue.file.endsWith('.html'))).toHaveLength(
+      2,
+    );
+    expect(
+      issues
+        .filter((issue: { prop?: string }) => issue.prop)
+        .map((issue: { prop: string }) => issue.prop),
+    ).toEqual(['margin', '--row-height', 'width', 'display']);
+  });
+
+  it('allows measured geometry, data colors and runtime variables with static Tailwind styles', async () => {
+    const directory = await fixture(`
+      const layout = { left: point.x, width: ratio * 100 + '%', '--gap': spacing };
+      const panel = <div className="grid gap-(--gap)" style={layout}/>;
+      const dot = <i className="absolute" style={{ background: heatColor(value) }}/>;
+      target.style.setProperty('--measured', size + 'px');
+    `);
+    const result = check(directory);
+    expect(result.status, result.stderr).toBe(0);
   });
 
   it('allows @apply only on document defaults directly in the shared base layer', async () => {

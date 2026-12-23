@@ -13,6 +13,41 @@ import { fmt, type TimeRange } from './model';
 import { silhouetteClass } from './UnitSilhouette';
 import { RangeText } from './presentation';
 
+export function LedgerOrder({
+  grouped,
+  onGroup,
+}: {
+  grouped: boolean;
+  onGroup?: (value: boolean) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div
+      role="group"
+      aria-label={t('timeline.ledgerOrder')}
+      className={cn(segmentedControlClasses, 'inline-flex')}
+    >
+      {(['unit', 'time'] as const).map((order) => {
+        const active = grouped === (order === 'unit');
+        return (
+          <Button
+            key={order}
+            size="sm"
+            data-testid={'ledger-' + order}
+            aria-pressed={active}
+            variant={active ? 'secondary' : 'ghost'}
+            className="h-6 px-2 text-xs"
+            disabled={!onGroup}
+            onClick={() => onGroup?.(order === 'unit')}
+          >
+            {t(order === 'unit' ? 'timeline.byAttacker' : 'timeline.byTime')}
+          </Button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function LedgerToolbar({
   range,
   count,
@@ -67,29 +102,7 @@ export function LedgerToolbar({
           {unknown > 0 && <span>{t('timeline.unknownLosses', { count: fmt(unknown) })}</span>}
         </span>
       </div>
-      <div
-        role="group"
-        aria-label={t('timeline.ledgerOrder')}
-        className={cn(segmentedControlClasses, 'inline-flex')}
-      >
-        {(['unit', 'time'] as const).map((order) => {
-          const active = grouped === (order === 'unit');
-          return (
-            <Button
-              key={order}
-              size="sm"
-              data-testid={'ledger-' + order}
-              aria-pressed={active}
-              variant={active ? 'secondary' : 'ghost'}
-              className="h-6 px-2 text-xs"
-              disabled={!onGroup}
-              onClick={() => onGroup?.(order === 'unit')}
-            >
-              {t(order === 'unit' ? 'timeline.byAttacker' : 'timeline.byTime')}
-            </Button>
-          );
-        })}
-      </div>
+      <LedgerOrder grouped={grouped} onGroup={onGroup} />
       <div className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-2 @max-[36rem]/replay:ml-0">
         <span
           className="inline-flex items-center gap-1 text-xs tabular-nums text-muted-foreground"
@@ -116,8 +129,10 @@ export function LedgerToolbar({
   );
 }
 
+export const ledgerGridClass =
+  'grid min-w-0 gap-y-2 @[31rem]/ledger:grid-cols-[var(--ledger-left,minmax(0,1fr))_1.6rem_var(--ledger-right,minmax(0,1fr))]';
 export const ledgerGroupClass =
-  'grid min-w-0 items-start gap-y-1 @[31rem]/ledger:grid-cols-[minmax(0,43fr)_1.6rem_minmax(0,57fr)]';
+  'grid min-w-0 items-start gap-y-1 @[31rem]/ledger:col-span-full @[31rem]/ledger:grid-cols-subgrid';
 export const attackerClass = cn(
   contentShapeClasses,
   'flex min-h-14 min-w-0 w-full items-center justify-between gap-2 bg-striker/[.055] px-2 py-2 text-left @[44rem]/ledger:px-3',
@@ -128,8 +143,10 @@ export const targetRowClass = cn(
 );
 export const targetClass = cn(
   inheritedShapeClasses,
-  'flex min-w-0 flex-1 items-center gap-2 py-2 pl-1 text-left focus-visible:outline-ring @[31rem]/ledger:pl-2 @[44rem]/ledger:gap-3',
+  'flex min-w-0 flex-1 items-center gap-2 py-2 pl-1 text-left focus-visible:outline-ring @[31rem]/ledger:pl-2 @[44rem]/ledger:gap-3 @[44rem]/ledger:pl-3',
 );
+export const lossColumnClass =
+  'grid w-13 shrink-0 items-center justify-start @[45rem]/ledger:w-16 @max-[31rem]/ledger:justify-end group-data-fit/ledger:justify-end @max-[25rem]/ledger:group-data-fit/ledger:w-auto';
 
 export function LedgerColumns() {
   const { t } = useI18n();
@@ -148,17 +165,15 @@ export function LedgerColumns() {
       </div>
       <div
         data-testid="ledger-columns"
-        className="hidden grid-cols-[minmax(0,43fr)_1.6rem_minmax(0,57fr)] items-center text-xs text-muted-foreground @[31rem]/ledger:grid"
+        className="col-span-full hidden grid-cols-subgrid items-center text-xs text-muted-foreground @[31rem]/ledger:grid"
       >
         <span className="flex items-center justify-between px-2 @[44rem]/ledger:px-3">
           <b className="font-medium text-striker">{t('timeline.attacker')}</b>
           {t('timeline.cost')}
         </span>
         <span />
-        <span className="flex items-center gap-3 px-2 @[44rem]/ledger:px-3">
-          <span className="w-13 shrink-0 text-right @[45rem]/ledger:w-16">
-            {t('timeline.loss')}
-          </span>
+        <span className="flex items-center gap-2 px-2 @[44rem]/ledger:gap-3 @[44rem]/ledger:px-3">
+          <span className={lossColumnClass}>{t('timeline.loss')}</span>
           <b className="font-medium text-target">{t('timeline.victim')}</b>
           <span className="ml-auto">{t('timeline.time')}</span>
         </span>
@@ -187,8 +202,8 @@ export function LedgerLoading() {
   return (
     <Card size="sm" className="min-w-0 gap-1 pb-1">
       <LedgerToolbar />
-      <div className="min-w-0 px-4 pb-3 @max-[32rem]/replay:px-2">
-        <div className="@container/ledger grid min-w-0 gap-y-2">
+      <div className="@container/ledger min-w-0 px-4 pb-3 @max-[32rem]/replay:px-2">
+        <div className={ledgerGridClass}>
           <LedgerColumns />
           {Array.from({ length: 6 }, (_, index) => (
             <div className={ledgerGroupClass} key={index}>
@@ -203,7 +218,7 @@ export function LedgerLoading() {
                 <CornerDownRight className="absolute top-5 left-0 size-3.5 text-muted-foreground @[31rem]/ledger:hidden" />
                 <div className={cn(targetRowClass, 'items-center')}>
                   <div className={targetClass}>
-                    <span className="grid w-13 shrink-0 justify-end @[45rem]/ledger:w-16">
+                    <span className={lossColumnClass}>
                       <Skeleton className="h-3.5 w-12" />
                     </span>
                     <IdentitySlot />

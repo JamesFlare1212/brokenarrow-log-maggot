@@ -261,7 +261,9 @@ export function ApiStatus({
           <PopoverTitle>{t('health')}</PopoverTitle>
           <PopoverDescription>
             {current.recorded
-              ? t('healthRecordedAt', { date: new Date(current.at).toLocaleDateString(locale) })
+              ? current.at
+                ? t('healthRecordedAt', { date: new Date(current.at).toLocaleDateString(locale) })
+                : t('healthRecordedHint')
               : current.at
                 ? t('healthCheckedAt', { time: new Date(current.at).toLocaleString(locale) })
                 : t('healthNotChecked')}

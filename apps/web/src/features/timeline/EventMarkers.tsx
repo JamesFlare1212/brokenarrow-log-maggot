@@ -11,7 +11,7 @@ import type { TimelineMoment } from '@ba/contracts';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { clock, fmt, roi, teamName, within, type TimeRange } from './model';
-import { Menu, TeamDot, useTimeline } from './presentation';
+import { PlayerMenu, TeamDot, useTimeline } from './presentation';
 import { MomentsCard, MomentRow, momentListClass, momentRowClass } from './OverviewLayout';
 
 const icons = {
@@ -41,16 +41,30 @@ function momentText(moment: TimelineMoment, t: ReturnType<typeof useTimeline>['t
         title: t('timeline.heavyLoss', { side, value: fmt(moment.value) }),
         detail: t('timeline.lostUnits', { count: moment.sorties.length }),
       };
-    case 'best-trade':
+    case 'best-trade': {
+      const unit = moment.sorties[0]!;
       return {
-        title: moment.unit + ' · ' + roi(moment.sorties[0]!),
-        detail:
-          moment.player +
-          ' · ' +
-          t('timeline.trade', { cost: fmt(moment.sorties[0]!.cost), value: fmt(moment.value) }),
+        title: moment.unit,
+        titleMetric: roi(unit),
+        detail: moment.player,
+        detailMetric: t('timeline.trade', { cost: fmt(unit.cost), value: fmt(moment.value) }),
       };
+    }
   }
 }
+
+function MomentLabel({ text, metric }: { text: string; metric?: string }) {
+  return (
+    <span
+      className="flex min-w-0 items-baseline gap-1"
+      title={metric ? text + ' · ' + metric : text}
+    >
+      <span className="truncate">{text}</span>
+      {metric && <span className="max-w-full shrink-0 truncate"> · {metric}</span>}
+    </span>
+  );
+}
+
 export function inWindow(moment: TimelineMoment, range: TimeRange) {
   return within(range, moment.start) && within(range, moment.end);
 }
@@ -102,15 +116,12 @@ export function EventMarkers({
       onKindChange={setKind}
       controls={
         <>
-          <Menu
+          <PlayerMenu
             className="max-w-30"
             label={t('timeline.filterPlayer')}
             value={player}
             onChange={setPlayer}
-            items={[
-              ['all', t('timeline.allPlayers')],
-              ...data.players.map((p) => [p.id, p.name] as const),
-            ]}
+            players={data.players}
           />
           <Button
             size="icon-sm"
@@ -165,7 +176,7 @@ export function EventMarkers({
         {visible.map((moment) => {
           const Icon = icons[moment.eventType],
             chosen = active?.id === moment.id;
-          const { title, detail } = momentText(moment, t);
+          const { title, detail, titleMetric, detailMetric } = momentText(moment, t);
           return (
             <button
               key={moment.id}
@@ -200,16 +211,8 @@ export function EventMarkers({
                     />
                   </>
                 }
-                title={
-                  <span className="truncate" title={title}>
-                    {title}
-                  </span>
-                }
-                detail={
-                  <span className="truncate" title={detail}>
-                    {detail}
-                  </span>
-                }
+                title={<MomentLabel text={title} metric={titleMetric} />}
+                detail={<MomentLabel text={detail} metric={detailMetric} />}
               />
             </button>
           );

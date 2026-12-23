@@ -1089,12 +1089,12 @@ describe('settings pages and automatic saving', () => {
     fireEvent.keyDown(slider, { key: 'ArrowRight' });
     expect((slider as HTMLInputElement).value).toBe('100');
     expect(opacity()).toBe('100%');
-    expect(document.documentElement.style.getPropertyValue('--glass-blur')).toBe('0px');
+    expect(document.documentElement.classList.contains('[--glass-blur:0px]!')).toBe(true);
     fireEvent.keyDown(slider, { key: 'Home' });
     fireEvent.keyDown(slider, { key: 'ArrowLeft' });
     expect((slider as HTMLInputElement).value).toBe('40');
     expect(opacity()).toBe('40%');
-    expect(document.documentElement.style.getPropertyValue('--glass-blur')).toBe('');
+    expect(document.documentElement.classList.contains('[--glass-blur:0px]!')).toBe(false);
     fireEvent.keyDown(slider, { key: 'ArrowRight' });
     expect(opacity()).toBe('45%');
     expect(slider.getAttribute('aria-valuetext')).toBe('45%');
@@ -3018,6 +3018,96 @@ describe('user interaction regressions', () => {
         entry.color === 'elo-decrease',
       );
     }
+  });
+
+  it('keeps a recently ended game visible and replaces the pending report in the open detail view', async () => {
+    const now = Date.now();
+    const pending = matchFixture({
+      id: '99123',
+      fid: '99123',
+      map: 'Pending map',
+      endedAt: now - 25_000,
+      outcome: 'unknown',
+      localDeck: 'Known deck',
+      points: 214,
+      eloBefore: null,
+      eloAfter: null,
+      winnerTeamId: null,
+      source: 'log',
+      mode: 'ranked',
+      restarted: false,
+      updatedAt: now - 25_000,
+    });
+    const expired = {
+      ...pending,
+      id: '99124',
+      fid: '99124',
+      map: 'Old map',
+      endedAt: now - 600_000,
+    };
+    let latest = pending;
+    const native = nativeFixture(bootstrapForApp(), {
+      'matches.list': () => [latest, expired],
+      'matches.detail': () => ({ ...pending, warning: 'HTTP 404' }),
+    });
+    render(<MatchArchive />, { wrapper: wrapper(native.api) });
+    await screen.findByText(pending.map);
+    const grid = screen.getByRole('list', { name: '对局档案' });
+    expect(screen.getByRole('switch', { name: '隐藏未知结果' }).getAttribute('aria-checked')).toBe(
+      'true',
+    );
+    expect(within(grid).getByText('等待战报')).toBeTruthy();
+    expect(within(grid).queryByText(expired.map)).toBeNull();
+    expect(within(grid).getByText(pending.players[0]!.name)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '列表视图' }));
+    await screen.findByText('待结算');
+    fireEvent.click(screen.getByRole('button', { name: '网格视图' }));
+    fireEvent.click(await screen.findByText(pending.map));
+    const detail = await screen.findByRole('heading', { name: pending.map, level: 2 });
+    const page = within(detail.closest<HTMLElement>('.match-details')!);
+    expect(await page.findByText('等待战报')).toBeTruthy();
+    expect(page.getByText(/Known deck/)).toBeTruthy();
+    expect(page.queryByText('HTTP 404')).toBeNull();
+    fireEvent.click(page.getByRole('tab', { name: '作战效率' }));
+    latest = {
+      ...pending,
+      source: 'api',
+      updatedAt: now,
+      outcome: 'win',
+      eloBefore: 1600,
+      eloAfter: 1615,
+    };
+    act(() => native.emit({ type: 'matches', revision: 10 }));
+    await waitFor(() => expect(page.getByText('+15.00')).toBeTruthy());
+    expect(page.queryByText('等待战报')).toBeNull();
+    expect(page.getByRole('tab', { name: '作战效率' }).getAttribute('aria-selected')).toBe('true');
+    expect(native.calls.filter((call) => call.method === 'matches.detail')).toHaveLength(1);
+  });
+
+  it('follows only the pending game in a dialog without fetching the archive or polling the network', async () => {
+    const match = matchFixture({
+      endedAt: Date.now() - 30_000,
+      outcome: 'unknown',
+      winnerTeamId: null,
+      eloBefore: null,
+      eloAfter: null,
+      mode: 'ranked',
+      restarted: false,
+    });
+    let ready = false;
+    const native = nativeFixture(bootstrapForApp(), {
+      'matches.detail': () => match,
+      'matches.local': () =>
+        ready ? { ...match, outcome: 'loss', eloBefore: 1500, eloAfter: 1480 } : match,
+    });
+    render(<MatchDialog fid={match.fid!} />, { wrapper: wrapper(native.api) });
+    await screen.findByText('等待战报');
+    ready = true;
+    act(() => native.emit({ type: 'matches', revision: 11 }));
+    await screen.findByText('-20.00');
+    expect(screen.queryByText('等待战报')).toBeNull();
+    expect(native.calls.filter((c) => c.method === 'matches.list')).toHaveLength(0);
+    expect(native.calls.filter((c) => c.method === 'matches.detail')).toHaveLength(1);
   });
 
   it('shows archive grid loading, missing rosters and empty filters with a working reset', async () => {
@@ -5442,16 +5532,16 @@ describe('application loading layouts', () => {
     const overview = dialog.querySelector('.match-overview');
     expect(dialog.querySelector('.match-personal-card')).toBeNull();
     expect(dialog.querySelector('.match-detail-footnote')).toBeNull();
-    expect(within(dialog).getAllByRole('tablist')).toHaveLength(1);
+    expect(within(dialog).getAllByRole('tablist')).toHaveLength(2);
     expect(
       within(dialog)
         .getAllByRole('tab')
         .map((tab) => tab.textContent),
-    ).toEqual(['核心战绩', '战斗数据', '支援数据', '时间线']);
+    ).toEqual(['双方对照', '个人复盘', '交战关系', '时间线', '战绩总览', '作战效率', '补给与占点']);
     expect(within(dialog).queryByText('点击玩家展开详情')).toBeNull();
     for (const table of dialog.querySelectorAll('.match-team-table table')) {
-      expect(table.querySelectorAll('th')).toHaveLength(6);
-      expect(table.querySelectorAll('tbody td')).toHaveLength(30);
+      expect(table.querySelectorAll('th')).toHaveLength(7);
+      expect(table.querySelectorAll('tbody td')).toHaveLength(35);
     }
     await act(async () => pending.resolve(matchFixture()));
     expect(dialog.querySelector('.match-overview')).toBe(overview);
@@ -5965,10 +6055,10 @@ describe('match detail navigation and disclosure', () => {
     await screen.findByRole('heading', { name: match.map });
     await screen.findByText(/Recording service unavailable/);
     const user = userEvent.setup();
-    screen.getByRole('tab', { name: '核心战绩' }).focus();
+    screen.getByRole('tab', { name: '战绩总览' }).focus();
     await user.keyboard('{ArrowRight}');
     await waitFor(() =>
-      expect(screen.getByRole('tab', { name: '战斗数据' }).getAttribute('aria-selected')).toBe(
+      expect(screen.getByRole('tab', { name: '作战效率' }).getAttribute('aria-selected')).toBe(
         'true',
       ),
     );
@@ -5978,7 +6068,7 @@ describe('match detail navigation and disclosure', () => {
     fireEvent.click(screen.getByRole('button', { name: '刷新' }));
     await screen.findByText('Detail refresh failed');
     expect(document.querySelector('.match-player-details')).toBe(expansion);
-    expect(screen.getByRole('tab', { name: '战斗数据' }).getAttribute('aria-selected')).toBe(
+    expect(screen.getByRole('tab', { name: '作战效率' }).getAttribute('aria-selected')).toBe(
       'true',
     );
     fireEvent.click(await screen.findByRole('button', { name: '观看录像 · Second camera' }));

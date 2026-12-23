@@ -11,8 +11,8 @@ export function LoadingPlot({ className }: { className?: string }) {
       )}
     >
       <div className="flex flex-col items-end justify-between">
-        {[32, 28, 28, 22, 14].map((width, i) => (
-          <Skeleton key={i} className="h-2" style={{ width }} />
+        {['w-8', 'w-7', 'w-7', 'w-5.5', 'w-3.5'].map((width, i) => (
+          <Skeleton key={i} className={cn('h-2', width)} />
         ))}
       </div>
       <div className="flex flex-col justify-between border-b border-l border-border">

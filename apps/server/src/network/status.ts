@@ -22,6 +22,7 @@ export class StatusService {
     private online = !client.offline,
     private changed: (health: ApiHealth) => void = () => {},
   ) {
+    if (client.replaying) this.currentHealth.recorded = true;
     if (client.fixtureCache) this.currentHealth = db.state('recordedApiHealth', this.currentHealth);
     client.onResult((check) => {
       if (!this.online) return;
@@ -53,7 +54,8 @@ export class StatusService {
           : available
             ? 'partial'
             : 'down',
-      at: Date.now(),
+      at: this.client.replaying ? 0 : Date.now(),
+      ...(this.client.replaying && { recorded: true }),
       checks,
     };
     this.db.setState('health', result);

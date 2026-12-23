@@ -264,7 +264,7 @@ export function App() {
           </div>
           <div
             className={cn(
-              'topbar-actions flex items-center gap-2 shrink-0',
+              'topbar-actions native-window:[-webkit-app-region:no-drag] flex items-center gap-2 shrink-0',
               archiveDetail && '@max-[24rem]/topbar:gap-1',
             )}
           >

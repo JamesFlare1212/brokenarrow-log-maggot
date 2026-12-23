@@ -1,115 +1,81 @@
 import { cn } from '@/lib/utils';
-import type { ThemeCardPreviewColors } from './ThemePreviewCircle';
+import { detailShapeClasses } from '@/lib/surfaces';
+import type { ThemePreview } from './ThemePreviewCircle';
 
-function ThemeWireframePane({
-  colors,
-  clip,
-}: {
-  colors: ThemeCardPreviewColors;
-  clip?: 'left' | 'right' | undefined;
-}) {
-  const line = colors.border;
+type Pane = ThemePreview & { clip?: 'left' | 'right' };
+
+function ThemeWireframePane({ scheme, mode, clip }: Pane) {
   return (
     <span
-      className="theme-palette absolute inset-0"
-      data-theme={colors.scheme}
-      data-mode={colors.mode}
-      style={
-        clip === undefined
-          ? undefined
-          : {
-              clipPath:
-                clip === 'left'
-                  ? 'polygon(0 0, calc(50% - 1px) 0, calc(50% - 1px) 100%, 0 100%)'
-                  : 'polygon(calc(50% + 1px) 0, 100% 0, 100% 100%, calc(50% + 1px) 100%)',
-            }
-      }
+      className={cn(
+        'theme-palette absolute inset-0 bg-background',
+        clip === 'left' && '[clip-path:inset(0_calc(50%+1px)_0_0)]',
+        clip === 'right' && '[clip-path:inset(0_0_0_calc(50%+1px))]',
+      )}
+      data-theme={scheme}
+      data-mode={mode}
     >
-      <span className="absolute inset-0" style={{ backgroundColor: colors.canvas }} />
+      <span className="absolute inset-y-0 left-0 w-[22%] bg-sidebar shadow-[inset_-1px_0_0_var(--border)]" />
       <span
-        className="absolute inset-y-0 left-0 w-[22%]"
-        style={{ backgroundColor: colors.sidebar, boxShadow: `inset -1px 0 0 ${line}` }}
-      />
-
-      <span
-        className="absolute left-[3%] top-[8%] h-[8%] w-[16%] rounded-(--radius-detail) [corner-shape:squircle]"
-        style={{ backgroundColor: colors.surface, boxShadow: `inset 0 0 0 1px ${line}` }}
+        className={cn(
+          detailShapeClasses,
+          'absolute left-[3%] top-[8%] h-[8%] w-[16%] bg-card inset-ring inset-ring-border',
+        )}
       />
       <span
-        className="absolute left-[3%] top-[22%] h-[7%] w-[16%] rounded-(--radius-detail) [corner-shape:squircle]"
-        style={{ backgroundColor: colors.accentSurface }}
+        className={cn(
+          detailShapeClasses,
+          'absolute left-[3%] top-[22%] h-[7%] w-[16%] bg-sidebar-accent',
+        )}
       />
       <span
-        className="absolute left-[3%] top-[32%] h-[7%] w-[16%] rounded-(--radius-detail) [corner-shape:squircle]"
-        style={{ backgroundColor: colors.messageSurface, opacity: 0.7 }}
+        className={cn(
+          detailShapeClasses,
+          'absolute left-[3%] top-[32%] h-[7%] w-[16%] bg-secondary opacity-70',
+        )}
       />
       <span
-        className="absolute left-[3%] top-[42%] h-[7%] w-[16%] rounded-(--radius-detail) [corner-shape:squircle]"
-        style={{ backgroundColor: colors.messageSurface, opacity: 0.5 }}
-      />
-
-      <span
-        className="absolute right-[28%] top-[11%] h-[9%] w-[24%] rounded-(--radius-detail) [corner-shape:squircle]"
-        style={{ backgroundColor: colors.messageSurface }}
+        className={cn(
+          detailShapeClasses,
+          'absolute left-[3%] top-[42%] h-[7%] w-[16%] bg-secondary opacity-50',
+        )}
       />
       <span
-        className="absolute left-[27%] top-[28%] h-[5%] w-[34%] rounded-(--radius-detail) [corner-shape:squircle]"
-        style={{ backgroundColor: line }}
+        className={cn(
+          detailShapeClasses,
+          'absolute right-[28%] top-[11%] h-[9%] w-[24%] bg-secondary',
+        )}
       />
       <span
-        className="absolute left-[27%] top-[38%] h-[5%] w-[26%] rounded-(--radius-detail) [corner-shape:squircle]"
-        style={{ backgroundColor: line }}
+        className={cn(detailShapeClasses, 'absolute left-[27%] top-[28%] h-[5%] w-[34%] bg-border')}
       />
-
+      <span
+        className={cn(detailShapeClasses, 'absolute left-[27%] top-[38%] h-[5%] w-[26%] bg-border')}
+      />
       <span
         data-slot="preview-composer"
-        className="absolute bottom-[8%] left-[26%] right-[6%] @container-size flex h-[15%] items-center justify-between rounded-full"
-        style={{
-          backgroundColor: colors.surface,
-          boxShadow: `inset 0 0 0 1px ${line}`,
-        }}
+        className="absolute bottom-[8%] left-[26%] right-[6%] @container-size flex h-[15%] items-center justify-between rounded-full bg-card inset-ring inset-ring-border"
       >
-        <span
-          className="ml-[37cqh] block h-[26%] w-[34%] rounded-full"
-          style={{ backgroundColor: line, opacity: 0.7 }}
-        />
-        <span
-          className="mr-[21cqh] block aspect-square h-[58%] rounded-full"
-          style={{ backgroundColor: colors.messageAction }}
-        />
+        <span className="ml-[37cqh] block h-[26%] w-[34%] rounded-full bg-border opacity-70" />
+        <span className="mr-[21cqh] block aspect-square h-[58%] rounded-full bg-primary" />
       </span>
-
       <span
-        className="absolute right-[5%] top-[8%] h-[46%] w-[20%] rounded-(--radius-detail) [corner-shape:squircle]"
-        style={{
-          backgroundColor: colors.surface,
-          boxShadow: `inset 0 0 0 1px ${line}, 0 2px 5px rgb(0 0 0 / 0.14)`,
-        }}
+        className={cn(
+          detailShapeClasses,
+          'absolute right-[5%] top-[8%] h-[46%] w-[20%] bg-card inset-ring inset-ring-border shadow-[0_2px_5px_rgb(0_0_0/0.14)]',
+        )}
       >
-        {[0, 1, 2].map((row) => (
-          <span
-            className="absolute left-[11%] right-[11%] flex items-center gap-1"
-            key={row}
-            style={{ top: `${10 + row * 30}%`, height: '20%' }}
-          >
+        {['top-[10%] text-success', 'top-[40%] text-primary', 'top-[70%] text-warning'].map(
+          (row) => (
             <span
-              className="block aspect-square h-[26%] rounded-full"
-              style={{
-                backgroundColor:
-                  row === 0
-                    ? 'var(--success)'
-                    : row === 1
-                      ? colors.messageAction
-                      : 'var(--warning)',
-                opacity: 0.55,
-              }}
-            />
-            <span
-              className="block h-[30%] w-[52%] rounded-(--radius-detail) [corner-shape:squircle]"
-              style={{ backgroundColor: line }}
-            />
-          </span>
-        ))}
+              key={row}
+              className={cn('absolute left-[11%] right-[11%] flex h-1/5 items-center gap-1', row)}
+            >
+              <span className="block aspect-square h-[26%] rounded-full bg-current opacity-55" />
+              <span className={cn(detailShapeClasses, 'block h-[30%] w-[52%] bg-border')} />
+            </span>
+          ),
+        )}
       </span>
     </span>
   );
@@ -120,7 +86,7 @@ export function ThemeWireframe({
   panes,
 }: {
   className?: string;
-  panes: ReadonlyArray<{ colors: ThemeCardPreviewColors; clip?: 'left' | 'right' }>;
+  panes: ReadonlyArray<Pane>;
 }) {
   return (
     <span
@@ -132,7 +98,7 @@ export function ThemeWireframe({
       )}
     >
       {panes.map((pane) => (
-        <ThemeWireframePane clip={pane.clip} colors={pane.colors} key={pane.clip ?? 'pane'} />
+        <ThemeWireframePane {...pane} key={pane.clip ?? 'pane'} />
       ))}
     </span>
   );

@@ -12,6 +12,9 @@ import { GameApi } from '../apps/server/src/network/game-api';
 import { gameStatistics } from '../apps/server/src/network/statistics';
 import { StatusService } from '../apps/server/src/network/status';
 import { gameRoutes } from '../apps/server/src/network/game-routes';
+import { createHttpArchive, replayHttp } from '../apps/server/src/dev/http-replay';
+import { Analyzer } from '../apps/server/src/players/analyzer';
+import { TrackerService } from '../apps/server/src/players/tracker';
 import { TraceService } from '../apps/server/src/players/traces';
 
 const source = resolve('tests/fixtures/game-api');
@@ -47,6 +50,38 @@ describe('official API offline data', () => {
       if (r.key.startsWith('trace:') && r.value)
         expect(Object.keys(object(r.value))).toEqual(['traceCount']);
     }
+  });
+  it('fills omitted supply values only from matching replay records, including explicit zeros', async () => {
+    const { db, client, fetch } = setup();
+    await seedGameFixtures(db, source, createHttpArchive(db));
+    const tracker = new TrackerService(db, client, new Analyzer(client, db));
+    const report = await tracker.detail('10267773');
+    expect(report.players.find((p) => p.name === 'SolidSnake')).toMatchObject({
+      supplyProvided: 1339,
+      supplyFromAllies: 1208,
+    });
+    const fid = '10267198';
+    const missingId = '270221';
+    const read = async () => (await tracker.detail(fid)).players.find((p) => p.id === missingId);
+    expect(await read()).toMatchObject({ supplyProvided: 0, supplyFromAllies: 229 });
+    const zero = await tracker.detail('10196744');
+    expect(zero.players.length).toBe(10);
+    for (const p of zero.players)
+      expect(p).toMatchObject({ supplyProvided: 0, supplyFromAllies: 0 });
+    const metaKey = gameRoutes.meta(fid).key;
+    const meta = object(db.cache(metaKey, true)?.value);
+    meta.id = 10267773;
+    db.saveCache(metaKey, meta, 10000);
+    expect((await read())?.supplyProvided == null).toBe(true);
+    expect(fetch).not.toHaveBeenCalled();
+    db.clearCache('all');
+    const offline = new BatraceClient(db, replayHttp(db), '4.7.2');
+    close.push(() => offline.close());
+    const restored = await new TrackerService(db, offline, new Analyzer(offline, db)).detail(fid);
+    expect(restored.players.find((p) => p.id === missingId)).toMatchObject({
+      supplyProvided: 0,
+      supplyFromAllies: 229,
+    });
   });
   it('replays forced lookups and original failures without opening sockets or altering the profile', async () => {
     const { db, client, api, fetch } = setup();

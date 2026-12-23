@@ -24,6 +24,7 @@ import {
   fmt,
   frameAt,
   ink,
+  teamText,
   signed,
   teamName,
   timeTicks,
@@ -431,8 +432,11 @@ function ForceChart({
             title={label}
             aria-pressed={active?.id === marker.id}
             data-testid="chart-pin"
-            className="absolute flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-current/35 bg-card shadow-xs hover:scale-110 focus-visible:outline-ring aria-pressed:ring-2 aria-pressed:ring-current/30"
-            style={{ left: x(marker.end), top: bottom + 10, color: ink(marker.team) }}
+            className={cn(
+              'absolute flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-current/35 bg-card shadow-xs hover:scale-110 focus-visible:outline-ring aria-pressed:ring-2 aria-pressed:ring-current/30',
+              teamText(marker.team),
+            )}
+            style={{ left: x(marker.end), top: bottom + 10 }}
             onClick={() => choose(marker)}
           >
             <Icon className="size-3.5" />

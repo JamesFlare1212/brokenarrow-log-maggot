@@ -11,7 +11,8 @@ import {
   clamp,
   clock,
   fmt,
-  ink,
+  teamBackground,
+  teamText,
   unitEnd,
   unitState,
   within,
@@ -76,7 +77,7 @@ function LifeBand({
   const state = unitState(unit);
   const Icon = state === 'returned' ? CornerUpLeft : state === 'lost' ? X : ArrowRight;
   return (
-    <div className="relative h-7 min-w-0" data-testid="life-band" style={{ color: ink(unit.team) }}>
+    <div className={cn('relative h-7 min-w-0', teamText(unit.team))} data-testid="life-band">
       {detail && end !== null && last !== undefined && last > end && (
         <span
           data-testid="life-after-exit"
@@ -462,10 +463,12 @@ export function Lifetimes({ scrollContainer }: { scrollContainer?: HTMLElement |
                       {fmt(unit.killValue)}
                       <span className="relative h-1 overflow-hidden rounded-full bg-muted">
                         <span
-                          className="absolute inset-y-0 left-0 rounded-full"
+                          className={cn(
+                            'absolute inset-y-0 left-0 rounded-full',
+                            teamBackground(unit.team),
+                          )}
                           style={{
                             width: 100 * magnitude(unit.killValue, maxValue, scale) + '%',
-                            background: ink(unit.team),
                           }}
                         />
                       </span>

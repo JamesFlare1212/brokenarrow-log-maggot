@@ -118,6 +118,10 @@ for (const dpr of [1, 1.5]) {
               ),
             )
             .toBe(`${opacity}%`);
+          await expect(page.locator('html')).toHaveCSS(
+            '--glass-blur',
+            opacity === 100 ? '0px' : mode === 'dark' ? '16px' : '12px',
+          );
           expect(await page.evaluate(() => devicePixelRatio)).toBe(dpr);
           await page.evaluate(() => document.fonts.ready);
           await grid.evaluate((node) =>

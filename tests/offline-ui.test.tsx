@@ -1,5 +1,5 @@
 '@vitest-environment jsdom';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolve } from 'node:path';
 import {
@@ -90,6 +90,7 @@ describe('UI backed by the complete recorded BATrace service', () => {
       });
     }
     fireEvent.click(document.querySelector<HTMLButtonElement>('.settings-button')!);
+    await act(() => vi.dynamicImportSettled());
     const settings = within(
       await screen.findByRole('dialog', { name: t('settings') }, { timeout: 5000 }),
     );

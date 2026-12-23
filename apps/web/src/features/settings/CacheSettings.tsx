@@ -102,7 +102,7 @@ export function CacheSettings() {
                 aria-busy={loading}
                 className="text-xl font-semibold tabular-nums @max-[28rem]/settings:text-base"
               >
-                {loading ? <Skeleton className="h-7 w-20" /> : (value ?? '—')}
+                {loading ? <Skeleton className="h-lh w-20" /> : (value ?? '—')}
               </dd>
             </div>
           ))}

@@ -13,6 +13,84 @@ function create(events: AppEvent[] = [], version: string | (() => string) = '4.0
 }
 
 describe('browser development with repository fixtures', () => {
+  it('replays a room through the watcher, roster, delayed report and timeline in a separate profile', async () => {
+    const network = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new Error('External network request'));
+    const events: AppEvent[] = [];
+    const service = await create(events);
+    const id = randomUUID();
+    const run = (action: string) => service.invoke('dev.playback', { action, id });
+    const call = (method: string, input: unknown = null) =>
+      service.invoke('dev.playback', { action: 'invoke', id, method, input });
+    const original = await service.invoke('matches.list', {});
+    await expect(run('start')).resolves.toMatchObject({ step: 1, fid: '10267773' });
+    try {
+      expect(await call('app.bootstrap')).toMatchObject({
+        session: { phase: 'lobby' },
+        watcher: { live: true },
+      });
+      await expect(call('dev.playback')).rejects.toThrow();
+      await expect(call('directory.select', { kind: 'logs' })).rejects.toThrow();
+      expect(await call('matches.list', {})).toHaveLength(0);
+      expect(await call('api.health', { force: true })).toMatchObject({
+        recorded: true,
+        checks: expect.arrayContaining([
+          expect.objectContaining({ endpoint: 'user', ok: true, status: 200 }),
+        ]),
+      });
+      await run('advance');
+      expect(await call('app.bootstrap')).toMatchObject({
+        session: { phase: 'match', current: { fid: '10267773', localPlayerId: '75402' } },
+      });
+      await vi.waitFor(
+        () =>
+          expect(
+            events.filter(
+              (e) =>
+                e.playbackId === id && e.type === 'roster' && e.player.teamId !== null && e.info,
+            ),
+          ).toHaveLength(10),
+        { timeout: 12000 },
+      );
+      await run('advance');
+      expect(await call('matches.list', {})).toMatchObject([
+        { fid: '10267773', outcome: 'unknown', source: 'log' },
+      ]);
+      await vi.waitFor(
+        async () =>
+          expect(await call('matches.list', {})).toMatchObject([
+            { fid: '10267773', outcome: 'loss', durationSec: 1456 },
+          ]),
+        { timeout: 26000, interval: 200 },
+      );
+      expect(
+        await call('matches.timeline', { fid: '10267773', includeStream: true }),
+      ).toMatchObject({ status: 'ready', data: { streamStatus: 'ready' } });
+    } finally {
+      await run('stop');
+    }
+    await expect(call('app.bootstrap')).rejects.toThrow();
+    for (const fid of ['10267198', '10266722']) {
+      await expect(
+        service.invoke('dev.playback', { action: 'start', id, fid }),
+      ).resolves.toMatchObject({ fid, step: 1 });
+      try {
+        await run('advance');
+        expect(await call('app.bootstrap')).toMatchObject({
+          session: { phase: 'match', current: { fid, localPlayerId: '75402' } },
+        });
+        await run('advance');
+        expect(await call('matches.list', {})).toMatchObject([
+          { fid, outcome: 'unknown', source: 'log' },
+        ]);
+      } finally {
+        await run('stop');
+      }
+    }
+    expect(await service.invoke('matches.list', {})).toEqual(original);
+    expect(network).not.toHaveBeenCalled();
+  }, 60000);
   it('uses the current project version after it changes without recreating the fixture service', async () => {
     let version = '4.0.2';
     const service = await create([], () => version);
@@ -29,7 +107,8 @@ describe('browser development with repository fixtures', () => {
     });
   }, 30000);
 
-  it('cleans cache only in the writable browser profile and preserves match history', async () => {
+  it('clears only the working cache and replays recorded requests without going online', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected network'));
     const service = await create();
     const before = (await service.invoke('cache.stats', null)) as CacheStats;
     expect(before.api.entries).toBeGreaterThan(0);
@@ -49,9 +128,41 @@ describe('browser development with repository fixtures', () => {
     expect(result.stats.api.entries).toBe(0);
     expect(result.stats.snapshots.entries).toBe(0);
     expect(await service.invoke('matches.list', {})).toHaveLength(matches.length);
+    const query = { fid: '10267773', includeStream: true, force: false };
+    const cold = (await service.invoke(
+      'matches.timeline',
+      query,
+    )) as RpcOutputs['matches.timeline'];
+    expect(cold).toMatchObject({
+      status: 'ready',
+      source: 'network',
+      data: { streamStatus: 'ready', mapName: 'Baltiisk' },
+    });
+    expect(cold.data?.replayDeaths.filter((e) => e.position)).toHaveLength(253);
+    expect(await service.invoke('matches.timeline', query)).toMatchObject({
+      source: 'cache',
+      updatedAt: cold.updatedAt,
+    });
+    expect(await service.invoke('matches.timeline', { ...query, force: true })).toMatchObject({
+      source: 'network',
+      status: 'ready',
+    });
     expect(
       await service.invoke('matches.timeline', { fid: '10006426', force: true }),
-    ).toMatchObject({ status: 'unavailable', source: 'local', reason: 'replay-unavailable' });
+    ).toMatchObject({ status: 'ready', data: { streamOrigin: 'download' } });
+    expect(await service.invoke('matches.timeline', { fid: '9485138', force: true })).toMatchObject(
+      { status: 'unavailable', reason: 'replay-unavailable' },
+    );
+    expect(await service.invoke('matches.detail', { fid: '9227650', force: true })).toMatchObject({
+      fid: '9227650',
+    });
+    expect(await service.invoke('players.report', { id: '8863', force: true })).toMatchObject({
+      name: 'Zola',
+    });
+    expect(((await service.invoke('cache.stats', null)) as CacheStats).api.entries).toBeGreaterThan(
+      0,
+    );
+    expect(fetch).not.toHaveBeenCalled();
     const fresh = await create();
     const restored = (await fresh.invoke('cache.stats', null)) as CacheStats;
     expect(restored.api.entries).toBe(before.api.entries);
@@ -65,7 +176,13 @@ describe('browser development with repository fixtures', () => {
     const matches = (await service.invoke('matches.list', {})) as Match[];
     expect(matches).toHaveLength(manifest.expected.seededMatches + 2);
     expect(matches.filter((match) => match.fid === '10006426')).toHaveLength(1);
-    expect(matches.slice(0, 2).map((m) => m.fid)).toEqual(['10205642', '10205196']);
+    expect(matches.slice(0, 5).map((m) => m.fid)).toEqual([
+      '10267773',
+      '10267198',
+      '10266722',
+      '10205642',
+      '10205196',
+    ]);
     expect(matches.filter((match) => match.fid === '10006836')).toHaveLength(1);
     const latest = await service.invoke('matches.detail', { fid: '10006836', force: true });
     expect(latest).toMatchObject({

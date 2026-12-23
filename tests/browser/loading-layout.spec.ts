@@ -57,6 +57,50 @@ async function geometry(target: Locator) {
   });
 }
 
+test('long player and unit names keep key moments vertically scrollable without moving the time column', async ({
+  page,
+}) => {
+  await prepare(page);
+  const player = '我的超长测试玩家名用于检查关键时刻列表';
+  const unit = 'Stryker ICV Javelin Trophy';
+  await page.route('**/__fixtures/rpc', async (route) => {
+    if (route.request().postDataJSON().method !== 'matches.timeline') return route.fallback();
+    const response = await route.fetch();
+    const json = await response.json();
+    const trade = json.value.data.moments.find(
+      (m: { eventType: string }) => m.eventType === 'best-trade',
+    );
+    Object.assign(trade, { player, unit });
+    await route.fulfill({ response, json });
+  });
+  await page.goto('/#archive/match/10205642/timeline');
+  const list = page.getByTestId('moment-list');
+  const trade = list.getByTestId('moment').filter({ hasText: player });
+  for (const width of [1333, 390]) {
+    await page.setViewportSize({ width, height: 850 });
+    await trade.press('Enter');
+    await expect(trade).toHaveAttribute('aria-pressed', 'true');
+    await expect(trade.getByTitle(new RegExp(player))).toHaveAttribute('title', /投入 .* · 击毁 /);
+    await expect(trade.getByTitle(new RegExp(unit))).toHaveAttribute('title', /×$/);
+    const time = trade.getByText(/^\d\d:\d\d$/);
+    const before = await geometry(time);
+    await list.getByTestId('moment').last().press('Enter');
+    await expect(list.getByTestId('moment').last()).toBeFocused();
+    const scroll = await list.evaluate((node) => {
+      node.scrollLeft = node.scrollWidth;
+      return {
+        left: node.scrollLeft,
+        overflow: node.scrollWidth - node.clientWidth,
+        top: node.scrollTop,
+      };
+    });
+    expect(scroll.top).toBeGreaterThan(0);
+    expect(scroll.left).toBe(0);
+    expect(scroll.overflow).toBe(0);
+    expect((await geometry(time))[0]).toBe(before[0]);
+  }
+});
+
 for (const [width, language] of [
   [390, 'zh'],
   [1077, 'zh'],
@@ -72,9 +116,18 @@ for (const [width, language] of [
     async ({ page }) => {
       await page.setViewportSize({ width, height: 1000 });
       const hold = await prepare(page, language);
+      const showArchive = hold('matches.list');
       await page.goto('/#archive');
+      const first = page.locator('.archive-card').first();
+      await expect(first.locator('.archive-card-title [data-slot=skeleton]')).toBeVisible();
+      const queuedCard = await geometry(first);
+      const lastPlayer = first.locator('.archive-card-players li').last();
+      const queuedPlayer = await geometry(lastPlayer);
+      showArchive();
       const card = page.locator('.archive-card-map[data-match-open="10006836"]');
       await expect(card).toBeVisible();
+      expect(await geometry(first)).toEqual(queuedCard);
+      expect(await geometry(lastPlayer)).toEqual(queuedPlayer);
       const showDetails = hold('matches.detail', 'replays.list');
       await card.click();
       const score = page.locator('.match-scoreboard-grid');

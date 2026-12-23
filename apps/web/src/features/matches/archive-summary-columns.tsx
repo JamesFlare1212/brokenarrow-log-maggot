@@ -5,18 +5,27 @@ import { eloChangeClass } from '@/lib/elo';
 import { Badge } from '../../components/ui';
 import type { ComponentType } from 'react';
 import { translate } from '../../hooks/useI18n';
+import { PendingReport, usePendingReports } from './PendingReport';
+
+function MissingRating({ match }: { match: Match }) {
+  const pending = usePendingReports(match);
+  return pending.has(match.id) ? <PendingReport compact /> : <span>{formatDelta(null)}</span>;
+}
 
 export function archiveSummaryColumns(
   locale: Locale,
-  MapAction?: ComponentType<{ match: Match; name: string }>,
+  recent?: { MapAction: ComponentType<{ match: Match; name: string }> },
 ): ColumnDef<Match>[] {
   const t = (key: string) => translate(locale, key);
+  const sizes = recent
+    ? { mode: locale === 'en' ? 88 : 68, map: 60, eloDelta: locale === 'en' ? 104 : 88 }
+    : { mode: locale === 'en' ? 120 : 84, map: 160, eloDelta: locale === 'en' ? 128 : 112 };
   return [
     {
       id: 'mode',
       accessorKey: 'mode',
       header: t('mode'),
-      size: locale === 'en' ? 120 : 84,
+      size: sizes.mode,
       cell: ({ row }) => (
         <Badge>
           {t(
@@ -31,12 +40,12 @@ export function archiveSummaryColumns(
       id: 'map',
       accessorKey: 'map',
       header: t('map'),
-      size: 160,
+      size: sizes.map,
       cell: ({ row }) => {
         const match = row.original;
         const name = match.map || (match.fid ? '#' + match.fid : t('matchUnrecorded'));
-        return MapAction ? (
-          <MapAction match={match} name={name} />
+        return recent ? (
+          <recent.MapAction match={match} name={name} />
         ) : (
           <span className="archive-map-name whitespace-normal wrap-anywhere">{name}</span>
         );
@@ -49,7 +58,7 @@ export function archiveSummaryColumns(
           ? match.eloAfter - match.eloBefore
           : undefined,
       header: t('eloDelta'),
-      size: locale === 'en' ? 128 : 112,
+      size: sizes.eloDelta,
       meta: { align: 'right' },
       sortUndefined: 'last',
       cell: ({ row }) => {
@@ -58,6 +67,7 @@ export function archiveSummaryColumns(
             match.eloAfter !== null && match.eloBefore !== null
               ? match.eloAfter - match.eloBefore
               : null;
+        if (delta === null && recent) return <MissingRating match={match} />;
         return <span className={eloChangeClass(delta)}>{formatDelta(delta)}</span>;
       },
     },

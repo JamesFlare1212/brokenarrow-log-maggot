@@ -22,6 +22,8 @@ export function createFixtureBridge(): Bridge {
       assertBrowserFixtureRequest(method, input);
       const response = await fetch('/__fixtures/rpc', {
         method: 'POST',
+        keepalive:
+          method === 'dev.playback' && !!input && 'action' in input && input.action === 'stop',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ method, input }),
       });

@@ -9,6 +9,7 @@ import { gameOrigins, gameRoutes, type GameRoute } from '../network/game-routes'
 import { projectConfig } from '../config';
 import { saveTrace } from '../players/traces';
 import { applyArchiveExamples } from './archive-examples';
+import type { HttpArchive } from './http-replay';
 
 interface GameRecord extends Omit<GameRoute, 'endpoint'> {
   at: number;
@@ -131,27 +132,49 @@ async function loadGameCapture(directory: string) {
     streams.some((entry) => !replays.includes(entry.fid))
   )
     throw new Error('Game API replay inventory mismatch');
-  return { records, health: manifest.health && recordedHealth(manifest.health) };
+  const localIds = new Set<string>(local.matchFids);
+  const localReplays = [...streams, ...savedStreams]
+    .map(({ fid }) => fid)
+    .filter((fid) => localIds.has(fid));
+  return {
+    records,
+    localReplays,
+    health: manifest.health ? recordedHealth(manifest.health) : undefined,
+  };
 }
 
 export async function loadGameFixtures(directory: string) {
   return (await loadGameCapture(directory)).records;
 }
 
-export async function seedGameFixtures(db: Database, directory: string) {
+export async function seedGameFixtures(db: Database, directory: string, archive?: HttpArchive) {
   const directoryExists = await stat(directory).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'ENOENT') throw error;
     return null;
   });
-  if (!directoryExists) return;
-  const { records, health } = await loadGameCapture(directory);
+  if (!directoryExists) return new Set<string>();
+  const { records, localReplays, health } = await loadGameCapture(directory);
   const owner = db.state<string | null>('activeAccountId', null);
   const examples = db.state('realDataFixture', null) ? applyArchiveExamples(records, owner) : [];
   const failures: Record<string, { message: string; status: number; at: number }> = {};
   const ttl = projectConfig.cache.ttlMs;
   db.transaction(() => {
-    if (health) db.setState('recordedApiHealth', health);
-    for (const { key, at, status, value, service, saved } of records) {
+    if (health) {
+      db.setState('recordedApiHealth', health);
+      for (const check of health.checks) {
+        if (
+          check.head &&
+          check.status &&
+          (check.endpoint === 'archive' || check.endpoint === 'download')
+        )
+          archive?.game(gameRoutes[check.endpoint]('10205642'), check.status, undefined, 'HEAD');
+      }
+    }
+    for (const record of records) {
+      const { key, at, status, value, service, saved } = record;
+      archive?.game(record, status, value);
+      if (saved && archive)
+        db.setState('fixtureDownload:' + saved.value.fid, { value: saved.value, at });
       if (value === undefined) {
         failures[key] = { message: 'Recorded HTTP ' + status, status, at };
         if (saved) db.saveCache(key, { ...saved.value, fromDownload: true }, ttl.units, at, false);
@@ -182,14 +205,20 @@ export async function seedGameFixtures(db: Database, directory: string) {
     }
     db.setState('recordedGameFailures', failures);
     if (owner) {
-      for (const fid of ['10006426', ...examples]) {
+      for (const fid of [...localReplays, ...examples]) {
         const fight = db.cache(gameRoutes.fight(fid).key, true);
         if (!fight || !Object.hasOwn(object(object(fight.value).Data), owner)) continue;
         const match = normalizeMatch(fight.value, { id: fid, localId: owner, now: fight.at });
-        if (examples.includes(fid))
-          match.localPersona = match.players.find((p) => p.id === owner)!.name;
+        match.localPersona = match.players.find((p) => p.id === owner)?.name ?? match.localPersona;
         db.saveMatch(match, false);
       }
     }
   });
+  return new Set(
+    localReplays.filter((fid) =>
+      records.some(
+        (record) => record.key === gameRoutes.archive(fid).key && record.value !== undefined,
+      ),
+    ),
+  );
 }

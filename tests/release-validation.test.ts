@@ -9,6 +9,12 @@ it('packages the checked build once, with standalone dist and both packaged smok
   const workflow = readFileSync('.github/workflows/build.yml', 'utf8');
   const validate = readFileSync('.github/workflows/check.yml', 'utf8');
   expect(validate).toContain('run: pnpm check');
+  expect(scripts.check.split(' && ')).toContain('pnpm lint');
+  expect(scripts.lint).toBe('pnpm ui:check');
+  expect(scripts['ui:check']).toContain('scripts/check-ui-design.mjs');
+  expect(readFileSync('.github/workflows/continuous-corners.yml', 'utf8')).toContain(
+    'run: pnpm lint',
+  );
   expect(validate).toContain('node scripts/release-validation.mjs --merge');
   expect(workflow).toContain('uses: ./.github/workflows/check.yml');
   expect(workflow).toContain("needs.validate.result == 'success'");

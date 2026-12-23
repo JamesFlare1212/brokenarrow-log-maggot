@@ -1,12 +1,10 @@
 import { expect, test } from '@playwright/test';
+import { openRadarProfile } from './recorded-matches';
 
 test('encounter totals align with the table text on desktop and narrow screens', async ({
   page,
 }) => {
-  await page.goto('/#radar');
-  await page.locator('.session-actions button').first().click();
-  await page.getByRole('button', { name: 'Zola', exact: true }).click();
-  const dialog = page.locator('.profile-dialog');
+  const dialog = await openRadarProfile(page, '10205642', '8863', 'Zola');
   await dialog.getByRole('tab', { name: /相遇记录|Encounters/ }).click();
   const items = dialog.locator('.profile-encounter-summary > div');
   await expect(items).toHaveCount(4);

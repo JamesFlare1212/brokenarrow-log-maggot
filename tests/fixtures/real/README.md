@@ -7,19 +7,21 @@ adds match details and analyses, player information, analysis, and recent games.
 Desktop development, browser development, and service-backed UI tests use the same
 recorded sources.
 
-- 293 original logs totaling 465,493,559 bytes, from June 2025 through December 4, 2026.
-- 544 parser sessions yield 543 archive matches: 214 distinct FIDs and 329 without a FID.
+- 295 original logs totaling 465,694,466 bytes, from June 2025 through December 22, 2026.
+- 547 parser sessions yield 546 archive matches with 217 distinct FIDs and 329 without a FID.
 - The original database snapshot retains 13 API match archives, 600 players, account
   views, name histories, bans, map names, player snapshots, and its 28 API cache entries.
-  The December increment adds 73 match responses and 239 player responses from the local cache (340 rows in total).
-- All 13 database matches and the separate replay FID also occur in the logs; the merged archive has 543 matches.
+  The two December increments add 76 match responses and 263 player responses from the local cache (367 rows in total).
+- All 13 database matches and the separate replay FID also occur in the logs; the merged archive has 546 matches.
 
 The October 31 expansion added 14 logs and 42 matches. The previous 258 logs,
 database tables, preferences, and active account were preserved exactly. It also
 covers startup-only logs, two- and four-player rosters, a short match without
 points, and estimated durations where no authoritative network duration exists.
 
-The December local-only expansion adds 21 log files and 47 distinct FIDs. Match `9780938` spans two logs. The latest recorded game is [Oil refinery #10006836](http://localhost:5174/#archive/match/10006836) in the December 1 log; neither December 4 log contains a match. Of the 47 FIDs, 32 have a local `match` response and 41 a local `amatch` response. The 21 logs identify 307 distinct human participants. The fixed October archive already covers 42; local responses add 206 analyses and 23 basic-info responses for 209 more players (20 have both), plus 10 recent-match responses. A quick lookup can show a recorded analysis or basic info for 251/307, including all ten in both `10006426` and `10006836`. The remaining 56 have neither endpoint; a missing local response is not an upstream failure. No external endpoints were contacted.
+The December 4 local-only expansion adds 21 log files and 47 distinct FIDs. Match `9780938` spans two logs. The latest recorded game in that batch was [Oil refinery #10006836](http://localhost:5174/#archive/match/10006836) in the December 1 log; neither December 4 log contains a match. Of the 47 FIDs, 32 have a local `match` response and 41 a local `amatch` response. The 21 logs identify 307 distinct human participants. The fixed October archive already covers 42; local responses add 206 analyses and 23 basic-info responses for 209 more players (20 have both), plus 10 recent-match responses. A quick lookup can show a recorded analysis or basic info for 251/307, including all ten in both `10006426` and `10006836`. The remaining 56 have neither endpoint; a missing local response is not an upstream failure. No external endpoints were contacted.
+
+The December 22 increment preserves the previous 293 logs and 340 cached rows. It adds the December 19 startup log and the December 22 log with Airbase #10266722, Airport #10267198 and Baltiisk #10267773. The local cache adds three match analyses and 24 player analyses. All three games include the actual local account. Their official reports and replay projections are in the [game API capture](../game-api/README.md).
 
 `snapshot.json.gz` stores portable database rows and extracted match events.
 `manifest.json` records the capture timestamp, compressed SHA-256, original file
@@ -61,6 +63,8 @@ error. Background queries, synchronization, and recording are disabled by defaul
 Deck and recording paths point to the isolated copy. Changes affect only that
 profile; restarting creates a new one.
 
+In **Dev tools → Fixtures → Replay a match**, each run starts with an empty SQLite database and a private log directory. The server appends recorded lobby, match and end events to a log in stages. It prefers the open match when it has both a complete session and a recorded public stream, then falls back to the latest eligible match. The normal watcher, roster queries, report retries and archive use this profile. For the first seven seconds after the match, report requests receive a simulated HTTP 404. Exit to discard the run. The separate Awaiting report switch remains a UI preview.
+
 The `real-data`, `browser-dev`, and `offline-ui` Vitest suites share a closed,
 pre-scan template only within a test run and fixture source. Archive tests read
 the extracted logs into fresh databases. Each writable profile gets its own
@@ -72,7 +76,7 @@ Native directory selection, recording, update installation, and path changes are
 unavailable in browser mode. UI unit tests select the needed records through
 `tests/fixtures/ui.ts`; unconfigured RPC calls fail explicitly.
 
-Development and real-data smoke profiles also seed the [official API and community flag capture](../game-api/README.md). The normal archive entry for #10006426 uses the official report, metadata and a separately verified download projection with 534 positions. The #10006836 entry uses the real time and player of each of its 379 losses when no matching replay download exists. The isolated profile adds #10205642 and #10205196 with the same simulated JamesFlare seat, for a total of 545 games after scanning. Original log and snapshot counts stay unchanged. The [local replay fixture](../replay/README.md) serves only as an independent test oracle.
+Development and real-data smoke profiles also seed the [official API and community flag capture](../game-api/README.md). The normal archive entry for #10006426 uses the official report, metadata and a separately verified download projection with 534 positions. The #10006836 entry uses the real time and player of each of its 379 losses when no matching replay download exists. The isolated profile adds #10205642 and #10205196 with the same simulated JamesFlare seat, for a total of 548 games after scanning. The [local replay fixture](../replay/README.md) serves only as an independent test oracle.
 
 The sibling historical match and analysis captures are also checksum-verified and
 loaded into development and real-data smoke profiles. They supply title and

@@ -274,7 +274,7 @@ describe('official replay timeline RPC', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(await app.invoke('matches.list', {})).toEqual([]);
   });
-  it('uses recorded expiry for browser fixture reads', async () => {
+  it('replays the HTTP response at expiry and refreshes the browser cache', async () => {
     let time = Date.now();
     const clock = vi.spyOn(Date, 'now').mockImplementation(() => time);
     cleanups.push(async () => {
@@ -288,13 +288,14 @@ describe('official replay timeline RPC', () => {
       );
       for (const [now, source] of [
         [expiry - 1, 'cache'],
-        [expiry, 'stale'],
+        [expiry, 'network'],
+        [expiry + 1, 'cache'],
       ] as const) {
         time = now;
-        expect(await service.invoke('matches.timeline', { fid, force: true })).toMatchObject({
+        expect(await service.invoke('matches.timeline', { fid, force: false })).toMatchObject({
           status: 'ready',
           source,
-          updatedAt: raw.at,
+          updatedAt: now < expiry ? raw.at : expiry,
           data: { duration: 2507 },
         });
       }

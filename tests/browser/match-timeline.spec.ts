@@ -15,6 +15,44 @@ async function prepare(page: Page, locale: 'zh' | 'en' = 'zh') {
   });
 }
 
+test('an unresolved recent report stays visible until its original deadline, even without new events', async ({
+  page,
+}) => {
+  const now = new Date('2027-01-01T00:00:00Z');
+  await page.clock.install({ time: now });
+  await page.setViewportSize({ width: 1077, height: 900 });
+  await prepare(page);
+  await page.route('**/__fixtures/rpc', async (route) => {
+    const { method } = route.request().postDataJSON();
+    if (method !== 'matches.list') return route.fallback();
+    const response = await route.fetch();
+    const body = await response.json();
+    const match = body.value.find((row: { fid: string }) => row.fid === '10205642');
+    Object.assign(match, {
+      endedAt: now.getTime() - 540_000,
+      updatedAt: now.getTime(),
+      outcome: 'unknown',
+      winnerTeamId: null,
+      eloBefore: null,
+      eloAfter: null,
+      source: 'log',
+    });
+    body.value = [match];
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto('/#archive');
+  const hide = page.getByRole('switch', { name: '隐藏未知结果' });
+  await expect(hide).toHaveAttribute('aria-checked', 'true');
+  const card = page.locator('.archive-card').filter({ hasText: 'NuclearLenin' });
+  await expect(card.getByTestId('pending-report')).toBeVisible();
+  await expect(card).toContainText('JamesFlare');
+  await page.clock.fastForward(61_000);
+  await expect(card).toHaveCount(0);
+  await hide.click();
+  await expect(card).toBeVisible();
+  await expect(card.getByTestId('pending-report')).toHaveCount(0);
+});
+
 for (const locale of ['zh', 'en'] as const) {
   test(`match detail tab underlines follow the ${locale} label width`, async ({ page }) => {
     await prepare(page, locale);
@@ -101,7 +139,20 @@ for (const width of [1440, 1024, 390]) {
       await root.getByRole('button', { name: '返回原时刻' }).click();
       await expect(active).toContainText('1,345');
       await root.getByTestId('top-contributor').click();
-      await dialog.getByRole('button', { name: '整次部署' }).click();
+      const scopes = dialog.getByRole('tablist', { name: '时间范围' });
+      const interval = scopes.getByRole('tab', { name: '21:33–23:03' });
+      await expect(interval).toHaveAttribute('aria-selected', 'true');
+      await expect(dialog.getByTestId('kill-detail')).toHaveCount(2);
+      await dialog.getByTestId('kill-detail').filter({ hasText: 'T-72AV' }).click();
+      await expect(dialog.locator('h3')).toHaveText('T-72AV');
+      await expect(scopes).toHaveCount(0);
+      await dialog.getByRole('button', { name: '返回上一级' }).click();
+      await interval.press('ArrowRight');
+      await expect(scopes.getByRole('tab', { name: '整次部署' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      await expect(dialog.getByTestId('kill-detail')).toHaveCount(4);
       await dialog.getByRole('button', { name: '在投入与战果中定位' }).click();
       await expect(root.getByTestId('timeline-range')).toContainText('全场');
       const current = root.locator('[data-testid=point-unit][aria-current=true]');
@@ -140,6 +191,62 @@ for (const width of [1440, 1024, 390]) {
     },
   );
 }
+
+test('the kill ledger shares a centered divider and lends space to long unit names', async ({
+  page,
+}) => {
+  const root = await openReplay(page, 1077);
+  const ledger = root.getByTestId('death-records').getByTestId('kill-ledger');
+  const check = async (table: Locator, equal: boolean) => {
+    await expect(table.getByTestId('ledger-columns')).toBeVisible();
+    await expect
+      .poll(() =>
+        table.evaluate((el) => {
+          const header = el.querySelector('[data-testid=ledger-columns]')!;
+          const left = header.firstElementChild!.getBoundingClientRect();
+          const right = header.lastElementChild!.getBoundingClientRect();
+          const aligned = Array.from(el.querySelectorAll('[data-testid=kill-group]')).every(
+            (row) =>
+              Math.abs(row.firstElementChild!.getBoundingClientRect().right - left.right) < 1 &&
+              Math.abs(row.lastElementChild!.getBoundingClientRect().left - right.left) < 1,
+          );
+          const singleLine = Array.from(el.querySelectorAll('strong[title]')).every(
+            (label) =>
+              label.getBoundingClientRect().height <=
+              parseFloat(getComputedStyle(label).lineHeight) + 1,
+          );
+          return {
+            aligned,
+            singleLine,
+            overflow: el.scrollWidth - el.clientWidth,
+            split:
+              Math.abs(left.width - right.width) < 1
+                ? 'equal'
+                : right.width > left.width
+                  ? 'right'
+                  : 'left',
+          };
+        }),
+      )
+      .toEqual({ aligned: true, singleLine: true, overflow: 0, split: equal ? 'equal' : 'right' });
+  };
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  await check(ledger, true);
+  await ledger.getByTestId('kill-attacker').filter({ hasText: 'Airborne' }).first().click();
+  const dialog = page.getByRole('dialog', { name: '单位战果详情' });
+  await check(dialog.getByTestId('kill-ledger'), true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.setViewportSize({ width: 640, height: 900 });
+  await check(ledger, false);
+  await root.getByTestId('ledger-time').click();
+  await check(ledger, false);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(ledger.getByTestId('ledger-key')).toBeVisible();
+  await expect(ledger.getByTestId('ledger-columns')).toBeHidden();
+  await page.setViewportSize({ width: 1077, height: 900 });
+  await check(ledger, true);
+});
 
 test('kill ledger groups an attacker, reverses to chronological order and seeks to a loss', async ({
   page,
@@ -251,6 +358,51 @@ test('preserves panel-specific choices and identifies the same deployment across
   await expect(root.getByTestId('rank-metric').first()).toContainText('8.7×');
   await root.getByTestId('rank-unit').first().click();
   await expect(root.getByTestId('unit-record')).toContainText('8.7×');
+});
+
+test('unit details center below native controls and fit long replay names on either side', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1333, height: 850 });
+  await prepare(page);
+  for (const [fid, netId, attacker, target] of [
+    ['10197041', '24581', 'Chernye Berety RShG', 'CAAT SABER'],
+    ['10006836', '132717', 'Stryker ICV Javelin Trophy', 'Spetsnaz Vympel RMG'],
+    ['10006836', '126549', 'T-72B3AM obr. 16', 'Stryker ICV Javelin Trophy'],
+  ] as const) {
+    await page.goto('/#archive/match/' + fid + '/timeline');
+    await page.evaluate(() => {
+      document.documentElement.dataset.windowControlsOverlay = 'true';
+    });
+    const root = page.getByTestId('replay-analysis');
+    await root.getByTestId('view-life').click();
+    await root.getByRole('searchbox').fill(netId);
+    await root.getByTestId('life-row').filter({ hasText: attacker }).first().click();
+    const dialog = page.getByRole('dialog', { name: '单位战果详情' });
+    await expect(dialog.getByRole('tablist')).toHaveCount(0);
+    const group = dialog.getByTestId('kill-group');
+    await expect(group.getByTestId('kill-attacker')).toContainText(attacker);
+    await expect(
+      group.getByTestId('kill-detail').filter({ hasText: target }).first(),
+    ).toBeVisible();
+    await dialog.evaluate(async (el) => {
+      await document.fonts.ready;
+      await Promise.all(el.getAnimations().map((animation) => animation.finished));
+    });
+    const frame = (await dialog.boundingBox())!;
+    expect(frame.y).toBeGreaterThanOrEqual(48);
+    expect(frame.y + frame.height / 2).toBeCloseTo(425, 0);
+    for (const label of await group.locator('strong[title]').all()) {
+      const lines = await label.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getClientRects().length;
+      });
+      expect(lines, (await label.textContent()) ?? '').toBe(1);
+    }
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+  }
 });
 
 test('a short sortie zooms in place on one match axis and separates delayed kills', async ({

@@ -69,8 +69,8 @@ describe('archived official replay corpus', () => {
         ).toBe(true);
       } else expect(known.length).toBe(0);
     }
-    expect(decoded).toBeGreaterThanOrEqual(11);
-    expect(positioned).toBeGreaterThanOrEqual(2769);
+    expect(decoded).toBeGreaterThanOrEqual(14);
+    expect(positioned).toBeGreaterThanOrEqual(3604);
     const saved = recordedReplay('10006426').data;
     expect(saved.streamOrigin).toBe('download');
     expect(saved.replayDeaths.filter((e) => e.position)).toHaveLength(534);

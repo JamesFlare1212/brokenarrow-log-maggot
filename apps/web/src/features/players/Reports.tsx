@@ -88,7 +88,9 @@ export function ReportView({
             aria-level={3}
             aria-label={report ? `${report.name} #${report.id}` : undefined}
           >
-            {report?.name ?? name ?? <Skeleton className="h-6 w-40" aria-hidden="true" />}
+            {report?.name ?? name ?? (
+              <Skeleton className="h-lh w-40 max-w-full" aria-hidden="true" />
+            )}
           </CardTitle>
           <CardDescription className="report-identity-meta flex flex-wrap gap-y-1 gap-x-3 mt-1">
             <span>#{playerId}</span>

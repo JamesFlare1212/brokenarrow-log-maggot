@@ -77,7 +77,9 @@ function DialogContent({
           '[&:where(.app-dialog)]:[--panel-dialog-radius:calc(var(--radius-panel)+var(--panel-dialog-inset))]',
           '[--toolbar-inset:calc(min(var(--radius-panel),var(--panel-dialog-radius))-var(--control-standard-radius))] [&.panel-dialog]:[--toolbar-inset:--spacing(3.5)]',
           'has-data-[slot=dialog-actions]:[--panel-dialog-radius:calc(var(--control-standard-radius)+var(--panel-dialog-inset))] has-data-[slot=dialog-footer]:[--panel-dialog-radius:calc(var(--control-standard-radius)+var(--panel-dialog-inset))]',
-          'fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 p-(--panel-dialog-inset) text-sm transition-opacity duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards data-closed:zoom-out-95',
+          'top-[calc(50%+var(--window-controls-height)/2)] max-h-[calc(100svh-var(--window-controls-height)-3rem)]',
+          'data-[compact]:top-1/2 data-[compact]:max-h-[calc(100svh-max(3rem,var(--window-controls-height)*2+1rem))]',
+          'fixed left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 p-(--panel-dialog-inset) text-sm transition-opacity duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards data-closed:zoom-out-95',
           variant === 'workspace' &&
             'app-dialog panel-dialog bg-background shadow-2xl [--navigation-gutter:--spacing(2)]',
           className,

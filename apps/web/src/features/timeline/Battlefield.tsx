@@ -24,7 +24,8 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ReplayMap, mapFrameClass } from './ReplayMap';
-import { BrushOutline, mapScale, useMapPointer } from './MapBrush';
+import { BrushOutline, mapScale, snapObjective, useMapPointer } from './MapBrush';
+import { BrushHelp, BrushTools, useBrushEditor, type BrushEditor } from './MapTools';
 import { LossTimes } from './LossTimes';
 import { LossList } from './LossList';
 import {
@@ -35,7 +36,7 @@ import {
   radiusStep,
   selectionLosses,
   type LossArea,
-  type MapSelection,
+  paintSelection,
   type MapPoint,
   density,
   located,
@@ -46,7 +47,7 @@ import {
   type LocatedDeath,
 } from './density';
 import { heatContrast, legendValue } from './scales';
-import { clamp, fmt, ink, matchesFilter, within, type Unit } from './model';
+import { clamp, fmt, teamBackground, matchesFilter, within, type Unit } from './model';
 import { ReplayFilters, NoResults, TeamDot, useTimeline, useWidth } from './presentation';
 
 const distanceLabel = (meters: number) => (meters < 1000 ? meters + ' m' : meters / 1000 + ' km');
@@ -78,13 +79,15 @@ function RadiusControl({
       <Button
         size="xs"
         variant="ghost"
-        className="w-24 tabular-nums"
+        className="w-24 tabular-nums @max-[21rem]/maptools:w-16"
         title={t('timeline.resetRadius')}
         aria-label={label + ' · ' + t('timeline.resetRadius')}
         disabled={disabled}
         onClick={() => adjust(defaultLossRadius - radius)}
       >
-        <span className="text-muted-foreground">{t('timeline.radius')}</span>
+        <span className="text-muted-foreground @max-[21rem]/maptools:hidden">
+          {t('timeline.radius')}
+        </span>
         {distanceLabel(radius)}
       </Button>
       <Button
@@ -136,10 +139,12 @@ function SelectionRing({
   grid,
   area,
   preview = false,
+  erase = false,
 }: {
   grid: Grid;
   area: LossArea;
   preview?: boolean;
+  erase?: boolean;
 }) {
   const { x, y } = grid.project(area.center);
   const r = (mapScale * area.radius) / grid.step;
@@ -168,12 +173,13 @@ function SelectionRing({
       <circle
         r={r}
         data-testid={preview ? undefined : 'map-radius'}
-        stroke="#fff"
+        stroke={erase ? '#ff9588' : '#fff'}
         strokeWidth={preview ? 1.25 : 1.75}
         strokeDasharray={preview ? '4 3' : undefined}
-        fill={preview ? '#ffffff0d' : '#ffffff16'}
+        fill={erase ? '#ff53432b' : preview ? '#ffffff0d' : '#ffffff16'}
         vectorEffect="non-scaling-stroke"
       />
+      {erase && <path d="M-4 0h8" stroke="#ffc1b8" strokeWidth="2" strokeLinecap="round" />}
       {!preview && r > 10 && (
         <>
           <circle r={3.1} stroke="#081423" fill="#fff" strokeWidth={1.4} />
@@ -201,8 +207,7 @@ function LossMap({
   focus,
   hotspots,
   setFocus,
-  setDraft,
-  adjustRadius,
+  editor,
   showPins,
   objectives,
   tracks,
@@ -212,9 +217,8 @@ function LossMap({
   all: LocatedDeath[];
   focus: LossArea;
   hotspots: LossArea[];
-  setFocus: (point: MapPoint, strokes?: MapPoint[][]) => void;
-  setDraft: (area: MapSelection | null) => void;
-  adjustRadius: (delta: number) => void;
+  setFocus: (point: MapPoint) => void;
+  editor: BrushEditor;
   showPins: boolean;
   objectives: boolean;
   tracks: boolean;
@@ -231,17 +235,30 @@ function LossMap({
   const ceiling = !scoped || local ? heat.peak : matchPeak;
   const { columns, rows, project } = grid;
   const [hover, setHover] = useState<MapPoint | null>(null);
-  const center = project(focus.center);
-  const hint = hover && screenWidth >= 440 ? circleLosses(grid, events, hover, focus.radius) : null;
-  const preview = hover && project(hover);
+  const [cursor, setCursor] = useState<MapPoint | null>(null);
+  const [radius] = prefs.mapRadius;
+  const { erase, adjustRadius, base, commit } = editor;
+  const center = project(cursor ?? focus.center);
+  const hintPoint =
+    hover && objectives && !editor.shift
+      ? snapObjective(grid, hover, screenWidth)
+      : (hover ?? cursor);
+  const hint = hintPoint
+    ? circleLosses(grid, erase ? focus.events : events, hintPoint, radius)
+    : null;
+  const preview = hover && hintPoint && project(hintPoint);
   const pointer = useMapPointer({
     grid,
-    focus,
+    base: base!,
+    radius,
+    eraser: editor.eraser,
     objectives,
-    width: screenWidth,
-    setFocus,
-    setDraft,
-    setHover,
+    commit,
+    setDraft: editor.setDraft,
+    setHover(point) {
+      setCursor(null);
+      setHover(point);
+    },
   });
   const resize = useEffectEvent(adjustRadius);
   useEffect(() => {
@@ -281,7 +298,7 @@ function LossMap({
   const size = mapScale,
     width = columns * size,
     height = rows * size;
-  const diameter = (2 * mapScale * focus.radius) / grid.step;
+  const diameter = (2 * mapScale * radius) / grid.step;
   const tipOffset = Math.min(
     (screenWidth * diameter) / (2 * width) + 10,
     (screenWidth * height) / (2 * width) - 40,
@@ -335,6 +352,7 @@ function LossMap({
           height={heat.height}
         />
         <svg
+          ref={editor.surface}
           viewBox={`0 0 ${width} ${height}`}
           className="absolute inset-0 h-full w-full cursor-crosshair touch-none text-[12px] tabular-nums outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           tabIndex={0}
@@ -349,7 +367,7 @@ function LossMap({
             1
           }
           aria-valuetext={
-            (focus.strokes ? t('timeline.brushed') : focus.key) +
+            (cursor ? grid.cell(cursor) : areaName(focus, t)) +
             ' · ' +
             t(focus.strokes ? 'timeline.brushSize' : 'timeline.circleSize', {
               size: distanceLabel(focus.radius * 2),
@@ -359,8 +377,27 @@ function LossMap({
             ' · ' +
             fmt(focus.value)
           }
-          {...pointer}
+          {...pointer.handlers}
           onKeyDown={(e) => {
+            if (pointer.drag.current) {
+              e.preventDefault();
+              e.stopPropagation();
+              if (e.key === 'Escape') pointer.cancel();
+              return;
+            }
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              if (!e.repeat) {
+                commit(
+                  paintSelection(base!, {
+                    points: [hintPoint ?? focus.center],
+                    radius,
+                    erase: erase || e.altKey,
+                  }),
+                );
+              }
+              return;
+            }
             if (e.ctrlKey || e.metaKey || e.altKey) return;
             if (e.key === '+' || e.key === '=' || e.key === '-') {
               e.preventDefault();
@@ -371,6 +408,7 @@ function LossMap({
             if (e.key === 'Home' || e.key === 'End') {
               e.preventDefault();
               setHover(null);
+              setCursor(null);
               setFocus(hotspots[e.key === 'Home' ? 0 : hotspots.length - 1]!.center);
               return;
             }
@@ -386,9 +424,12 @@ function LossMap({
             e.preventDefault();
             setHover(null);
             const step = (e.shiftKey ? 25 : 100) / grid.step;
-            setFocus(
-              grid.unproject(center.x + direction[0] * step, center.y + direction[1] * step),
+            const point = grid.unproject(
+              center.x + direction[0] * step,
+              center.y + direction[1] * step,
             );
+            if (focus.strokes || erase || cursor) setCursor(point);
+            else setFocus(point);
           }}
         >
           <defs>
@@ -411,7 +452,9 @@ function LossMap({
             />
           )}
           <g
-            style={{ paintOrder: 'stroke', stroke: '#0d192d', strokeWidth: 2.1 }}
+            paintOrder="stroke"
+            stroke="#0d192d"
+            strokeWidth={2.1}
             fill="#f2f6fd"
             opacity=".92"
             textAnchor="middle"
@@ -440,16 +483,12 @@ function LossMap({
           </g>
           {showPins && <LossMarkers grid={grid} events={events} />}
           {focus.strokes ? (
-            <BrushOutline
-              grid={grid}
-              area={focus}
-              diameter={diameter}
-              ratio={width / screenWidth}
-            />
+            <BrushOutline grid={grid} area={focus} ratio={width / screenWidth} />
           ) : (
             <SelectionRing grid={grid} area={focus} />
           )}
-          {hint && <SelectionRing grid={grid} area={hint} preview />}
+          {hint && <SelectionRing grid={grid} area={hint} preview erase={erase} />}
+          {editor.draft && erase && <SelectionRing grid={grid} area={focus} preview erase />}
           {objectives &&
             grid.objectives.map((o) => {
               const { x, y } = project(o);
@@ -485,7 +524,7 @@ function LossMap({
                     fontWeight="700"
                     stroke={compact ? '#09111e' : 'none'}
                     strokeWidth="2.5"
-                    style={{ paintOrder: 'stroke' }}
+                    paintOrder="stroke"
                     fill={snapped && !compact ? '#101d2e' : '#f4f7fd'}
                   >
                     {o.name}
@@ -499,7 +538,8 @@ function LossMap({
             transform={`translate(${36 * sizeRatio} ${height - 15 * sizeRatio})`}
             fill="#fff"
             stroke="#09111e"
-            style={{ paintOrder: 'stroke', strokeWidth: 2.5 }}
+            paintOrder="stroke"
+            strokeWidth={2.5}
           >
             <path
               data-testid="map-scale-bar"
@@ -508,7 +548,7 @@ function LossMap({
               stroke="#fff"
               strokeWidth="1.6"
               vectorEffect="non-scaling-stroke"
-              style={{ filter: 'drop-shadow(0 1px 1px #09111e)' }}
+              className="drop-shadow-[0_1px_1px_#09111e]"
             />
             <text
               data-testid="map-scale-label"
@@ -519,7 +559,7 @@ function LossMap({
               fontWeight="600"
               strokeWidth={2.5 * sizeRatio}
             >
-              {distanceLabel(2 * focus.radius)}
+              {distanceLabel(2 * radius)}
             </text>
           </g>
           {focus.events
@@ -539,7 +579,7 @@ function LossMap({
               );
             })}
         </svg>
-        {hint && preview && (
+        {hint && preview && screenWidth >= 360 && (
           <div
             data-testid="map-hover"
             className={cn(
@@ -555,15 +595,14 @@ function LossMap({
                   : 'translate(-50%,' + tipOffset + 'px)',
             }}
           >
-            <strong>{hint.key}</strong>· {fmt(hint.value)} ·{' '}
+            <strong>{erase ? t('timeline.mapErase') : hint.key}</strong>· {fmt(hint.value)} ·{' '}
             {t('timeline.units', { count: hint.events.length })}
           </div>
         )}
       </div>
       <div
-        className="flex flex-wrap items-start justify-between gap-2 text-xs text-muted-foreground"
+        className="flex flex-wrap items-start justify-between gap-2 text-xs text-muted-foreground aria-hidden:invisible"
         aria-hidden={!heatOn}
-        style={{ visibility: heatOn ? 'visible' : 'hidden' }}
       >
         <span>
           {t(local ? 'timeline.localPeak' : 'timeline.smoothScale')} · {t('timeline.' + scale)}
@@ -616,6 +655,12 @@ function PendingMap({ grid }: { grid: Grid }) {
   );
 }
 
+function areaName(area: LossArea, t: ReturnType<typeof useTimeline>['t']) {
+  if (!area.strokes) return area.key;
+  if (area.strokes.length) return t('timeline.brushed');
+  return t(area.full ? 'timeline.mapFull' : 'timeline.mapEmpty');
+}
+
 function CircleSummary({ area, reference }: { area: LossArea; reference?: string }) {
   const { t } = useTimeline();
   return (
@@ -623,7 +668,7 @@ function CircleSummary({ area, reference }: { area: LossArea; reference?: string
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <h3 className="inline-flex items-center gap-1.5 font-semibold">
           <Crosshair className="size-4 text-primary" />
-          {area.strokes ? t('timeline.brushed') : area.key}
+          {areaName(area, t)}
           {reference && ' · ' + reference}
         </h3>
         <span className="text-xs text-muted-foreground">
@@ -670,13 +715,13 @@ function PendingAreas({ radius }: { radius: number }) {
         </h3>
         <p className="text-xs text-muted-foreground">{t('timeline.rawSum', { size })}</p>
         <div>
-          {[85, 73, 65, 59, 44].map((w) => (
+          {['w-[85%]', 'w-[73%]', 'w-[65%]', 'w-[59%]', 'w-[44%]'].map((w) => (
             <div
               key={w}
               className="grid h-9 grid-cols-[2rem_minmax(0,1fr)_3.8rem] items-center gap-2 px-2"
             >
               <Skeleton className="h-3 w-5" />
-              <Skeleton className="h-2" style={{ width: w + '%' }} />
+              <Skeleton className={cn('h-2', w)} />
               <Skeleton className="h-3 w-10 justify-self-end" />
             </div>
           ))}
@@ -712,20 +757,8 @@ function PendingAreas({ radius }: { radius: number }) {
 }
 
 export function Battlefield({ pending, onRetry }: { pending: boolean; onRetry?: () => void }) {
-  const {
-    data,
-    index,
-    filter,
-    range,
-    selected,
-    setSelected,
-    t,
-    openUnit,
-    prefs,
-    mapScope,
-    setView,
-    setRange,
-  } = useTimeline();
+  const { data, index, filter, range, selected, t, openUnit, prefs, mapScope, setView, setRange } =
+    useTimeline();
   const all = useMemo(() => index.events.filter(located), [index]);
   const grid = useMemo(() => battlefieldGrid(data, all), [data, all]);
   const filtered = useMemo(
@@ -739,7 +772,7 @@ export function Battlefield({ pending, onRetry }: { pending: boolean; onRetry?: 
     [index, filter, range, mapScope],
   );
   const events = useMemo(() => filtered.filter(located), [filtered]);
-  const [radius, setRadius] = prefs.mapRadius;
+  const [radius] = prefs.mapRadius;
   const size = distanceLabel(radius * 2);
   const maximum = clamp(
     Math.floor((grid.columns * grid.step * 0.4) / radiusStep) * radiusStep,
@@ -747,7 +780,6 @@ export function Battlefield({ pending, onRetry }: { pending: boolean; onRetry?: 
     3000,
   );
   const hotspots = useMemo(() => lossHotspots(grid, events, radius), [grid, events, radius]);
-  const [area, setArea] = mapScope ? prefs.scopedArea : prefs.area;
   const [tracks, setTracks] = prefs.tracks;
   const [details, setDetails] = useState(false);
   const [showPins, setShowPins] = prefs.mapPins;
@@ -758,24 +790,15 @@ export function Battlefield({ pending, onRetry }: { pending: boolean; onRetry?: 
     mode === 'time' || (!waiting && (!all.length || (!events.length && !!filtered.length)));
   const [objectives, setObjectives] = prefs.objectives;
   const [expanded, setExpanded] = prefs.mapExpanded;
-  const [draft, setDraft] = useState<MapSelection | null>(null);
-  const target = draft ?? area;
   const selectedPoint = events.find((e) => e.victimId === selected)?.position;
+  const automaticCenter = selectedPoint ?? hotspots[0]?.center;
+  const editor = useBrushEditor(automaticCenter, maximum);
+  const { target, draft, adjustRadius } = editor;
   const current = useMemo(() => {
-    if (!events.length) return undefined;
-    if (target) return selectionLosses(grid, events, target, radius);
-    if (selectedPoint) return circleLosses(grid, events, selectedPoint, radius);
-    return hotspots[0];
-  }, [target, selectedPoint, grid, events, hotspots, radius]);
-  const adjustRadius = (delta: number) => {
-    if (!current || delta === 0) return;
-    if (!target && !selectedPoint) setArea({ center: current.center });
-    setRadius((r) => clamp(r + delta, radiusStep, maximum));
-  };
-  const setFocus = (center: MapPoint, strokes?: MapPoint[][]) => {
-    setArea({ center, strokes });
-    setSelected(null);
-  };
+    if (!events.length || !target) return undefined;
+    return selectionLosses(grid, events, target, target.radius ?? radius);
+  }, [target, grid, events, radius]);
+  const setFocus = (center: MapPoint) => editor.commit({ center, radius });
   const nearest =
     current &&
     !current.strokes &&
@@ -785,7 +808,7 @@ export function Battlefield({ pending, onRetry }: { pending: boolean; onRetry?: 
         name: point.name,
         distance: Math.hypot(point.x - current.center.x, point.z - current.center.z),
       }))
-      .filter((o) => o.distance <= radius)
+      .filter((o) => o.distance <= current.radius)
       .sort((a, b) => a.distance - b.distance)[0];
   const reference = nearest
     ? t(nearest.distance === 0 ? 'timeline.atObjective' : 'timeline.near', { point: nearest.name })
@@ -806,20 +829,27 @@ export function Battlefield({ pending, onRetry }: { pending: boolean; onRetry?: 
       </Button>
     </div>
   );
-  const automaticCenter = selectedPoint ?? hotspots[0]?.center;
+  const history = mapScope ? prefs.scopedArea : prefs.area;
   const openLoss = useCallback(
     (unit: Unit) => {
       setDetails(false);
-      if (!area && automaticCenter) setArea({ center: automaticCenter });
+      if (!history.current && automaticCenter)
+        history.replace({ center: automaticCenter, radius, automatic: true });
       openUnit(unit);
     },
-    [area, automaticCenter, setArea, openUnit],
+    [history, automaticCenter, radius, openUnit],
   );
   const losses =
     current &&
     (current.events.length === 0 ? (
       <p className="flex min-h-20 h-full items-center justify-center text-center text-sm text-muted-foreground">
-        {t(current.strokes ? 'timeline.emptyBrush' : 'timeline.emptyCircle')}
+        {t(
+          editor.disabled.clear && !draft
+            ? 'timeline.startBrush'
+            : current.strokes
+              ? 'timeline.emptyBrush'
+              : 'timeline.emptyCircle',
+        )}
       </p>
     ) : (
       <LossList
@@ -906,7 +936,10 @@ export function Battlefield({ pending, onRetry }: { pending: boolean; onRetry?: 
         <NoResults message={t('timeline.noLocated')} />
       ) : (
         <div className="grid min-w-0 items-start gap-3.5 @[53rem]/replay:grid-cols-[minmax(0,1fr)_minmax(18rem,31%)]">
-          <Card className="min-w-0 gap-3 px-5 py-4 @max-[34rem]/replay:px-3">
+          <Card
+            className="min-w-0 gap-3 px-5 py-4 @max-[34rem]/replay:px-3"
+            onKeyDown={editor.onKeyDown}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="inline-flex flex-wrap items-center gap-2 text-base font-semibold">
                 <Compass className="size-4" />
@@ -916,6 +949,7 @@ export function Battlefield({ pending, onRetry }: { pending: boolean; onRetry?: 
                     ? t('timeline.downloaded')
                     : t('timeline.mapTitle')}
                 </span>
+                <BrushHelp />
               </h3>
               <span className="text-xs tabular-nums text-muted-foreground">
                 {waiting ? (
@@ -978,24 +1012,18 @@ export function Battlefield({ pending, onRetry }: { pending: boolean; onRetry?: 
                   </Button>
                 )}
               </div>
-              <div className="ml-auto flex items-center justify-between gap-2 @max-[35rem]/maptools:w-full">
+              <div className="ml-auto flex flex-wrap items-center justify-between gap-1.5 @max-[44rem]/maptools:w-full">
+                <BrushTools editor={editor} />
                 <span
-                  className="hidden items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground @[40rem]/maptools:inline-flex @max-[35rem]/maptools:inline-flex @max-[17rem]/maptools:hidden"
+                  className="hidden items-center gap-1.5 px-1 text-xs whitespace-nowrap text-muted-foreground @[56rem]/maptools:inline-flex @[32rem]/maptools:@max-[44rem]/maptools:inline-flex"
                   title={t('timeline.circleKeys')}
                 >
                   <Crosshair className="size-3.5" />
-                  {nearest && nearest.distance === 0 ? (
-                    t('timeline.snapped', { point: nearest.name })
-                  ) : (
-                    <>
-                      <span className="@[47rem]/maptools:hidden">
-                        {t(current?.strokes ? 'timeline.clickReset' : 'timeline.dragPaint')}
-                      </span>
-                      <span className="hidden @[47rem]/maptools:inline">
-                        {t(current?.strokes ? 'timeline.brushHint' : 'timeline.circleHint')}
-                      </span>
-                    </>
-                  )}
+                  {editor.erase
+                    ? t('timeline.eraseHint')
+                    : nearest && nearest.distance === 0
+                      ? t('timeline.snapped', { point: nearest.name })
+                      : t('timeline.brushHint')}
                 </span>
                 <RadiusControl
                   radius={radius}
@@ -1020,8 +1048,10 @@ export function Battlefield({ pending, onRetry }: { pending: boolean; onRetry?: 
                   <strong className="inline-flex shrink-0 items-center gap-1.5 text-xs">
                     <Crosshair className="size-3.5" />
                     {current.strokes
-                      ? t('timeline.brushSize', { size })
-                      : current.key + ' · ' + t('timeline.circleSize', { size })}
+                      ? areaName(current, t)
+                      : current.key +
+                        ' · ' +
+                        t('timeline.circleSize', { size: distanceLabel(current.radius * 2) })}
                   </strong>
                   <span className="inline-flex items-center gap-1.5 text-xs tabular-nums">
                     {t('timeline.units', { count: current.events.length })} ·{' '}
@@ -1049,8 +1079,7 @@ export function Battlefield({ pending, onRetry }: { pending: boolean; onRetry?: 
                   focus={current}
                   hotspots={hotspots}
                   setFocus={setFocus}
-                  setDraft={setDraft}
-                  adjustRadius={adjustRadius}
+                  editor={editor}
                   showPins={showPins}
                   objectives={objectives}
                 />
@@ -1109,9 +1138,9 @@ export function Battlefield({ pending, onRetry }: { pending: boolean; onRetry?: 
                         {[cell.alpha, cell.bravo].map((n, i) => (
                           <span
                             key={i}
+                            className={teamBackground(i)}
                             style={{
                               width: (100 * n) / Math.max(hotspots[0]!.value, 1) + '%',
-                              background: ink(i),
                             }}
                           />
                         ))}

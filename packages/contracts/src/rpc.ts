@@ -170,6 +170,18 @@ export const rpcSchemas = {
   'updates.install': empty,
   'updates.openDownload': empty,
   'app.bootstrap': empty,
+  'dev.playback': z.discriminatedUnion('action', [
+    z.object({ action: z.literal('start'), id: z.string().uuid(), fid: id.optional() }).strict(),
+    z.object({ action: z.enum(['advance', 'stop']), id: z.string().uuid() }).strict(),
+    z
+      .object({
+        action: z.literal('invoke'),
+        id: z.string().uuid(),
+        method: z.string().max(64),
+        input: z.unknown(),
+      })
+      .strict(),
+  ]),
   'config.update': configPatchSchema,
   'cache.stats': empty,
   'cache.clear': z.object({ mode: z.enum(['expired', 'all']) }).strict(),
@@ -233,6 +245,7 @@ export interface RpcOutputs {
   'updates.install': import('./updates').UpdateState;
   'updates.openDownload': null;
   'app.bootstrap': Bootstrap;
+  'dev.playback': unknown;
   'config.update': PublicConfig;
   'cache.stats': import('./cache').CacheStats;
   'cache.clear': { removed: number; stats: import('./cache').CacheStats };
@@ -299,7 +312,7 @@ export type AppEvent = (
   | { type: 'decks'; alert: DeckSwitchAlert | null }
   | { type: 'health'; health: ApiHealth }
   | { type: 'error'; message: string }
-) & { revision: number };
+) & { revision: number; playbackId?: string };
 export const windowThemeColorsSchema = z
   .object({
     background: z.string().regex(/^#[\da-f]{6}$/i),

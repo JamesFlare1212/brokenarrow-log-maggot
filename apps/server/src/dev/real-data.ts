@@ -7,6 +7,8 @@ import { Database } from '../storage/database';
 import { seedRecordedMatchCaches } from './match-fixtures';
 import { seedOfflineFixtureCaches } from './offline-fixtures';
 import { seedGameFixtures } from './game-fixtures';
+import { playbackSamples } from './session-playback';
+import { createHttpArchive } from './http-replay';
 
 export const REAL_DATA_TABLES = [
   'players',
@@ -184,8 +186,20 @@ export async function prepareRealData(
       else {
         seedRealData(db, data, directories.logDir);
         await seedRecordedMatchCaches(db, resolve(fixtureDirectory, '../batrace/history'));
-        await seedOfflineFixtureCaches(db, resolve(fixtureDirectory, '../batrace/offline'));
-        await seedGameFixtures(db, resolve(fixtureDirectory, '../game-api'));
+        const archive = createHttpArchive(db);
+        await seedOfflineFixtureCaches(
+          db,
+          resolve(fixtureDirectory, '../batrace/offline'),
+          undefined,
+          archive,
+        );
+        const available = await seedGameFixtures(
+          db,
+          resolve(fixtureDirectory, '../game-api'),
+          archive,
+        );
+        db.setState('fixtureHttpVersion', 1);
+        db.setState('fixtureSessions', playbackSamples(data.logs, available));
       }
     } finally {
       db.close();

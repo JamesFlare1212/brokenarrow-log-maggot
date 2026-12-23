@@ -47,20 +47,35 @@ afterEach(async () => {
 describe('captured local real data', () => {
   it('extends the October capture without changing any original rows, log events or parser evidence', () => {
     expect(manifest.source).toEqual({
-      logFiles: 293,
-      logBytes: 465493559,
+      logFiles: 295,
+      logBytes: 465694466,
       databaseMatches: 13,
       databasePlayers: 600,
     });
     expect(manifest.expected).toEqual({
-      sessions: 544,
-      uniqueFids: 214,
+      sessions: 547,
+      uniqueFids: 217,
       withoutFid: 329,
-      logMatches: 543,
-      seededMatches: 543,
+      logMatches: 546,
+      seededMatches: 546,
     });
-    expect(data.tables.api_cache).toHaveLength(340);
-    const added = data.tables.api_cache!.slice(101);
+    expect(data.tables.api_cache).toHaveLength(367);
+    const latest = data.tables.api_cache!.slice(340);
+    expect(
+      latest.filter((row) => String(row.key).startsWith('amatch:')).map((row) => row.key),
+    ).toEqual(['amatch:10266722', 'amatch:10267198', 'amatch:10267773']);
+    expect(latest.filter((row) => String(row.key).startsWith('analysis:'))).toHaveLength(24);
+    expect(
+      hash(
+        JSON.stringify({
+          ...data,
+          capturedAt: 1796520925474,
+          tables: { ...data.tables, api_cache: data.tables.api_cache!.slice(0, 340) },
+          logs: data.logs.slice(0, 293),
+        }),
+      ),
+    ).toBe('07f6d0b7411a39edc1f7d86f9640fbd4d6591026971140c2f5dce1b01962fe9e');
+    const added = data.tables.api_cache!.slice(101, 340);
     for (const [prefix, count] of [
       ['analysis:', 206],
       ['info:', 23],
@@ -72,11 +87,12 @@ describe('captured local real data', () => {
         JSON.stringify({
           ...data,
           capturedAt: 1796516496260,
+          logs: data.logs.slice(0, 293),
           tables: { ...data.tables, api_cache: data.tables.api_cache!.slice(0, 101) },
         }),
       ),
     ).toBe('22a246142e4832b2f79ae1e02a5132026c864f9d851b1f4989ea445b94139298');
-    expect(hash(JSON.stringify(manifest.files))).toBe(
+    expect(hash(JSON.stringify(manifest.files.slice(0, 293)))).toBe(
       '2188db154305d4c230208e19e6dfbc0e527ea35fac34ae5d372b3e150d7078a3',
     );
     expect(
@@ -92,7 +108,7 @@ describe('captured local real data', () => {
     expect(hash(JSON.stringify(manifest.files.slice(0, 272)))).toBe(
       '3c6ce1ea22510f996e51872d729cc533c9b4da95599576ba423eb381b2f0d265',
     );
-    expect(data.logs.at(-1)?.path).toBe('Gamelog__2026_12_04__19_20.log');
+    expect(data.logs.at(-1)?.path).toBe('Gamelog__2026_12_22__10_00.log');
   });
 
   it('preserves the latest small rosters, game without points, and estimated duration as recorded', () => {
@@ -360,8 +376,8 @@ describe('captured local real data', () => {
         decksDir: join(profile, 'Decks'),
         replaySaveDir: join(profile, 'recordings'),
       });
-      expect(db.matches()).toHaveLength(manifest.source.databaseMatches + 3);
-      for (const id of ['10205642', '10205196']) {
+      expect(db.matches()).toHaveLength(manifest.source.databaseMatches + 6);
+      for (const id of ['10267773', '10267198', '10266722', '10205642', '10205196']) {
         expect(db.match(id, '75402')).toMatchObject({
           localPlayerId: '75402',
           localPersona: 'JamesFlare',

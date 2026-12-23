@@ -37,7 +37,7 @@ export interface DataResult {
 }
 export interface HttpPort {
   fetch: typeof fetch;
-  offline?: boolean | 'fixture-cache';
+  offline?: boolean | 'fixture-cache' | 'fixture-replay' | 'live-replay';
 }
 export class OfflineCacheMiss extends Error {
   constructor() {
@@ -86,10 +86,13 @@ export class BatraceClient {
     return this.now();
   }
   get offline(): boolean {
-    return !!this.http.offline;
+    return !!this.http.offline && this.http.offline !== 'live-replay';
   }
   get fixtureCache(): boolean {
-    return this.http.offline === 'fixture-cache';
+    return this.http.offline === 'fixture-cache' || this.http.offline === 'fixture-replay';
+  }
+  get replaying(): boolean {
+    return this.http.offline === 'fixture-replay' || this.http.offline === 'live-replay';
   }
   onResult(listener: (check: ApiHealthCheck) => void): () => void {
     this.resultListeners.add(listener);
@@ -110,7 +113,7 @@ export class BatraceClient {
     options: RequestOptions = {},
   ): Promise<DataResult> {
     this.lifetime.signal.throwIfAborted();
-    if (this.http.offline) {
+    if (this.http.offline && !this.replaying) {
       const hit = this.db.cache(key, true, this.now());
       if (!hit) {
         const failure = this.db.state<Record<string, { message: string; status?: number }>>(
@@ -161,7 +164,9 @@ export class BatraceClient {
     for (let attempt = 0; attempt < attemptsLimit; attempt++) {
       try {
         signal.throwIfAborted();
-        const offset = Math.floor(this.random() * (this.settings.requestOffsetMs + 1));
+        const offset = this.replaying
+          ? 0
+          : Math.floor(this.random() * (this.settings.requestOffsetMs + 1));
         if (offset) await this.wait(offset, signal);
         signal.throwIfAborted();
         const run = async () => {
@@ -234,7 +239,11 @@ export class BatraceClient {
             return {
               value:
                 options.decode && bytes
-                  ? await options.decode(bytes)
+                  ? this.replaying &&
+                    response.headers.get('content-type') ===
+                      'application/vnd.ba.replay-projection+json'
+                    ? JSON.parse(bytes.toString())
+                    : await options.decode(bytes)
                   : options.parse
                     ? options.parse(raw)
                     : (JSON.parse(raw) as unknown),
@@ -260,13 +269,20 @@ export class BatraceClient {
         options.signal?.throwIfAborted();
         const at = this.now();
         this.report({ path, ok: true, ms: at - startedAt!, status: result.status }, options);
-        if (!options.health) this.db.saveCache(key, result.value, ttl, at);
+        if (!options.health) this.db.saveCache(key, result.value, ttl, at, !this.fixtureCache);
         return { value: result.value, source: 'network', at, attempts, status: result.status };
       } catch (error) {
         last = error;
         if (this.lifetime.signal.aborted || options.signal?.aborted) throw error;
         const e = object(error);
-        if (e.invalidResponse || e.status === 404 || e.status === 401 || e.status === 403) break;
+        if (
+          error instanceof OfflineCacheMiss ||
+          e.invalidResponse ||
+          e.status === 404 ||
+          e.status === 401 ||
+          e.status === 403
+        )
+          break;
         if (attempt + 1 < attemptsLimit)
           await this.wait(Math.max(this.settings.retryDelayMs, Number(e.retryAfter) || 0), signal);
       }
@@ -284,7 +300,7 @@ export class BatraceClient {
         return { ...result, attempts: attempts + (result.attempts ?? 0) };
       } catch (error) {
         if (this.lifetime.signal.aborted || options.signal?.aborted) throw error;
-        last = error;
+        if (!(error instanceof OfflineCacheMiss)) last = error;
         attempts += Number(object(error).attempts) || 0;
       }
     }

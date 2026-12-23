@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/field';
 import { Slider } from '@/components/ui/slider';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { ThemePreviewCircle, previewColorsFor } from './ThemePreviewCircle';
+import { ThemePreviewCircle } from './ThemePreviewCircle';
 import { ThemeWireframe } from './ThemeWireframe';
 import { SettingsSection } from './SettingsSection';
 
@@ -67,15 +67,13 @@ export function AppearanceSettings({
                     panes={
                       mode === 'system'
                         ? [
-                            { clip: 'left', colors: previewColorsFor(lightTheme, 'light') },
-                            { clip: 'right', colors: previewColorsFor(darkTheme, 'dark') },
+                            { clip: 'left', scheme: lightTheme, mode: 'light' },
+                            { clip: 'right', scheme: darkTheme, mode: 'dark' },
                           ]
                         : [
                             {
-                              colors: previewColorsFor(
-                                mode === 'light' ? lightTheme : darkTheme,
-                                mode,
-                              ),
+                              scheme: mode === 'light' ? lightTheme : darkTheme,
+                              mode,
                             },
                           ]
                     }
@@ -142,12 +140,12 @@ export function AppearanceSettings({
                         >
                           <ToggleGroupItem
                             value={mode}
-                            className="appearance-theme-swatch relative flex-none transition-shadow duration-(--motion-fast) ease-(--ease-out) [&[aria-pressed='true']]:shadow-[inset_0_0_0_2px_var(--appearance-selection)] size-[68px] min-w-0 p-1 appearance-max-28:size-14"
+                            className="appearance-theme-swatch relative flex-none transition-shadow duration-(--motion-fast) ease-(--ease-out) [&[aria-pressed='true']]:shadow-[inset_0_0_0_2px_var(--ring)] size-[68px] min-w-0 p-1 appearance-max-28:size-14"
                             aria-label={`${label} · ${t('themeMode.' + mode)}`}
                           >
                             <ThemePreviewCircle
                               className="appearance-max-28:size-11"
-                              colors={previewColorsFor(color, mode)}
+                              scheme={color}
                               mode={mode}
                             />
                             <span

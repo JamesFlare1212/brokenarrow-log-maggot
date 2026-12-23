@@ -95,7 +95,7 @@ for (const touch of [false, true]) {
       await surface(top, 27);
       await top.click();
       const dialog = page.getByRole('dialog');
-      await expectPanelHeader(dialog, page.viewportSize()!.width);
+      await expectPanelHeader(dialog, page.viewportSize()!.width, 10);
       await expect(dialog.locator('[data-slot=dialog-header] button')).toHaveCount(1);
       await expect(dialog.locator('.dialog-body [data-slot=card]')).toHaveCount(0);
       await surface(dialog.getByTestId('net-equation'), 18);

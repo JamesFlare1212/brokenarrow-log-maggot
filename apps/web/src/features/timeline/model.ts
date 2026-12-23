@@ -1,6 +1,7 @@
 import type { TimelineData, TimelineDeath, TimelinePoint, TimelineSortie } from '@ba/contracts';
 
 export type View = 'overview' | 'life' | 'scatter' | 'settlement' | 'map';
+export type ReplayTarget = number | { unitId: string; view: View };
 export type TimeRange = { start: number; end: number; openStart?: boolean };
 export type Unit = TimelineSortie;
 export type Death = TimelineDeath & { victim: Unit; killer: Unit | null };
@@ -8,6 +9,8 @@ export type Side = 'both' | '0' | '1';
 export type UnitFilter = { side: Side; player: string; search: string };
 export const noFilter: UnitFilter = { side: 'both', player: '', search: '' };
 export const teamName = (team: number) => (team === 0 ? 'Alpha' : 'Bravo');
+export const teamText = (team: number) => (team === 0 ? 'text-alpha' : 'text-bravo');
+export const teamBackground = (team: number) => (team === 0 ? 'bg-alpha' : 'bg-bravo');
 export const ink = (team: number) => (team === 0 ? 'var(--alpha)' : 'var(--bravo)');
 export const clock = (second: number) => {
   const s = Math.max(0, Math.floor(second));

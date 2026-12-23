@@ -1,9 +1,11 @@
 import type { Match, MatchTimelineResult, PlayerProfile } from '@ba/contracts';
 import {
   array,
+  awaitingMatchReport,
   object,
   text,
   normalizeMatch,
+  normalizePlayer,
   playersFromData,
   winnerFromAnalysis,
   determineOutcome,
@@ -17,6 +19,7 @@ import type { Database } from '../storage/database';
 import type { BatraceClient } from '../network/client';
 import { TraceService } from './traces';
 import { GameApi } from '../network/game-api';
+import { gameRoutes } from '../network/game-routes';
 import { ReplayTimelineService } from '../replays/timeline';
 import type { Analyzer } from './analyzer';
 export class TrackerService {
@@ -45,7 +48,7 @@ export class TrackerService {
             now: match.updatedAt,
           })
         : match;
-      return this.withAwards(complete, raw);
+      return this.withAwards(recorded ? this.withCachedSupply(complete) : complete, raw);
     });
   }
   private cachedReport(fid: string) {
@@ -80,10 +83,42 @@ export class TrackerService {
       scoreLabelRule: SCORE_LABEL_RULE,
     };
   }
+  private withCachedSupply(match: Match): Match {
+    return this.withReplaySupply(match, this.supplySource(match)?.value);
+  }
+  private supplySource(match: Match) {
+    if (
+      !match.fid ||
+      !/^[1-9]\d{0,31}$/.test(match.fid) ||
+      !match.players.some((p) => p.supplyProvided == null || p.supplyFromAllies == null)
+    )
+      return undefined;
+    return this.db.cache(gameRoutes.meta(match.fid).key, true);
+  }
+  private withReplaySupply(match: Match, value: unknown): Match {
+    if (!value) return match;
+    const meta = object(value);
+    if (text(meta.id) !== match.fid) return match;
+    const roster = object(object(object(meta.details).FightStatistic).Data);
+    const players = match.players.map((p) => {
+      const record = object(roster[p.id]);
+      if (text(record.Id) !== p.id) return p;
+      const stats = normalizePlayer(record, p.id);
+      if (stats.teamId !== p.teamId) return p;
+      return {
+        ...p,
+        supplyProvided: p.supplyProvided ?? stats.supplyProvided,
+        supplyFromAllies: p.supplyFromAllies ?? stats.supplyFromAllies,
+        supplyDestroyed: p.supplyDestroyed ?? stats.supplyDestroyed,
+        supplyPoints: p.supplyPoints ?? stats.supplyPoints,
+      };
+    });
+    return { ...match, players };
+  }
   localDetail(id: string): Match {
     const match = this.db.match(id);
     if (!match) throw new Error('Local match not found');
-    return this.withAwards(match);
+    return this.withAwards(this.withCachedSupply(match));
   }
   timeline(fid: string, force = false, includeStream = false): Promise<MatchTimelineResult> {
     return this.replays.timeline(fid, force, includeStream);
@@ -92,6 +127,7 @@ export class TrackerService {
     fid: string,
     force = false,
     intent: 'lookup' | 'restore' = 'lookup',
+    onReport?: () => void,
   ): Promise<Match> {
     const previous = this.db.match(fid);
     if (previous?.mode === 'pve') return this.withAwards(previous);
@@ -101,7 +137,7 @@ export class TrackerService {
     } catch (error) {
       if (!force && previous)
         return {
-          ...this.withAwards(previous),
+          ...this.withAwards(this.withCachedSupply(previous)),
           warning: error instanceof Error ? error.message : String(error),
         };
       throw error;
@@ -133,6 +169,8 @@ export class TrackerService {
         now: result.at,
       },
     );
+    if (previous && awaitingMatchReport(previous) && match.outcome === 'unknown')
+      match.endedAt = previous.endedAt;
     let analysis: unknown;
     if (
       !this.client.offline &&
@@ -140,6 +178,10 @@ export class TrackerService {
       ((match.endedAt !== null && match.durationSec) ||
         (match.mode === 'custom' && match.outcome === 'unknown'))
     ) {
+      if (onReport) {
+        this.db.saveMatch(match);
+        onReport();
+      }
       try {
         analysis = (await this.client.analysisMatch(fid, force)).value;
         if (match.mode === 'custom' && match.outcome === 'unknown') {
@@ -149,7 +191,12 @@ export class TrackerService {
         }
       } catch {}
     }
-    match = this.withAwards(match, result.value, analysis);
+    const source = this.supplySource(match);
+    const supply =
+      source === null && this.client.fixtureCache && this.client.replaying
+        ? await this.game.meta(fid).catch(() => null)
+        : source;
+    match = this.withAwards(this.withReplaySupply(match, supply?.value), result.value, analysis);
     if (result.source === 'stale')
       return { ...match, warning: 'Cached match data; BATrace is unavailable' };
     if (!this.client.offline) {
@@ -236,7 +283,9 @@ export class TrackerService {
     if (result.stale || this.db.state<string | null>('activeAccountId', null) !== id) return;
     const pending = this.db
       .matches()
-      .filter((m) => m.fid && m.mode !== 'pve' && m.outcome === 'unknown')
+      .filter(
+        (m) => m.fid && m.mode !== 'pve' && m.outcome === 'unknown' && !awaitingMatchReport(m),
+      )
       .slice(0, 20);
     this.db.transaction(() => {
       for (const match of result.matches) this.db.saveMatch(match);
