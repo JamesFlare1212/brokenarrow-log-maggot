@@ -1,11 +1,11 @@
+import { useTeamColors } from '@/lib/team-colors';
 import type { Match, MatchPlayer, MatchTitle, TeamId } from '@ba/contracts';
 import { cn } from '@/lib/utils';
 import { chartMarkShapeClasses } from '@/lib/surfaces';
 import { useI18n } from '@/hooks/useI18n';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TeamDot as SideDot } from '../timeline/presentation';
 import { MatchAwards } from './MatchAwards';
-import { teamBackground } from '../timeline/model';
 
 export type ReviewData = {
   match: Match;
@@ -59,6 +59,7 @@ export function Bar({
   team?: number;
   muted?: boolean;
 }) {
+  const { teamBackground } = useTeamColors();
   return (
     <span
       className={cn(
@@ -71,6 +72,7 @@ export function Bar({
   );
 }
 export function NetBar({ amount, max, team }: { amount: number; max: number; team?: number }) {
+  const { teamBackground } = useTeamColors();
   return (
     <span
       className={cn(
@@ -103,20 +105,20 @@ export function Options<T extends string>({
 }) {
   const { t } = useI18n();
   return (
-    <ToggleGroup
-      variant="filter"
-      value={[value]}
-      deselectable={false}
-      aria-label={label}
-      onValueChange={([v]) => {
-        if (v) onChange(v as T);
+    <Tabs
+      value={value}
+      onValueChange={(v) => {
+        if (options.includes(v as T)) onChange(v as T);
       }}
+      className="min-w-0 max-w-full"
     >
-      {options.map((k) => (
-        <ToggleGroupItem key={k} value={k} className="text-xs">
-          {t(k)}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
+      <TabsList aria-label={label} className="max-w-full">
+        {options.map((k) => (
+          <TabsTrigger key={k} value={k} className="text-xs">
+            {t(k)}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
   );
 }

@@ -8,9 +8,15 @@ the loss heatmap are sourced from JohnJinHM/BAX, revision
 f1aca730d7646dd027421289a11034a2172761b0, public/replay-maps.
 https://github.com/JohnJinHM/BAX/blob/f1aca730d7646dd027421289a11034a2172761b0/NOTICE.md
 
-The locally compiled unit and equipment catalog is derived from the
-published data export of JohnJinHM/BA-Units, game version 1.3.0.
-https://github.com/JohnJinHM/BA-Units/tree/97c654cff94f037fe6a13f0dc807b5fe4e86bcf9/output
+The local unit and equipment catalogs and historical differences are
+compiled from the versioned BA-Units fork.
+The index identifies each original JohnJinHM/BA-Units export, the BAX
+catalog and the corresponding game announcements.
+https://github.com/JamesFlare1212/BA-Units/blob/71a69a2886badfd2078e798aba639a5925398044/versions/index.json
+
+Option IDs, owning units and prices were also checked against the
+JohnJinHM/BAX catalog for game version 1.5.0.1.
+https://github.com/JohnJinHM/BAX/blob/f1aca730d7646dd027421289a11034a2172761b0/crates/bax-core/src/unit-catalog/1.5.0.1.json
 
 BA Icons 2.0.0 by JamesFlare1212 provides hand-drawn SVGs for units,
 weapons, ammunition, attributes, interface controls and flags based

@@ -8,8 +8,9 @@ import type {
   TimelineSortie,
 } from '@ba/contracts';
 import { catalogUnit, resolveLoadout } from '../units';
+import { gameDataVersion } from '../units/versions';
 import { mapName, modeFromScenario } from '../matches';
-import { object, team, text } from '../values';
+import { object, team, text, replayVersion } from '../values';
 import { buildMoments, buildSeries } from './insights';
 
 export { buildSeries };
@@ -39,8 +40,9 @@ export function buildReplayTimeline(
   unitNames: ReadonlyMap<string, string> = new Map(),
   streamStatus: StreamAvailability = 'unavailable',
   ground: ReadonlySet<string> = new Set(),
+  summaryVersion?: string,
 ): TimelineBuildResult {
-  const records = readReplayRecords(raw, stream, unitNames, streamStatus, ground);
+  const records = readReplayRecords(raw, stream, unitNames, streamStatus, ground, summaryVersion);
   if (records.status !== 'ready') return records;
   const { sorties, replayDeaths, duration } = records.data;
   const { frames, points } = buildSeries(sorties, duration);
@@ -66,6 +68,7 @@ function readReplayRecords(
   unitNames: ReadonlyMap<string, string> = new Map(),
   streamStatus: StreamAvailability = 'unavailable',
   ground: ReadonlySet<string> = new Set(),
+  summaryVersion?: string,
 ):
   | Extract<TimelineBuildResult, { status: 'unavailable' }>
   | {
@@ -123,6 +126,11 @@ function readReplayRecords(
   }
 
   const players: TimelinePlayer[] = [];
+  const versions = new Set(
+    [replayVersion(replay, fid), replayVersion(stream, fid), summaryVersion].filter(Boolean),
+  );
+  const clientVersion = versions.size === 1 ? [...versions][0] : undefined;
+  const dataVersion = gameDataVersion(clientVersion, stream?.serverBuild);
   const optionDetails: NonNullable<TimelineData['optionDetails']> = {};
   const sorties: TimelineSortie[] = [];
   const byNetId = new Map<string, TimelineSortie>();
@@ -184,7 +192,7 @@ function readReplayRecords(
       const options = Array.isArray(info.Options)
         ? info.Options.map(identifier).filter((x): x is string => x !== null)
         : [];
-      const loadout = resolveLoadout(unitId, options, optionDetails);
+      const loadout = resolveLoadout(unitId, options, optionDetails, dataVersion);
       const sortie: TimelineSortie = {
         id: `${id}:${netId}`,
         netId,
@@ -248,7 +256,7 @@ function readReplayRecords(
       point.ageSeconds <= 5
         ? point
         : null;
-    const type = catalogUnit(victim.unitId)?.type;
+    const type = catalogUnit(victim.unitId, dataVersion)?.type;
     const track =
       position && (type === 4 || type === 2 || (!type && ground.has(victim.unitId)))
         ? stream?.tracks?.[victim.netId]
@@ -274,6 +282,9 @@ function readReplayRecords(
     data: {
       fid,
       mapId,
+      ...(clientVersion && { clientVersion }),
+      ...(dataVersion && { dataVersion }),
+      ...(stream?.serverBuild && { serverBuild: stream.serverBuild }),
       optionDetails,
       mapName: mapName(mapId),
       ranked: numeric(stats.Type) === 0,

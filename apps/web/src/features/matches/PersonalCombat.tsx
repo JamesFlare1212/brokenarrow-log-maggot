@@ -1,3 +1,4 @@
+import { useTeamColors } from '@/lib/team-colors';
 import { useState } from 'react';
 import type { MatchPlayer, TimelineData } from '@ba/contracts';
 import { ArrowRight, Zap } from 'lucide-react';
@@ -20,6 +21,7 @@ export function PersonalCombat({
   events: Death[];
   onSeek: (second: number) => void;
 }) {
+  const { teamText } = useTeamColors();
   const { t } = useI18n();
   const mine = events.filter(
     (e) => e.killer?.playerId === player.id || e.victim.playerId === player.id,
@@ -62,10 +64,10 @@ export function PersonalCombat({
         <div className="flex justify-between items-center gap-2 flex-wrap">
           <h3 className="font-semibold text-base">{t('review.cumulative')}</h3>
           <div className="flex gap-3 items-center text-xs">
-            <span className="text-alpha">
+            <span className={teamText(player.teamId!)}>
               {t('timeline.killValue')} <b>{fmt(current.d)}</b>
             </span>
-            <span className="text-bravo">
+            <span className={teamText(1 - player.teamId!)}>
               {t('timeline.lossValue')} <b>{fmt(current.l)}</b>
             </span>
             <span>{clock(time)}</span>
@@ -147,7 +149,7 @@ export function PersonalCombat({
             ))}
             <path d={`M${x(time)} 6V185`} stroke="currentColor" strokeDasharray="4 4" />
             {(['d', 'l'] as const).map((k) => (
-              <g key={k} className={k === 'd' ? 'text-alpha' : 'text-bravo'}>
+              <g key={k} className={teamText(k === 'd' ? player.teamId! : 1 - player.teamId!)}>
                 <path
                   strokeWidth="2"
                   d={`M48 185${points.map((p) => `H${x(p.s)}V${y(p[k])}`).join('')}H${width - 20}`}
@@ -168,7 +170,7 @@ export function PersonalCombat({
         </div>
         {peak && (
           <div className="border-t pt-2 flex items-center gap-2 text-[13px] flex-wrap">
-            <Zap className="text-bravo size-4" />
+            <Zap className="text-warning size-4" />
             <span className="text-muted-foreground">
               {clock(peak.start)}–{clock(peak.end)}
             </span>

@@ -293,7 +293,7 @@ export class Application {
       },
       'matches.detail': async ({ fid, force }) => {
         if (!force && this.pendingReports?.has(fid)) return this.tracker.localDetail(fid);
-        const match = await this.tracker.detail(fid, force);
+        const match = await this.tracker.detail(fid, force, 'open');
         this.event({ type: 'matches' });
         return match;
       },

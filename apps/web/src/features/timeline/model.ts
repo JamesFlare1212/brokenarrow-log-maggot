@@ -9,9 +9,6 @@ export type Side = 'both' | '0' | '1';
 export type UnitFilter = { side: Side; player: string; search: string };
 export const noFilter: UnitFilter = { side: 'both', player: '', search: '' };
 export const teamName = (team: number) => (team === 0 ? 'Alpha' : 'Bravo');
-export const teamText = (team: number) => (team === 0 ? 'text-alpha' : 'text-bravo');
-export const teamBackground = (team: number) => (team === 0 ? 'bg-alpha' : 'bg-bravo');
-export const ink = (team: number) => (team === 0 ? 'var(--alpha)' : 'var(--bravo)');
 export const clock = (second: number) => {
   const s = Math.max(0, Math.floor(second));
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;

@@ -1,9 +1,6 @@
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
-import {
-  segmentedControlClasses,
-  contentShapeClasses,
-  inheritedShapeClasses,
-} from '@/lib/surfaces';
+import { contentShapeClasses, inheritedShapeClasses } from '@/lib/surfaces';
 import { ArrowRight, ChevronRight, CornerDownRight } from 'lucide-react';
 import { useI18n } from '@/hooks/useI18n';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -22,29 +19,21 @@ export function LedgerOrder({
 }) {
   const { t } = useI18n();
   return (
-    <div
-      role="group"
-      aria-label={t('timeline.ledgerOrder')}
-      className={cn(segmentedControlClasses, 'inline-flex')}
-    >
-      {(['unit', 'time'] as const).map((order) => {
-        const active = grouped === (order === 'unit');
-        return (
-          <Button
+    <Tabs value={grouped ? 'unit' : 'time'} onValueChange={(v) => onGroup?.(v === 'unit')}>
+      <TabsList aria-label={t('timeline.ledgerOrder')}>
+        {(['unit', 'time'] as const).map((order) => (
+          <TabsTrigger
             key={order}
-            size="sm"
+            value={order}
             data-testid={'ledger-' + order}
-            aria-pressed={active}
-            variant={active ? 'secondary' : 'ghost'}
-            className="h-6 px-2 text-xs"
             disabled={!onGroup}
-            onClick={() => onGroup?.(order === 'unit')}
+            className="text-xs"
           >
             {t(order === 'unit' ? 'timeline.byAttacker' : 'timeline.byTime')}
-          </Button>
-        );
-      })}
-    </div>
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
   );
 }
 
@@ -135,12 +124,9 @@ export const ledgerGroupClass =
   'grid min-w-0 items-start gap-y-1 @[31rem]/ledger:col-span-full @[31rem]/ledger:grid-cols-subgrid';
 export const attackerClass = cn(
   contentShapeClasses,
-  'flex min-h-14 min-w-0 w-full items-center justify-between gap-2 bg-striker/[.055] px-2 py-2 text-left @[44rem]/ledger:px-3',
+  'flex min-h-14 min-w-0 w-full items-center justify-between gap-2 px-2 py-2 text-left @[44rem]/ledger:px-3',
 );
-export const targetRowClass = cn(
-  contentShapeClasses,
-  'flex min-h-14 min-w-0 gap-1 bg-target/[.045]',
-);
+export const targetRowClass = cn(contentShapeClasses, 'flex min-h-14 min-w-0 gap-1');
 export const targetClass = cn(
   inheritedShapeClasses,
   'flex min-w-0 flex-1 items-center gap-2 py-2 pl-1 text-left focus-visible:outline-ring @[31rem]/ledger:pl-2 @[44rem]/ledger:gap-3 @[44rem]/ledger:pl-3',
@@ -156,9 +142,9 @@ export function LedgerColumns() {
         data-testid="ledger-key"
         className="flex items-center gap-2 px-2 text-xs text-muted-foreground @[31rem]/ledger:hidden"
       >
-        <span className="font-medium text-striker">{t('timeline.attacker')}</span>
+        <span className="font-medium">{t('timeline.attacker')}</span>
         <ArrowRight className="size-3.5" />
-        <span className="font-medium text-target">{t('timeline.victim')}</span>
+        <span className="font-medium">{t('timeline.victim')}</span>
         <span className="ml-auto">
           {t('timeline.cost')} · {t('timeline.time')}
         </span>
@@ -168,13 +154,13 @@ export function LedgerColumns() {
         className="col-span-full hidden grid-cols-subgrid items-center text-xs text-muted-foreground @[31rem]/ledger:grid"
       >
         <span className="flex items-center justify-between px-2 @[44rem]/ledger:px-3">
-          <b className="font-medium text-striker">{t('timeline.attacker')}</b>
+          <b className="font-medium">{t('timeline.attacker')}</b>
           {t('timeline.cost')}
         </span>
         <span />
         <span className="flex items-center gap-2 px-2 @[44rem]/ledger:gap-3 @[44rem]/ledger:px-3">
           <span className={lossColumnClass}>{t('timeline.loss')}</span>
-          <b className="font-medium text-target">{t('timeline.victim')}</b>
+          <b className="font-medium">{t('timeline.victim')}</b>
           <span className="ml-auto">{t('timeline.time')}</span>
         </span>
       </div>
@@ -207,7 +193,7 @@ export function LedgerLoading() {
           <LedgerColumns />
           {Array.from({ length: 6 }, (_, index) => (
             <div className={ledgerGroupClass} key={index}>
-              <div className={attackerClass}>
+              <div className={cn(attackerClass, 'bg-muted/40')}>
                 <IdentitySlot />
                 <Skeleton className="h-3.5 w-12 shrink-0" />
               </div>
@@ -216,7 +202,7 @@ export function LedgerLoading() {
               </span>
               <div className="relative grid min-w-0 pl-4 @[31rem]/ledger:pl-0">
                 <CornerDownRight className="absolute top-5 left-0 size-3.5 text-muted-foreground @[31rem]/ledger:hidden" />
-                <div className={cn(targetRowClass, 'items-center')}>
+                <div className={cn(targetRowClass, 'items-center bg-muted/40')}>
                   <div className={targetClass}>
                     <span className={lossColumnClass}>
                       <Skeleton className="h-3.5 w-12" />

@@ -5,6 +5,11 @@ export type LogEvent =
   | { type: 'session'; session: Session }
   | { type: 'started' | 'ended' | 'metadata'; match: Match; recovering: boolean }
   | { type: 'reset'; generation: number };
+export function logGameVersion(line: string) {
+  return /^(?:Version: |Log: BrokenArrow v\.)(\d{1,5}(?:\.\d{1,5}){2,3}(?:\.[a-zA-Z][\w-]{0,30})?)$/.exec(
+    line,
+  )?.[1];
+}
 function freshSession(generation: number): Session {
   return {
     generation,
@@ -26,6 +31,7 @@ export class LogParser {
   private source = '';
   private lineNumber = 0;
   private loggedAt: number | null = null;
+  private clientVersion?: string;
   private currentRecovered = false;
   private connection = '';
   private connections = new Map<string, string>();
@@ -44,6 +50,7 @@ export class LogParser {
     this.source = source;
     this.lineNumber = 0;
     this.loggedAt = null;
+    this.clientVersion = undefined;
     this.currentRecovered = false;
     this.connection = '';
     this.connections.clear();
@@ -112,6 +119,7 @@ export class LogParser {
           : randomUUID(),
       match = emptyMatch('local:' + id, this.time(recovering));
     match.sessionId = id;
+    if (this.clientVersion) match.clientVersion = this.clientVersion;
     match.map = map;
     match.mapId = mapId(map);
     match.scenario = scenario;
@@ -153,6 +161,11 @@ export class LogParser {
   }
   private line(line: string, recovering: boolean): void {
     line = line.replace(/^\uFEFF/, '');
+    const version = logGameVersion(line);
+    if (version) {
+      this.clientVersion = version;
+      return;
+    }
     let m: RegExpExecArray | null;
     if ((m = /^\[(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})\.(\d{3})\]$/.exec(line))) {
       const date = new Date(

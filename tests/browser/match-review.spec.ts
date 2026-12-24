@@ -12,7 +12,9 @@ test('match reviews start on the specified pages, use recorded awards, and open 
   });
   await page.goto('/#archive/match/10267773');
   const primary = page.getByTestId('match-detail-views');
-  const secondary = page.getByTestId('review-tabs');
+  const secondary = page
+    .getByTestId('review-tabs')
+    .getByRole('tablist', { name: /^(双方对照|个人复盘|交战关系)$/ });
   const open = (name: string) => primary.getByRole('tab', { name, exact: true }).click();
   const select = (name: string) => secondary.getByRole('tab', { name, exact: true }).click();
   const current = () => secondary.locator('[role="tab"][aria-selected="true"]');
@@ -71,14 +73,12 @@ test('match reviews start on the specified pages, use recorded awards, and open 
   await inspect(firstGroup.getByTestId('timeline-target').first(), 'CV-22B Osprey');
   await expect(current()).toHaveText('交战矩阵');
   await exchanges.getByTestId('ledger-time').click();
-  await expect(exchanges.getByTestId('kill-attacker')).toHaveCount(4);
-  await exchanges.getByRole('button', { name: '查看全部 23 条交战' }).click();
+  await expect(exchanges.getByTestId('kill-attacker')).toHaveCount(23);
   await expect(exchanges.getByTestId('timeline-death-row')).toHaveCount(23);
-  await exchanges.getByRole('button', { name: '收起', exact: true }).click();
-  await expect(exchanges.getByTestId('timeline-death-row')).toHaveCount(4);
+  await expect(exchanges.getByTestId('kill-ledger').locator('[aria-expanded]')).toHaveCount(0);
   await matrix.locator('[data-pair="5"]').press('ArrowRight');
   await expect(matrix.locator('[data-pair="6"]')).toHaveAttribute('aria-pressed', 'true');
-  await matrix.getByRole('button', { name: '击杀价值', exact: true }).click();
+  await matrix.getByRole('tab', { name: '击杀价值', exact: true }).click();
   await expect(matrix.locator('[data-pair="6"]')).toHaveText('590');
   await select('战果分布');
   await expect(page.getByTestId('review-distribution').locator('svg [role="button"]')).toHaveCount(
@@ -161,7 +161,7 @@ test('matchup cells use the visible legend for gains, losses and neutral results
   const losses = colors.slice(0, 6).reverse();
   const gains = colors.slice(6);
   for (const metric of ['净战果', '击杀价值', '损失价值']) {
-    await matrix.getByRole('button', { name: metric, exact: true }).click();
+    await matrix.getByRole('tab', { name: metric, exact: true }).click();
     const scale = await palette();
     expect(scale).toEqual(metric === '净战果' ? colors : metric === '击杀价值' ? gains : losses);
     const cells = await matrix

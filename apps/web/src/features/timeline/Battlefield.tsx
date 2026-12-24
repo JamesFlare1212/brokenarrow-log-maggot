@@ -1,3 +1,4 @@
+import { useTeamColors } from '@/lib/team-colors';
 import { cn } from '@/lib/utils';
 import {
   segmentedControlClasses,
@@ -47,7 +48,7 @@ import {
   type LocatedDeath,
 } from './density';
 import { heatContrast, legendValue } from './scales';
-import { clamp, fmt, teamBackground, matchesFilter, within, type Unit } from './model';
+import { clamp, fmt, matchesFilter, within, type Unit } from './model';
 import { ReplayFilters, NoResults, TeamDot, useTimeline, useWidth } from './presentation';
 
 const distanceLabel = (meters: number) => (meters < 1000 ? meters + ' m' : meters / 1000 + ' km');
@@ -110,6 +111,7 @@ const LossMarkers = memo(function LossMarkers({
   grid: Grid;
   events: LocatedDeath[];
 }) {
+  const { localTeam } = useTeamColors();
   return (
     <g
       data-testid="loss-markers"
@@ -126,7 +128,7 @@ const LossMarkers = memo(function LossMarkers({
             cx={mapScale * x}
             cy={mapScale * y}
             r={1.4 + Math.sqrt(e.victim.cost) / 10}
-            fill={e.victim.team === 0 ? '#a2dbff' : '#ffd4ab'}
+            fill={e.victim.team === localTeam ? '#a2dbff' : '#ffacae'}
             opacity=".85"
           />
         );
@@ -757,6 +759,7 @@ function PendingAreas({ radius }: { radius: number }) {
 }
 
 export function Battlefield({ pending, onRetry }: { pending: boolean; onRetry?: () => void }) {
+  const { teamBackground } = useTeamColors();
   const { data, index, filter, range, selected, t, openUnit, prefs, mapScope, setView, setRange } =
     useTimeline();
   const all = useMemo(() => index.events.filter(located), [index]);

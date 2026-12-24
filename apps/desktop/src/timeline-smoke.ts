@@ -87,7 +87,7 @@ export async function verifyMatchTimeline(window: BrowserWindow) {
       await new Promise(r=>requestAnimationFrame(r));
       const page=document.querySelector('.match-detail-page');
       const topbar=document.querySelector('.topbar').getBoundingClientRect();
-      const tabs=root.querySelectorAll('[role="tab"]');
+      const tabs=root.querySelectorAll('[data-testid="timeline-views"] [role="tab"]');
       return {
         containerResponsive:tabs.length===5 && !!root.querySelector('[data-testid="force-chart"]'),
         minimumWidthContained:root.scrollWidth<=root.clientWidth+1 && page.scrollWidth<=page.clientWidth+1,

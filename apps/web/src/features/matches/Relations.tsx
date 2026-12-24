@@ -1,3 +1,4 @@
+import { useTeamColors } from '@/lib/team-colors';
 import { useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { MatchPlayer } from '@ba/contracts';
@@ -7,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Empty } from '@/components/ui';
 import { cn } from '@/lib/utils';
-import { axis, fmt, signed, teamText } from '../timeline/model';
+import { axis, fmt, signed } from '../timeline/model';
 import { TeamDot, useWidth } from '../timeline/presentation';
 import { metricValue, playerMetric, sortPlayers, total, type MatchMetric } from './detail-model';
 import {
@@ -35,6 +36,7 @@ export function Relations({
 }
 
 function Distribution(props: PlayerReviewData) {
+  const { teamText } = useTeamColors();
   const { t } = useI18n();
   const { player, match, players: sorted, setPlayer, onPlayer } = props;
   const { ref, width } = useWidth();

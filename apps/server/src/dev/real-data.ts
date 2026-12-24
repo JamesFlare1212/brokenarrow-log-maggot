@@ -61,6 +61,7 @@ export function realMatchFacts(matches: Iterable<Match>): string {
   return JSON.stringify(
     [...matches].map((match) => ({
       fid: match.fid,
+      clientVersion: match.clientVersion,
       map: match.map,
       scenario: match.scenario,
       mode: match.mode,

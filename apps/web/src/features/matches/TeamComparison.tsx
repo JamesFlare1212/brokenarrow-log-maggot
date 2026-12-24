@@ -1,3 +1,4 @@
+import { useTeamColors } from '@/lib/team-colors';
 import type { Match } from '@ba/contracts';
 import { formatMetric, teamLabel } from '@ba/shared';
 import { Swords, Truck, Crosshair } from 'lucide-react';
@@ -14,7 +15,6 @@ import {
   type MatchMetricGroup,
   type MatchMetric,
 } from './detail-model';
-import { teamText } from '../timeline/model';
 import { Bar, TeamDot } from './ReviewParts';
 
 const metrics: Record<MatchMetricGroup, MatchMetric[]> = {
@@ -31,6 +31,7 @@ export function TeamComparison({
   group: MatchMetricGroup;
   loading: boolean;
 }) {
+  const { teamText } = useTeamColors();
   const { t } = useI18n();
   const teams = matchTeams(match).slice(0, 2);
   const value = (i: number, k: MatchMetric) => total(teams[i]!.players, k);

@@ -1,3 +1,4 @@
+import { useTeamColors } from '@/lib/team-colors';
 import { useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ChevronDown,
@@ -38,8 +39,6 @@ import {
   noFilter,
   scopedUnits,
   teamName,
-  teamBackground,
-  teamText,
   matchesFilter,
   tradePoints,
   clusterBounds,
@@ -300,6 +299,7 @@ export function useTimeline() {
 }
 
 export function TeamDot({ team }: { team: number }) {
+  const { teamBackground } = useTeamColors();
   return (
     <span
       aria-hidden="true"
@@ -321,9 +321,10 @@ export function UnitName({
   secondary?: boolean;
   showTeam?: boolean;
 }) {
+  const { teamText } = useTeamColors();
   return (
     <span className="@container/identity flex min-w-0 flex-1 items-center [contain-intrinsic-inline-size:10rem] gap-2 text-left">
-      <span className={cn('inline-flex shrink-0', showTeam && teamText(unit.team))}>
+      <span className={cn('inline-flex shrink-0', teamText(unit.team))}>
         <UnitSilhouette unit={unit} className="h-auto w-8 @max-[8rem]/identity:w-6" />
       </span>
       <span className="grid min-w-0 gap-0.5">
@@ -415,6 +416,7 @@ export function PlayerMenu({
   className?: string;
   allowAll?: boolean;
 }) {
+  const { teamText } = useTeamColors();
   const { t } = useI18n();
   const ordered = [...players].sort((a, b) => a.team - b.team);
   const items: [string, string][] = ordered.map((p) => [p.id, p.name.trim() || '#' + p.id]);

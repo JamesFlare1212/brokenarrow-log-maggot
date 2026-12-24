@@ -4,7 +4,16 @@ import type {
   StreamAvailability,
   TimelineUnitClass,
 } from '@ba/contracts';
-import { array, buildReplayTimeline, object, text, unitClass, catalogUnit } from '@ba/shared';
+import {
+  array,
+  buildReplayTimeline,
+  object,
+  text,
+  unitClass,
+  catalogUnit,
+  replayVersion,
+  gameDataVersion,
+} from '@ba/shared';
 import { projectConfig } from '../config';
 import { OfflineCacheMiss, type DataResult } from '../network/client';
 import { GameApi } from '../network/game-api';
@@ -132,13 +141,20 @@ export class ReplayTimelineService {
       };
     }
     const replay = object(input);
+    const version =
+      replayVersion(this.db.cache(gameRoutes.replay(fid).key, true)?.value, fid) ??
+      previous?.clientVersion;
+    const dataVersion = gameDataVersion(
+      replayVersion(input, fid) ?? archive?.clientVersion ?? version,
+      archive?.serverBuild,
+    );
     const missing = array(object(replay.details ?? replay.Details).UnitInfos).some(
-      (info) => !catalogUnit(text(object(info).UnitId)),
+      (info) => !catalogUnit(text(object(info).UnitId), dataVersion),
     );
     const { names, ground, classes } = missing
       ? await this.catalog()
       : { names: undefined, ground: undefined, classes: undefined };
-    const data = buildReplayTimeline(input, archive, names, spatial.status, ground);
+    const data = buildReplayTimeline(input, archive, names, spatial.status, ground, version);
     for (const unit of data.data?.sorties ?? []) {
       const kind = !unit.unitClass && classes?.get(unit.unitId);
       if (kind) unit.unitClass = kind;

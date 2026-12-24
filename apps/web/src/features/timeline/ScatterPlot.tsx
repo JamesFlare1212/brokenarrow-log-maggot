@@ -1,9 +1,10 @@
+import { useTeamColors } from '@/lib/team-colors';
 import { cn } from '@/lib/utils';
 import { controlShapeClasses, glassOverlaySurfaceClasses } from '@/lib/surfaces';
 import { ChevronRight } from 'lucide-react';
 import { useId, useState } from 'react';
 import { TeamDot, useTimeline, useWidth } from './presentation';
-import { clamp, fmt, ink, tradeRatio, unitState, type TradePoint } from './model';
+import { clamp, fmt, tradeRatio, unitState, type TradePoint } from './model';
 import { valueScale, netScale } from './scales';
 
 export function PointTeams({ point }: { point: TradePoint }) {
@@ -86,6 +87,7 @@ export function Scatter({
   only: boolean;
   onNearby: (keys: string[]) => void;
 }) {
+  const { ink } = useTeamColors();
   const { t, openUnit, selected, prefs, scale } = useTimeline(),
     { ref, width } = useWidth();
   const compact = width < 480;

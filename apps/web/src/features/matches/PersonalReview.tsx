@@ -1,3 +1,4 @@
+import { useTeamColors } from '@/lib/team-colors';
 import { useState, type ReactNode } from 'react';
 import type { MatchPlayer } from '@ba/contracts';
 import { formatMetric, formatDelta, teamLabel } from '@ba/shared';
@@ -8,7 +9,6 @@ import { Empty } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/hooks/useI18n';
 import { detailShapeClasses } from '@/lib/surfaces';
-import { teamText, teamBackground } from '../timeline/model';
 import {
   metricValue,
   matchMetricLabels,
@@ -124,6 +124,7 @@ function Contribution({
   match,
   setPlayer,
 }: PlayerReviewData & { team: MatchPlayer[] }) {
+  const { teamText, teamBackground } = useTeamColors();
   const { t } = useI18n();
   const [base, setBase] = useState('review.mean');
   const mates = team.filter((p) => p.id !== player.id);

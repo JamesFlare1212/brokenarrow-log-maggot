@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { rpcSchemas } from '@ba/contracts';
-import { emptyMatch } from '@ba/shared';
+import { emptyMatch, buildReplayTimeline, replayVersion } from '@ba/shared';
 import { Application } from '../apps/server/src/app';
 import { createBrowserProfile } from './fixtures/real-profile';
 import { Database } from '../apps/server/src/storage/database';
@@ -42,6 +42,28 @@ const summary = responses.get('official:replay:' + fid)!.value as Record<string,
 const metaKey = 'official:meta:' + fid;
 const endpoint = 'https://api.brokenarrowgame.tech/replay/' + fid;
 describe('official replay timeline RPC', () => {
+  it('retains exact patch tags and separates a previous price table from recorded costs', () => {
+    expect(replayVersion(summary, fid)).toBe('1.5.0.1');
+    expect(replayVersion(summary, '10267773')).toBeUndefined();
+    const known = buildReplayTimeline({ ...(raw.value as object), clientVersion: '1.5.0.1' }).data!;
+    expect(known.optionDetails?.['1907']?.cost).toBe(70);
+    const newer = buildReplayTimeline({ ...(raw.value as object), clientVersion: '1.5.0.2' }).data!;
+    expect(newer.clientVersion).toBe('1.5.0.2');
+    expect(newer.dataVersion).toBe('1.5.0.1');
+    expect(newer.optionDetails?.['1907']?.cost).toBe(70);
+    expect(newer.sorties.map((s) => s.cost)).toEqual(known.sorties.map((s) => s.cost));
+    const conflict = buildReplayTimeline(
+      { ...(raw.value as object), clientVersion: '1.3.0' },
+      { ...stream!, clientVersion: '1.5.0.1' },
+    ).data!;
+    expect(conflict.optionDetails?.['1907']?.cost).toBeNull();
+    expect(conflict.clientVersion).toBeUndefined();
+    const wrongBuild = buildReplayTimeline(
+      { ...(raw.value as object), clientVersion: '1.5.0.1' },
+      { ...stream!, serverBuild: '01.12.2026 10:22:45' },
+    ).data!;
+    expect(wrongBuild.optionDetails?.['1907']?.cost).toBeNull();
+  });
   it('validates input, defaults to a lazy metadata request and never accepts a custom host', () => {
     expect(rpcSchemas['matches.timeline'].parse({ fid })).toEqual({ fid, force: false });
     expect(rpcSchemas['matches.timeline'].parse({ fid, includeStream: true })).toEqual({

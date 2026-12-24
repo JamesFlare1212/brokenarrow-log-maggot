@@ -1,10 +1,11 @@
+import { useTeamColors } from '@/lib/team-colors';
 import { cn } from '@/lib/utils';
 import { contributorClass } from './OverviewLayout';
 import { ArrowUpRight, ChevronRight, Focus, X, ChevronLeft } from 'lucide-react';
 import type { TimelineMoment } from '@ba/contracts';
 import { Button } from '@/components/ui/button';
 import { TeamDot, useTimeline, RangeText } from './presentation';
-import { fmt, teamText, roi, teamName, within, signed, valueFlow, type Unit } from './model';
+import { fmt, roi, teamName, within, signed, valueFlow, type Unit } from './model';
 
 export function Insight({
   moment,
@@ -17,6 +18,7 @@ export function Insight({
   onClear: () => void;
   onStep: (step: number) => void;
 }) {
+  const { teamText } = useTeamColors();
   const { t, data, locale } = useTimeline();
   const flow =
     moment.kind === 'turn'

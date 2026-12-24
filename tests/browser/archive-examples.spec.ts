@@ -1,5 +1,35 @@
 import { expect, test } from '@playwright/test';
 
+test('archive versions show the actual patch and explain fallback without opening the match', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1077, height: 1312 });
+  await page.goto('/#archive');
+  const card = page
+    .locator('.archive-card')
+    .filter({ has: page.locator('[data-match-open="10267773"]') });
+  const version = card.getByRole('button', { name: '游戏版本 v1.5.0.2' });
+  await expect(version).toHaveAttribute('data-variant', 'warning');
+  await expect(version).toHaveText('v1.5.0.2');
+  await version.hover();
+  await expect(page.getByRole('tooltip')).toContainText('已回退到 v1.5.0.1');
+  await version.click();
+  await expect(page.getByRole('dialog')).toContainText('本地缺少该版本');
+  await expect(page).toHaveURL(/#archive$/);
+  await page.keyboard.press('Escape');
+  await version.focus();
+  await expect(version).toBeFocused();
+  await expect(card.locator('.archive-card-time')).toContainText('24:16');
+  await expect(page.locator('.archive-card-time').getByTitle('游戏版本').first()).toHaveText(
+    'v1.5.0.1',
+  );
+  for (const width of [768, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(version).toBeVisible();
+    expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+});
+
 test('local replays and the two public samples open through ordinary archive cards as JamesFlare', async ({
   page,
 }) => {

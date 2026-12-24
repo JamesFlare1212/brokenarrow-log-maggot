@@ -10,6 +10,14 @@ export function array(value: unknown): unknown[] {
 export function text(value: unknown, fallback = ''): string {
   return typeof value === 'string' || typeof value === 'number' ? String(value) : fallback;
 }
+export function replayVersion(value: unknown, fid: string) {
+  const raw = object(value);
+  if (text(raw.id ?? raw.Id ?? raw.fid) !== fid) return;
+  const version = raw.clientVersion ?? raw.ClientVersion;
+  return typeof version === 'string' && /^\d{1,5}(?:\.\d{1,5}){2,3}$/.test(version)
+    ? version
+    : undefined;
+}
 export function number(value: unknown): Metric {
   if (value == null || value === '' || typeof value === 'boolean') return null;
   const n = Number(value);

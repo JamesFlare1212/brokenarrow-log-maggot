@@ -14,7 +14,14 @@ describe('production replay UI', () => {
         <TimelineView data={data} />
       </LocaleContext.Provider>,
     );
-    expect(screen.getAllByRole('tab')).toHaveLength(5);
+    expect(within(screen.getByTestId('timeline-views')).getAllByRole('tab')).toHaveLength(5);
+    expect(
+      within(
+        screen.getByRole('tablist', {
+          name: locale === 'zh' ? '击毁记录排列方式' : 'Kill log order',
+        }),
+      ).getAllByRole('tab'),
+    ).toHaveLength(2);
     expect(screen.getByTestId('swing-driver').textContent).toContain('1,985');
     expect(screen.getByTestId('swing-driver').textContent).toContain('90%');
     expect(screen.getByTestId('selected-moment').textContent).toContain('1,345');
@@ -113,10 +120,7 @@ describe('production replay UI', () => {
     expect(ledger.getAllByTestId('kill-attacker')).toHaveLength(1);
     expect(ledger.getByTestId('kill-attacker').textContent).toMatch(/Su-57.*395/);
     expect(ledger.getAllByTestId('kill-detail')).toHaveLength(2);
-    expect(ledger.getAllByTestId('kill-id').map((node) => node.textContent)).toEqual([
-      '#163464',
-      '#163410',
-    ]);
+    expect(ledger.getByTestId('kill-ledger').textContent).not.toMatch(/#\d+/);
     expect(ledger.getByTestId('kill-subtotal').textContent).toMatch(/2.*300/);
     await user.click(ledger.getAllByTestId('kill-detail')[1]!);
     expect((await screen.findByRole('dialog')).textContent).toContain('#163410');

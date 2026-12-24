@@ -1,3 +1,4 @@
+import { useTeamColors } from '@/lib/team-colors';
 import { controlShapeClasses } from '@/lib/surfaces';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -20,6 +21,7 @@ import { Scatter, PointTeams } from './ScatterPlot';
 import { ZeroDistribution } from './ZeroDistribution';
 
 export function Efficiency() {
+  const { localTeam } = useTeamColors();
   const { units, selected, t, setSelected, openUnit, full, prefs, range, scale } = useTimeline();
   const [trade, setTrade] = prefs.tradeMetric;
   const net = trade === 'net';
@@ -206,7 +208,12 @@ export function Efficiency() {
                 Bravo
               </span>
               <span>
-                <span className="size-2.5 rounded-full bg-linear-to-r from-alpha from-50% to-bravo to-50%" />
+                <span
+                  className={cn(
+                    'size-2.5 rounded-full bg-linear-to-r from-50% to-50%',
+                    localTeam === 0 ? 'from-ally to-enemy' : 'from-enemy to-ally',
+                  )}
+                />
                 {t('timeline.mixed')}
               </span>
               <span>

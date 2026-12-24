@@ -12,7 +12,7 @@ export {
   seedOfflineFixtureCaches,
 } from './dev/offline-fixtures';
 export { summarizeTitleHistory, compareTitleMedals, MEDAL_SOURCE } from '@ba/shared';
-export { LogParser } from './logs/parser';
+export { LogParser, logGameVersion } from './logs/parser';
 export { LogWatcher } from './logs/watcher';
 export { LogArchive } from './logs/archive';
 export {

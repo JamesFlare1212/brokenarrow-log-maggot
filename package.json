@@ -1,6 +1,6 @@
 {
   "name": "broken-arrow-log-assistant",
-  "version": "4.8.1",
+  "version": "4.8.2",
   "private": true,
   "type": "module",
   "description": "Broken Arrow Log Assistant — local match analysis, decks and recordings",
@@ -18,6 +18,7 @@
     "dev": "node scripts/dev.mjs",
     "dev:web": "pnpm --filter @ba/server build && vite --config apps/web/vite.config.ts --mode fixtures",
     "data:import": "pnpm --filter @ba/server build && node scripts/import-real-data.mjs",
+    "data:units": "node --experimental-strip-types scripts/import-unit-data.mjs",
     "data:capture:game": "pnpm --filter @ba/server build && node scripts/capture-game-api.mjs",
     "data:capture": "pnpm --filter @ba/server build && node scripts/capture-offline-data.mjs",
     "titles:history": "pnpm --filter @ba/server build && node scripts/title-history.mjs",

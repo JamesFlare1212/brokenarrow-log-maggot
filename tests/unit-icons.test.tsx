@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { createHash } from 'node:crypto';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as icons from '@ba/unit-icons';
 import { iconNames } from '@ba/unit-icons/catalog';
@@ -6,11 +7,39 @@ import { isIconName, preloadIcon } from '@ba/unit-icons/dynamic';
 import { isUnitIconName } from '@/lib/unit-icons';
 import manifest from '@ba/unit-icons/icons.json';
 import catalog from '../packages/shared/src/units/catalog.json';
-import { catalogUnit, resolveLoadout, unitCatalogVersion } from '@ba/shared';
+import { catalogUnit, resolveLoadout, unitCatalogVersion, gameDataVersion } from '@ba/shared';
+import type { TimelineOption } from '@ba/contracts';
 import { recordedReplay } from './timeline-fixture';
 import { matchesFilter, noFilter } from '../apps/web/src/features/timeline/model';
 
 describe('BA-Units and React silhouettes', () => {
+  it('resolves the historical name and price of option 1217 without borrowing future data', () => {
+    const price = (version: string) => {
+      const details: Record<string, TimelineOption> = {};
+      resolveLoadout('307', ['1217'], details, gameDataVersion(version));
+      return details['1217'];
+    };
+    expect(price('1.2.2.1')).toMatchObject({ cost: 60, en: expect.stringContaining('Kh-25M') });
+    expect(price('1.2.2.10')?.cost).toBe(60);
+    expect(price('1.3.0')).toMatchObject({ cost: 75, en: '4x Kh-38M' });
+    expect(price('1.5.0')?.cost).toBe(75);
+    expect(price('1.0.6.p')?.cost).toBeNull();
+    expect(gameDataVersion('1.1.0.2.PTEStage3_12')).toBeUndefined();
+    expect(gameDataVersion('1.0.12.2')).toBeUndefined();
+    expect(gameDataVersion('1.5.0')).toBe('1.3.0');
+    expect(catalogUnit('712', '1.3.0')).toBeUndefined();
+    expect(catalogUnit('712', '1.5.0.1')?.baseCost).toBe(50);
+  });
+  it('pins the option, chassis and price triples verified against BAX 1.5.0.1', () => {
+    const prices = Object.entries(catalog.options).map(([id, option]) => [
+      id,
+      catalog.slots[String(option.slot) as keyof typeof catalog.slots].unit,
+      option.cost,
+    ]);
+    expect(createHash('sha256').update(JSON.stringify(prices)).digest('hex')).toBe(
+      'e55680f8c4f3fb89e5cfa9724c8014aa179f5f6193783d982f2c5020c3ca3546',
+    );
+  });
   it('loads every published icon and keeps unit silhouettes separate from equipment', async () => {
     const names = Object.values(manifest.names);
     expect(iconNames.units).toHaveLength(672);

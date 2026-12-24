@@ -1,3 +1,4 @@
+import { TeamPerspective, teamColors } from '@/lib/team-colors';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ChevronLeft,
@@ -29,6 +30,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { TooltipButton } from '../../components/Tooltip';
 import { Notice } from '../../components/ui';
 import { LoadingStatus } from '../../components/LoadingState';
+import { GameVersion } from './GameVersion';
 import { useApp } from '../../app/state';
 import { useRequest } from '../../hooks/useRequest';
 import { useI18n } from '../../hooks/useI18n';
@@ -213,7 +215,8 @@ export function MatchDetails({
       <RefreshCw className={cn(request.pending && 'animate-spin')} aria-hidden="true" />
     </TooltipButton>
   );
-  const content = (
+  const localTeam = match?.players.find((p) => p.id === match.localPlayerId)?.teamId;
+  const details = (
     <div className="match-details [.match-detail-page>&]:py-6 @container/match-detail flex flex-col gap-5 w-full max-w-384 mx-auto viewport-max-767:[.match-detail-page>&]:py-5">
       {request.pending && !waiting && <LoadingStatus />}
       {request.error && !waiting && <Notice error>{request.error}</Notice>}
@@ -293,6 +296,7 @@ export function MatchDetails({
                 formatTime(match?.endedAt ?? match?.startedAt ?? null, locale)
               )}
             </span>
+            {match?.clientVersion && <GameVersion version={match.clientVersion} />}
           </div>
         </div>
         <div className="match-outcome flex min-w-32 shrink-0 flex-col items-end gap-1.5 text-right whitespace-nowrap @max-[34rem]/match-detail:min-w-26 @max-[34rem]/match-detail:[&>strong]:text-[1.375rem] @max-[24rem]/match-detail:min-w-20 @max-[24rem]/match-detail:[&>strong]:flex-col @max-[24rem]/match-detail:[&>strong]:items-end @max-[24rem]/match-detail:[&>strong]:gap-0 [&>strong]:flex [&>strong]:items-baseline [&>strong]:gap-1.5 [&>strong]:text-[1.875rem] [&>strong]:font-semibold [&>strong]:tabular-nums [&_strong>span]:text-[0.75rem] [&_strong>span]:text-muted-foreground [&_strong>span]:font-normal">
@@ -394,6 +398,7 @@ export function MatchDetails({
       </Tabs>
     </div>
   );
+  const content = <TeamPerspective value={teamColors(localTeam)}>{details}</TeamPerspective>;
   if (renderDialog)
     return renderDialog(
       content,

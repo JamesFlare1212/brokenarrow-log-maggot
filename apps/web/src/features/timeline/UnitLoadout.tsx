@@ -23,7 +23,7 @@ export function UnitLoadout({ unit }: { unit: Unit }) {
   });
   const count = options.length;
   const total = options.reduce<number | null>(
-    (sum, { choice }) => (choice && sum !== null ? sum + choice.cost : null),
+    (sum, { choice }) => (choice?.cost != null && sum !== null ? sum + choice.cost : null),
     0,
   );
   return (
@@ -54,7 +54,16 @@ export function UnitLoadout({ unit }: { unit: Unit }) {
           </PopoverTrigger>
           <PopoverContent side="top" align="end" className="max-w-[calc(100vw-2rem)] gap-1">
             <PopoverTitle>{t('timeline.optionPrice')}</PopoverTitle>
-            <PopoverDescription>{t('timeline.optionCost')}</PopoverDescription>
+            <PopoverDescription>
+              {total === null || !data.dataVersion
+                ? t('timeline.optionUnknown')
+                : t(
+                    data.dataVersion === data.clientVersion
+                      ? 'timeline.optionCost'
+                      : 'timeline.optionFallback',
+                    { version: data.dataVersion },
+                  )}
+            </PopoverDescription>
           </PopoverContent>
         </Popover>
       </div>
@@ -107,7 +116,7 @@ export function UnitLoadout({ unit }: { unit: Unit }) {
                   choice?.cost ? 'font-semibold text-unit-price' : 'text-muted-foreground',
                 )}
               >
-                {choice ? signed(choice.cost) : '—'}
+                {choice?.cost != null ? signed(choice.cost) : '—'}
               </span>
             </div>
           </li>

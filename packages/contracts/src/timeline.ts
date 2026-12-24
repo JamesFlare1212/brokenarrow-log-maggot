@@ -6,6 +6,8 @@ export interface ReplayPosition {
 
 export interface ReplayStream {
   fid: string;
+  clientVersion?: string;
+  serverBuild?: string;
   mapId: number;
   start: number;
   positions: Record<string, ReplayPosition>;
@@ -41,7 +43,7 @@ export interface TimelineOption {
   slotEn: string;
   zh: string;
   en: string;
-  cost: number;
+  cost: number | null;
 }
 
 export interface TimelineSortie {
@@ -115,6 +117,9 @@ export interface TimelineDeath {
 }
 
 export interface TimelineData {
+  dataVersion?: string;
+  clientVersion?: string;
+  serverBuild?: string;
   optionDetails?: Record<string, TimelineOption>;
   fid: string;
   mapId: number;

@@ -14,6 +14,20 @@ vi.mock('node:fs/promises', async (original) => {
 
 describe('log format and session regressions', () => {
   it.each([
+    ['Log: BrokenArrow v.1.0.6.p', '1.0.6.p'],
+    ['Log: BrokenArrow v.1.0.8.rc2', '1.0.8.rc2'],
+    ['Version: 1.1.0.2.PTEStage3_12', '1.1.0.2.PTEStage3_12'],
+    ['Version: 1.5.0.2', '1.5.0.2'],
+  ])('keeps the game version within one file for %s', (header, version) => {
+    const parser = new LogParser(() => {});
+    const start = 'Log: Room entered - GameRoom, fight id: 123';
+    parser.feed([header, 'Graphics Device Version: 3.4.5', start], true);
+    expect(parser.snapshot().current?.clientVersion).toBe(version);
+    parser.reset('next.log');
+    parser.feed([start], true);
+    expect(parser.snapshot().current?.clientVersion).toBeUndefined();
+  });
+  it.each([
     ['- Zombie Survival', 'pve'],
     ['- PvE (1-4p) Zombie invasion', 'pve'],
     ['- pVe cooperative defense', 'pve'],

@@ -9,6 +9,7 @@ import { gzipSync } from 'node:zlib';
 
 const {
   LogParser,
+  logGameVersion,
   REAL_DATA_TABLES,
   loadRealData,
   realMatchFacts,
@@ -128,6 +129,7 @@ function address(value) {
   return addresses.get(value);
 }
 function eventLine(line) {
+  if (logGameVersion(line)) return line;
   if (/^Log: \[AUTH\] Rest: Login success/.test(line)) return 'Log: [AUTH] Rest: Login success';
   if (/^Log: \[NET_ROOM\] Network lifecycle .*Action=Entered\b/.test(line)) {
     const fields = [
@@ -341,12 +343,16 @@ const manifest = {
   version: 1,
   capturedAt: data.capturedAt,
   sha256: hash(bytes),
-  ...(append && {
-    retainedSnapshots: [
-      ...(previous.manifest.retainedSnapshots ?? []),
-      { sha256: previous.manifest.sha256, logFiles: previous.manifest.source.logFiles },
-    ],
-  }),
+  ...(previous &&
+    previous.manifest.files.every(
+      (file, i) =>
+        file.path === filesMetadata[i]?.path && file.sourceSha256 === filesMetadata[i].sourceSha256,
+    ) && {
+      retainedSnapshots: [
+        ...(previous.manifest.retainedSnapshots ?? []),
+        { sha256: previous.manifest.sha256, logFiles: previous.manifest.source.logFiles },
+      ],
+    }),
   matchFids: [
     ...new Set([...fids, ...data.tables.matches.map((match) => match.fid).filter(Boolean)]),
   ].sort(),

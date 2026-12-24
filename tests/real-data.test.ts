@@ -14,7 +14,7 @@ import {
 } from '../apps/server/src/dev/real-data';
 import { realDataTemplate } from './fixtures/real-profile';
 import { LogArchive } from '../apps/server/src/logs/archive';
-import { LogParser } from '../apps/server/src/logs/parser';
+import { LogParser, logGameVersion } from '../apps/server/src/logs/parser';
 import { Database } from '../apps/server/src/storage/database';
 import { BatraceClient } from '../apps/server/src/network/client';
 import { Analyzer } from '../apps/server/src/players/analyzer';
@@ -60,6 +60,30 @@ describe('captured local real data', () => {
       seededMatches: 546,
     });
     expect(data.tables.api_cache).toHaveLength(367);
+    const originalLogs = data.logs.map((log) => {
+      const [timestamp, header, ...events] = log.content.split('\n');
+      expect(timestamp).toMatch(/^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}\]$/);
+      expect(logGameVersion(header!)).toBeTruthy();
+      return { ...log, content: events.join('\n') };
+    });
+    const originalFiles = manifest.files.map((file, index) => {
+      const { content } = originalLogs[index]!;
+      const matches = new Map<string, Match>();
+      const parser = new LogParser((event) => {
+        if (event.type === 'ended' || event.type === 'metadata')
+          matches.set(event.match.sessionId, event.match);
+      });
+      parser.reset(file.path);
+      parser.feed(content.split('\n'), true);
+      const current = parser.snapshot().current;
+      if (current) matches.set(current.sessionId, current);
+      return {
+        ...file,
+        eventSha256: hash(content),
+        eventLines: file.eventLines - 2,
+        matchFactsSha256: hash(realMatchFacts(matches.values())),
+      };
+    });
     const latest = data.tables.api_cache!.slice(340);
     expect(
       latest.filter((row) => String(row.key).startsWith('amatch:')).map((row) => row.key),
@@ -71,7 +95,7 @@ describe('captured local real data', () => {
           ...data,
           capturedAt: 1796520925474,
           tables: { ...data.tables, api_cache: data.tables.api_cache!.slice(0, 340) },
-          logs: data.logs.slice(0, 293),
+          logs: originalLogs.slice(0, 293),
         }),
       ),
     ).toBe('07f6d0b7411a39edc1f7d86f9640fbd4d6591026971140c2f5dce1b01962fe9e');
@@ -87,12 +111,12 @@ describe('captured local real data', () => {
         JSON.stringify({
           ...data,
           capturedAt: 1796516496260,
-          logs: data.logs.slice(0, 293),
+          logs: originalLogs.slice(0, 293),
           tables: { ...data.tables, api_cache: data.tables.api_cache!.slice(0, 101) },
         }),
       ),
     ).toBe('22a246142e4832b2f79ae1e02a5132026c864f9d851b1f4989ea445b94139298');
-    expect(hash(JSON.stringify(manifest.files.slice(0, 293)))).toBe(
+    expect(hash(JSON.stringify(originalFiles.slice(0, 293)))).toBe(
       '2188db154305d4c230208e19e6dfbc0e527ea35fac34ae5d372b3e150d7078a3',
     );
     expect(
@@ -101,11 +125,11 @@ describe('captured local real data', () => {
           ...data,
           capturedAt: 1793469013879,
           tables: { ...data.tables, api_cache: data.tables.api_cache!.slice(0, 28) },
-          logs: data.logs.slice(0, 272),
+          logs: originalLogs.slice(0, 272),
         }),
       ),
     ).toBe('aee952f0237039964968c168864f4a40d2e80267748788b7d72de4f299690d89');
-    expect(hash(JSON.stringify(manifest.files.slice(0, 272)))).toBe(
+    expect(hash(JSON.stringify(originalFiles.slice(0, 272)))).toBe(
       '3c6ce1ea22510f996e51872d729cc533c9b4da95599576ba423eb381b2f0d265',
     );
     expect(data.logs.at(-1)?.path).toBe('Gamelog__2026_12_22__10_00.log');
@@ -223,6 +247,7 @@ describe('captured local real data', () => {
       expect(hash(realMatchFacts(matches.values())), log.path).toBe(metadata.matchFactsSha256);
       sessions += matches.size;
       for (const match of matches.values()) {
+        expect(match.clientVersion).toBe(logGameVersion(log.content.split('\n', 2)[1]!));
         if (match.fid) fids.add(match.fid);
         else withoutFid++;
       }

@@ -48,6 +48,7 @@ export function TimelineToolbar({
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="min-w-0 max-w-full @max-[42rem]/replay:w-full">
         <TabsList
+          data-testid="timeline-views"
           aria-label={t('timeline.views')}
           className="h-auto! w-full gap-0.5 [--tabs-inset:--spacing(1)] @max-[38rem]/replay:grid @max-[38rem]/replay:grid-cols-5"
         >

@@ -1,8 +1,10 @@
+import { teamColors } from '@/lib/team-colors';
 import { memo } from 'react';
 import type { ModalRoute } from '../../app/state';
 import type { Match, TeamId } from '@ba/contracts';
 import { formatDelta, formatDuration, formatMetric, formatTime, teamLabel } from '@ba/shared';
 import { PendingReport } from './PendingReport';
+import { GameVersion } from './GameVersion';
 import { eloChangeClass } from '@/lib/elo';
 import { cn } from '@/lib/utils';
 import {
@@ -34,7 +36,10 @@ function ArchiveTeamTitle({
     <h4 className="archive-card-team-title flex items-center gap-2 mb-2.5 text-muted-foreground text-[0.875rem] font-semibold [&>span:last-child]:wrap-anywhere">
       {(team === 0 || team === 1) && (
         <span
-          className="team-indicator w-0.75 h-3.5 shrink-0 rounded-full bg-info [.team-1_&]:bg-[oklch(from_var(--info)_l_c_25)]"
+          className={cn(
+            'team-indicator w-0.75 h-3.5 shrink-0 rounded-full',
+            teamColors(localTeam).teamBackground(team),
+          )}
           aria-hidden="true"
         />
       )}
@@ -247,11 +252,14 @@ export const MatchArchiveCard = memo(function MatchArchiveCard({
             </>
           )}
         </CardDescription>
-        <CardDescription className="archive-card-time col-span-full">
-          <time dateTime={timestamp === null ? undefined : new Date(timestamp).toISOString()}>
-            {formatTime(timestamp, locale)}
-          </time>
-          {match.durationSec !== null && <> · {formatDuration(match.durationSec)}</>}
+        <CardDescription className="archive-card-time col-span-full flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span>
+            <time dateTime={timestamp === null ? undefined : new Date(timestamp).toISOString()}>
+              {formatTime(timestamp, locale)}
+            </time>
+            {match.durationSec !== null && <> · {formatDuration(match.durationSec)}</>}
+          </span>
+          {match.clientVersion && <GameVersion version={match.clientVersion} />}
         </CardDescription>
         <CardAction className="row-span-1 flex items-center gap-1.5 self-center">
           {waiting && <PendingReport />}

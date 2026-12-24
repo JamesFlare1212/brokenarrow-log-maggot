@@ -1,3 +1,4 @@
+import { useTeamColors } from '@/lib/team-colors';
 import { inheritedShapeClasses } from '@/lib/surfaces';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -73,39 +74,11 @@ export function groupDeaths(events: Death[], byUnit: boolean) {
   return [...groups.values()];
 }
 
-function repeatedLabels(events: Death[]) {
-  const first = new Map<string, string>();
-  const repeated = new Set<string>();
-  function remember(unit: Unit, key: string) {
-    const previous = first.get(key);
-    if (!previous) first.set(key, unit.id);
-    else if (previous !== unit.id) {
-      repeated.add(previous);
-      repeated.add(unit.id);
-    }
-  }
-  for (const { killer, victim, second } of events) {
-    if (killer) remember(killer, `attacker:${killer.playerId}:${killer.unit}`);
-    remember(victim, `target:${victim.playerId}:${victim.unit}:${Math.floor(second)}`);
-  }
-  return repeated;
-}
-
-function Identity({
-  unit,
-  attacker = false,
-  showId,
-}: {
-  unit: Unit;
-  attacker?: boolean;
-  showId: boolean;
-}) {
+function Identity({ unit }: { unit: Unit }) {
+  const { teamText } = useTeamColors();
   return (
     <span
-      className={cn(
-        'flex min-w-0 items-center gap-2 @[45rem]/ledger:gap-3',
-        attacker ? 'text-striker' : 'text-target',
-      )}
+      className={cn('flex min-w-0 items-center gap-2 @[45rem]/ledger:gap-3', teamText(unit.team))}
     >
       <UnitSilhouette unit={unit} />
       <span className="grid min-w-0 grid-cols-1 gap-0.5">
@@ -116,18 +89,11 @@ function Identity({
           {unit.unit}
         </strong>
         <span
-          className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs leading-tight text-muted-foreground group-data-measuring/columns:[contain:inline-size]"
-          title={unit.player + ' · #' + unit.netId}
+          className="min-w-0 truncate text-xs leading-tight text-muted-foreground group-data-measuring/columns:[contain:inline-size]"
+          title={unit.player}
+          data-team={unit.team}
         >
-          <span className="min-w-0 truncate" data-team={unit.team}>
-            {unit.player}
-          </span>
-          <span
-            className={showId ? 'shrink-0 font-mono text-[11px]' : 'sr-only'}
-            data-testid={showId ? 'kill-id' : undefined}
-          >
-            #{unit.netId}
-          </span>
+          {unit.player}
         </span>
       </span>
     </span>
@@ -153,17 +119,13 @@ function DeploymentTime({ unit, duration }: { unit: Unit; duration: number }) {
   );
 }
 
-function Attacker({
-  unit,
-  onActivate,
-  showId,
-}: {
-  unit: Unit | null;
-  showId: boolean;
-  onActivate?: (unit: Unit) => void;
-}) {
+function Attacker({ unit, onActivate }: { unit: Unit | null; onActivate?: (unit: Unit) => void }) {
   const { t } = useI18n();
-  const frame = attackerClass;
+  const { localTeam } = useTeamColors();
+  const frame = cn(
+    attackerClass,
+    !unit ? 'bg-muted/40' : unit.team === localTeam ? 'bg-ally/[.06]' : 'bg-enemy/[.06]',
+  );
   if (!unit)
     return (
       <span className={cn(frame, 'text-sm text-muted-foreground')}>
@@ -172,13 +134,17 @@ function Attacker({
     );
   const content = (
     <>
-      <Identity unit={unit} attacker showId={showId} />
+      <Identity unit={unit} />
       <Price unit={unit} />
     </>
   );
   return onActivate ? (
     <button
-      className={cn(frame, 'hover:bg-striker/10 focus-visible:outline-ring')}
+      className={cn(
+        frame,
+        unit.team === localTeam ? 'hover:bg-ally/10' : 'hover:bg-enemy/10',
+        'focus-visible:outline-ring',
+      )}
       data-testid="kill-attacker"
       onClick={() => onActivate(unit)}
     >
@@ -195,18 +161,23 @@ function Target({
   event,
   seek,
   onTarget,
-  showId,
 }: {
   event: Death;
-  showId: boolean;
   seek?: (second: number) => void;
   onTarget: (unit: Unit) => void;
 }) {
   const { t } = useI18n();
+  const { localTeam } = useTeamColors();
   const time = clock(event.second);
   return (
     <div
-      className={cn(targetRowClass, 'items-stretch text-sm hover:bg-target/[.08]')}
+      className={cn(
+        targetRowClass,
+        'items-stretch text-sm',
+        event.victim.team === localTeam
+          ? 'bg-ally/[.06] hover:bg-ally/10'
+          : 'bg-enemy/[.06] hover:bg-enemy/10',
+      )}
       data-testid={seek ? 'timeline-death-row' : 'kill-target'}
       data-victim={event.victimId}
     >
@@ -219,7 +190,7 @@ function Target({
           <Price unit={event.victim} />
         </span>
         <span className="grid min-w-0 grid-cols-1 gap-1">
-          <Identity unit={event.victim} showId={showId} />
+          <Identity unit={event.victim} />
           {event.friendly && <Badge tone="warning">{t('timeline.friendly')}</Badge>}
         </span>
       </button>
@@ -266,7 +237,6 @@ export function KillLedger({
   const { t } = useI18n();
   const [limit, setLimit] = useState(previewCount ?? 12);
   const grid = useBalancedColumns();
-  const repeated = repeatedLabels(events);
   const groups: Death[][] = [];
   let count = 0;
   for (const group of groupDeaths(events, grouped)) {
@@ -305,7 +275,7 @@ export function KillLedger({
               <div className="grid min-w-0 gap-1.5">
                 <Attacker
                   unit={first.killer}
-                  showId={repeated.has(first.killerId ?? '')}
+
                   onActivate={onAttacker}
                 />
                 {(group.length > 1 || deploymentDuration !== undefined) && first.killer && (
@@ -330,7 +300,7 @@ export function KillLedger({
                   </span>
                 )}
               </div>
-              <span className="hidden h-14 items-center justify-center text-muted-foreground @[31rem]/ledger:flex">
+              <span className="hidden h-14 items-center justify-center text-foreground/75 @[31rem]/ledger:flex">
                 <ArrowRight className="size-3.5" />
               </span>
               <div className="relative grid min-w-0 gap-1 pl-4 @[31rem]/ledger:pl-0">
@@ -339,7 +309,7 @@ export function KillLedger({
                   <Target
                     key={event.victimId}
                     event={event}
-                    showId={repeated.has(event.victimId)}
+
                     seek={seek}
                     onTarget={onTarget}
                   />

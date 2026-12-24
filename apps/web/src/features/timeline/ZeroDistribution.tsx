@@ -1,3 +1,4 @@
+import { useTeamColors } from '@/lib/team-colors';
 import { cn } from '@/lib/utils';
 import { controlShapeClasses } from '@/lib/surfaces';
 import { useRef } from 'react';
@@ -5,7 +6,7 @@ import { ChevronRight } from 'lucide-react';
 import { Dialog } from '@/components/ui';
 import { Button } from '@/components/ui/button';
 import { TeamDot, UnitName, useTimeline } from './presentation';
-import { fmt, teamBackground, lostInRange, unitState, type TradePoint, type Unit } from './model';
+import { fmt, lostInRange, unitState, type TradePoint, type Unit } from './model';
 
 export function ZeroDistribution({
   points,
@@ -14,6 +15,7 @@ export function ZeroDistribution({
   points: TradePoint[];
   select: (point: TradePoint) => void;
 }) {
+  const { teamBackground } = useTeamColors();
   const { t, range, openUnit, prefs, inspect, selected } = useTimeline();
   const [group, setGroup] = prefs.zeroGroup;
   const offsets = useRef(new Map<string, number>());

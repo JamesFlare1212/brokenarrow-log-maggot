@@ -12,6 +12,7 @@ import type { Database } from '../storage/database';
 import type { Platform } from '../ports';
 import { gameOrigins, gameRoutes } from '../network/game-routes';
 import { replayHttp } from './http-replay';
+import { logGameVersion } from '../logs/parser';
 
 type RecordedGame = { fid: string; parts: [string, string, string] };
 
@@ -25,7 +26,7 @@ export function playbackSamples(logs: { content: string }[], eligible: Set<strin
       fid: string | undefined;
     for (const line of content.split('\n')) {
       if (!line || /^\[\d{4}-/.test(line)) continue;
-      if (/^Log: (GetPersonaName|\[AUTH\])/.test(line)) login.push(line);
+      if (logGameVersion(line) || /^Log: (GetPersonaName|\[AUTH\])/.test(line)) login.push(line);
       if (/^Log: (?:\[LOBBY\] )?Enter to lobby/.test(line)) {
         lobby = [...login, line];
         match = [];

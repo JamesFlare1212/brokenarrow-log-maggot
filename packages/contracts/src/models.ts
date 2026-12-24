@@ -38,6 +38,7 @@ export interface MatchPlayer extends Player {
 export interface Match {
   id: Id;
   fid: Id | null;
+  clientVersion?: string;
   sessionId: string;
   mapId: number | null;
   map: string;

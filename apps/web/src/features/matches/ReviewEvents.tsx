@@ -1,3 +1,4 @@
+import { useTeamColors } from '@/lib/team-colors';
 import { lazy, Suspense, useMemo, useState, type CSSProperties } from 'react';
 import { ChevronRight, Crosshair } from 'lucide-react';
 import type { MatchPlayer, TimelineData } from '@ba/contracts';
@@ -12,10 +13,11 @@ import { TeamDot, useReplayState, useTimeline } from '../timeline/presentation';
 import { ReplayContext } from '../timeline/replay-context';
 import { KillLedger } from '../timeline/KillLedger';
 import { LedgerOrder } from '../timeline/LedgerLayout';
-import { fmt, signed, teamText, type Death, type ReplayTarget } from '../timeline/model';
+import { fmt, signed, type Death, type ReplayTarget } from '../timeline/model';
 import { Options, PlayerAwards, Bar, Name, signClass, type PlayerReviewData } from './ReviewParts';
 import { PersonalCombat } from './PersonalCombat';
-import { indexDuels, type Trade } from './duels';
+import { useMatrixSelection } from './useMatrixSelection';
+import { combineTrades, indexDuels, type Trade } from './duels';
 
 type Props = Omit<PlayerReviewData, 'setPlayer'> & {
   view: string;
@@ -53,8 +55,9 @@ export function ReviewEvents(props: Props) {
 }
 
 function ReviewBody(props: Props & { events: Death[] }) {
+  const { localTeam } = useTeamColors();
   const { t } = useI18n();
-  const { events, players, match, player, view, replay } = props;
+  const { events, players, player, view, replay } = props;
   const [selected, setSelected] = useState<string>();
   const get = useMemo(() => indexDuels(events), [events]);
   if (view === 'summary')
@@ -67,47 +70,50 @@ function ReviewBody(props: Props & { events: Death[] }) {
         onSeek={props.onSeek}
       />
     );
-  const first = players.find((p) => p.id === match.localPlayerId)?.teamId === 1 ? 1 : 0;
-  const left = view === 'matrix' ? players.filter((p) => p.teamId === first) : [player];
+  const left = view === 'matrix' ? players.filter((p) => p.teamId === localTeam) : [player];
   const right = players.filter(
-    (p) => p.teamId === (view === 'matrix' ? 1 - first : 1 - player.teamId!),
+    (p) => p.teamId === (view === 'matrix' ? 1 - localTeam : 1 - player.teamId!),
   );
   if (!left.length || !right.length) return <Empty>{t('review.single')}</Empty>;
   const pairs = left.flatMap((a) => right.map((b) => ({ a, b, trade: get(a.id, b.id) })));
-  const id = (p: Pair) => p.a.id + ':' + p.b.id;
-  const pair =
-    pairs.find((p) => id(p) === selected) ??
-    pairs.reduce((best, next) => (byLoss(next, best) < 0 ? next : best));
-  const onPick = (p: Pair) => setSelected(id(p));
+  const best = pairs.reduce((best, next) => (byLoss(next, best) < 0 ? next : best));
+  if (view === 'matrix')
+    return (
+      <Matrix
+        key={JSON.stringify([left, right].map((list) => list.map((p) => p.id)))}
+        left={left}
+        right={right}
+        pairs={pairs}
+        initial={pairs.indexOf(best)}
+        review={props}
+      />
+    );
+  const pair = pairs.find((p) => p.b.id === selected) ?? best;
   return (
     <div className="flex flex-col gap-3.5 tabular-nums">
-      {view === 'matrix' ? (
-        <Matrix left={left} right={right} pairs={pairs} pair={pair} onPick={onPick} />
-      ) : (
-        <Opponents pair={pair} pairs={pairs} onPick={onPick} />
-      )}
-      <RecordList key={id(pair)} pair={pair} {...props} />
+      <Opponents pair={pair} pairs={pairs} onPick={(p) => setSelected(p.b.id)} />
+      <RecordList key={pair.b.id} selected={[pair]} {...props} />
     </div>
   );
 }
 
 const heatBands = [
-  ['bg-heat-alpha-1 text-heat-alpha-ink', 'bg-heat-bravo-1 text-heat-bravo-ink'],
-  ['bg-heat-alpha-2 text-heat-alpha-ink', 'bg-heat-bravo-2 text-heat-bravo-ink'],
-  ['bg-heat-alpha-3 text-heat-alpha-ink', 'bg-heat-bravo-3 text-heat-bravo-ink'],
-  ['bg-heat-alpha-4 text-foreground', 'bg-heat-bravo-4 text-foreground'],
-  ['bg-heat-alpha-5 text-foreground', 'bg-heat-bravo-5 text-foreground'],
-  ['bg-heat-alpha-6 text-heat-ink', 'bg-heat-bravo-6 text-heat-ink'],
+  ['bg-heat-ally-1 text-heat-ally-ink', 'bg-heat-enemy-1 text-heat-enemy-ink'],
+  ['bg-heat-ally-2 text-heat-ally-ink', 'bg-heat-enemy-2 text-heat-enemy-ink'],
+  ['bg-heat-ally-3 text-heat-ally-ink', 'bg-heat-enemy-3 text-heat-enemy-ink'],
+  ['bg-heat-ally-4 text-foreground', 'bg-heat-enemy-4 text-foreground'],
+  ['bg-heat-ally-5 text-foreground', 'bg-heat-enemy-5 text-foreground'],
+  ['bg-heat-ally-6 text-heat-ink', 'bg-heat-enemy-6 text-heat-ink'],
 ] as const;
 
-function heatColors(value: number, max: number, team: number) {
+function heatColors(value: number, max: number, tone: 0 | 1) {
   if (value === 0) return 'bg-muted text-foreground';
   const strength = Math.pow(Math.abs(value) / max, 0.67);
   const band = Math.ceil(strength * heatBands.length) - 1;
-  return heatBands[band]![team];
+  return heatBands[band]![tone];
 }
 
-function HeatScale({ team, reverse = false }: { team: number; reverse?: boolean }) {
+function HeatScale({ tone, reverse = false }: { tone: 0 | 1; reverse?: boolean }) {
   return (
     <span aria-hidden="true" className={cn('flex gap-0.5', reverse && 'flex-row-reverse')}>
       {heatBands.map((colors, index) => (
@@ -116,7 +122,7 @@ function HeatScale({ team, reverse = false }: { team: number; reverse?: boolean 
           className={cn(
             chartMarkShapeClasses,
             'h-2.5 w-3 @max-[24rem]/match-detail:w-2 @max-[19rem]/match-detail:w-1.25',
-            colors[team],
+            colors[tone],
           )}
           data-swatch={index + 1}
         />
@@ -129,9 +135,26 @@ function Matrix({
   left,
   right,
   pairs,
-  pair,
-  onPick,
-}: Bout & { left: MatchPlayer[]; right: MatchPlayer[]; pairs: Pair[] }) {
+  initial,
+  review,
+}: {
+  left: MatchPlayer[];
+  right: MatchPlayer[];
+  pairs: Pair[];
+  initial: number;
+  review: Props;
+}) {
+  const { selected, committed, gridProps, click, box, all, clear } = useMatrixSelection(
+    pairs.length,
+    right.length,
+    initial,
+  );
+  const details = useMemo(() => {
+    const list = pairs.filter((_, index) => committed.has(index));
+    return list.length ? <RecordList selected={list} {...review} /> : null;
+  }, [committed, pairs, review]);
+  const chosen = pairs.filter((_, index) => selected.has(index));
+  const { teamText } = useTeamColors();
   const { t } = useI18n();
   const [stat, setStat] = useState('review.net');
   const number = (p: Pair) =>
@@ -142,152 +165,169 @@ function Matrix({
   const team = teamLabel(side);
   const step = right.length;
   return (
-    <Card
-      data-testid="review-matrix"
-      size="sm"
-      className="gap-3 px-5 @max-[34rem]/match-detail:px-2.5"
-    >
-      <div className="flex flex-wrap gap-2 items-center justify-between">
-        <h3 className="text-base font-semibold">
-          {t('review.direct')}{' '}
-          <span className="text-xs font-normal text-muted-foreground">
-            {t('review.count', { count: pairs.reduce((n, p) => n + p.trade.events.length, 0) })}
-          </span>
-        </h3>
-        <Options
-          label={t('review.direct')}
-          options={['review.net', 'destruction', 'losses']}
-          value={stat}
-          onChange={setStat}
-        />
-      </div>
-      <div className="min-w-0 overflow-x-auto -mx-1 px-1 py-1">
-        <div
-          className="grid items-stretch gap-1.5 text-[13px] [grid-template-columns:minmax(7rem,1.5fr)_repeat(var(--enemies),minmax(5rem,1fr))] @max-[42rem]/match-detail:[grid-template-columns:minmax(2.5rem,1.6fr)_repeat(var(--enemies),minmax(2.375rem,1fr))] @max-[42rem]/match-detail:gap-1 @max-[42rem]/match-detail:text-[11px]"
-          style={{ '--enemies': right.length } as CSSProperties}
-        >
-          <span className="inline-flex gap-1.5 items-center text-muted-foreground text-xs">
-            <TeamDot team={side} />
-            {team}
-            <span className="@max-[42rem]/match-detail:hidden">× {teamLabel(other)}</span>
-          </span>
-          {right.map((p, i) => (
-            <div
-              key={p.id}
-              className={cn(
-                'self-center text-center text-muted-foreground text-xs py-1 truncate',
-                p.id === pair.b.id && [teamText(other), 'font-semibold'],
-              )}
-              title={p.name}
+    <div className="flex min-w-0 flex-col gap-3.5 tabular-nums">
+      <Card
+        data-testid="review-matrix"
+        size="sm"
+        className="gap-3 px-5 @max-[34rem]/match-detail:px-2.5"
+      >
+        <div className="flex flex-wrap gap-2 items-center justify-between">
+          <h3 className="text-base font-semibold">
+            {t('review.direct')}{' '}
+            <span className="text-xs font-normal text-muted-foreground">
+              {t('review.count', { count: pairs.reduce((n, p) => n + p.trade.events.length, 0) })}
+            </span>
+          </h3>
+          <div className="mr-auto flex flex-wrap items-center gap-2">
+            <span
+              data-testid="matrix-count"
+              className="text-xs text-muted-foreground"
+              aria-live="polite"
             >
-              <span className="@max-[42rem]/match-detail:hidden">{p.name}</span>
-              <span className="hidden @max-[42rem]/match-detail:inline">
+              {t('review.chosen', { n: chosen.length })}
+            </span>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-xs"
+              onClick={selected.size === pairs.length ? clear : all}
+            >
+              {t(selected.size === pairs.length ? 'clearSelection' : 'selectAll')}
+            </Button>
+          </div>
+          <Options
+            label={t('review.direct')}
+            options={['review.net', 'destruction', 'losses']}
+            value={stat}
+            onChange={setStat}
+          />
+        </div>
+        <div className="min-w-0 overflow-x-auto -mx-1 px-1 py-1">
+          <div
+            {...gridProps}
+            data-testid="matrix-grid"
+            role="group"
+            aria-label={t('review.direct')}
+            aria-description={t('review.selectHint')}
+            className="relative grid select-none items-stretch gap-1.5 text-[13px] [grid-template-columns:minmax(7rem,1.5fr)_repeat(var(--enemies),minmax(5rem,1fr))] @max-[42rem]/match-detail:[grid-template-columns:minmax(2.5rem,1.6fr)_repeat(var(--enemies),minmax(2.375rem,1fr))] @max-[42rem]/match-detail:gap-1 @max-[42rem]/match-detail:text-[11px]"
+            style={{ '--enemies': right.length } as CSSProperties}
+          >
+            <span className="inline-flex gap-1.5 items-center text-muted-foreground text-xs">
+              <TeamDot team={side} />
+              {team}
+              <span className="@max-[42rem]/match-detail:hidden">× {teamLabel(other)}</span>
+            </span>
+            {right.map((p, i) => (
+              <div
+                key={p.id}
+                className={cn(
+                  'self-center text-center text-muted-foreground text-xs py-1 truncate',
+                  chosen.some((pair) => p.id === pair.b.id) && [teamText(other), 'font-semibold'],
+                )}
+                title={p.name}
+              >
+                <span className="@max-[42rem]/match-detail:hidden">{p.name}</span>
+                <span className="hidden @max-[42rem]/match-detail:inline">
+                  {teamLabel(other)[0]}
+                  {i + 1}
+                </span>
+              </div>
+            ))}
+            {left.map((player, r) => (
+              <div key={player.id} className="contents">
+                <span
+                  className={cn(
+                    'self-center font-medium truncate',
+                    chosen.some((pair) => pair.a.id === player.id) && teamText(side),
+                  )}
+                  title={player.name}
+                >
+                  {player.name}
+                </span>
+                {pairs.slice(r * step, (r + 1) * step).map((cell, c) => {
+                  const index = r * step + c;
+                  const n = number(cell),
+                    empty = cell.trade.events.length === 0;
+                  const value = empty ? '·' : stat === 'review.net' ? signed(n) : fmt(n);
+                  const tone = stat === 'losses' || n < 0 ? 1 : 0;
+                  return (
+                    <Button
+                      key={cell.b.id}
+                      variant="overlay"
+                      className={cn(
+                        'h-[clamp(2.25rem,4dvh,4rem)] px-0 text-[13px] transition-shadow active:translate-y-0 @max-[42rem]/match-detail:text-[11px] hover:inset-ring hover:inset-ring-current/60 aria-pressed:ring-foreground aria-pressed:ring-offset-background',
+                        selected.size > 1
+                          ? 'aria-pressed:ring-1 aria-pressed:ring-offset-1'
+                          : 'aria-pressed:ring-2 aria-pressed:ring-offset-1',
+                        empty ? 'bg-muted/40 text-muted-foreground' : heatColors(n, max, tone),
+                      )}
+                      aria-pressed={selected.has(index)}
+                      data-pair={index}
+                      aria-label={
+                        cell.a.name +
+                        ' × ' +
+                        cell.b.name +
+                        ' · ' +
+                        (empty ? t('review.none') : t(stat) + ' ' + value)
+                      }
+                      onClick={(e) => click(index, e)}
+                    >
+                      {value}
+                    </Button>
+                  );
+                })}
+              </div>
+            ))}
+            {box && (
+              <span
+                data-testid="matrix-box"
+                aria-hidden
+                className="pointer-events-none absolute z-10 border border-foreground/80 bg-foreground/10"
+                style={box}
+              />
+            )}
+          </div>
+        </div>
+        <div className="hidden flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground @max-[42rem]/match-detail:flex">
+          {right.map((p, i) => (
+            <span className="wrap-anywhere" key={p.id}>
+              <b className={teamText(other)}>
                 {teamLabel(other)[0]}
                 {i + 1}
-              </span>
-            </div>
-          ))}
-          {left.map((player, r) => (
-            <div key={player.id} className="contents">
-              <span
-                className={cn(
-                  'self-center font-medium truncate',
-                  pair.a.id === player.id && teamText(side),
-                )}
-                title={player.name}
-              >
-                {player.name}
-              </span>
-              {pairs.slice(r * step, (r + 1) * step).map((cell, c) => {
-                const n = number(cell),
-                  empty = cell.trade.events.length === 0;
-                const value = empty ? '·' : stat === 'review.net' ? signed(n) : fmt(n);
-                const winning = stat === 'losses' || n < 0 ? other : side;
-                return (
-                  <Button
-                    key={cell.b.id}
-                    variant="overlay"
-                    className={cn(
-                      'h-12 px-0 text-[13px] transition-shadow @max-[42rem]/match-detail:text-[11px] hover:inset-ring hover:inset-ring-current/60 aria-pressed:ring-2 aria-pressed:ring-foreground aria-pressed:ring-offset-1 aria-pressed:ring-offset-background',
-                      empty ? 'bg-muted/40 text-muted-foreground' : heatColors(n, max, winning),
-                    )}
-                    aria-pressed={cell === pair}
-                    data-pair={r * step + c}
-                    aria-label={
-                      cell.a.name +
-                      ' × ' +
-                      cell.b.name +
-                      ' · ' +
-                      (empty ? t('review.none') : t(stat) + ' ' + value)
-                    }
-                    onClick={() => onPick(cell)}
-                    onKeyDown={(e) => {
-                      const key = e.key;
-                      if (!['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown'].includes(key))
-                        return;
-                      e.preventDefault();
-                      const i =
-                        key === 'ArrowRight'
-                          ? Math.min(c + 1, step - 1)
-                          : key === 'ArrowLeft'
-                            ? Math.max(c - 1, 0)
-                            : c;
-                      const j =
-                        key === 'ArrowDown'
-                          ? Math.min(r + 1, left.length - 1)
-                          : key === 'ArrowUp'
-                            ? Math.max(0, r - 1)
-                            : r;
-                      const next = j * step + i;
-                      e.currentTarget
-                        .closest('[data-testid="review-matrix"]')
-                        ?.querySelector<HTMLElement>('[data-pair="' + next + '"]')
-                        ?.focus();
-                      onPick(pairs[next]!);
-                    }}
-                  >
-                    {value}
-                  </Button>
-                );
-              })}
-            </div>
+              </b>{' '}
+              {p.name}
+            </span>
           ))}
         </div>
-      </div>
-      <div className="hidden flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground @max-[42rem]/match-detail:flex">
-        {right.map((p, i) => (
-          <span className="wrap-anywhere" key={p.id}>
-            <b className={teamText(other)}>
-              {teamLabel(other)[0]}
-              {i + 1}
-            </b>{' '}
-            {p.name}
+        <div className="flex items-center flex-wrap justify-between gap-2 text-xs text-muted-foreground">
+          <span className="grid gap-1">
+            <span>{t('review.matrixHint', { team })}</span>
+            <span className="pointer-coarse:hidden">{t('review.selectHint')}</span>
           </span>
-        ))}
-      </div>
-      <div className="flex items-center flex-wrap justify-between gap-2 text-xs text-muted-foreground">
-        <span>{t('review.matrixHint', { team })}</span>
-        {max > 0 && (
-          <span
-            className="inline-flex items-center gap-2 tabular-nums @max-[24rem]/match-detail:gap-1.5 @max-[19rem]/match-detail:gap-1"
-            data-testid="matrix-legend"
-          >
-            {stat === 'review.net' && (
-              <>
-                <span>{t('review.for', { team: teamLabel(other) })}</span>
-                <HeatScale team={other} reverse />
-              </>
-            )}
-            <span>0</span>
-            <HeatScale team={stat === 'losses' ? other : side} />
-            <span>{stat === 'review.net' ? t('review.for', { team }) : fmt(max)}</span>
-          </span>
-        )}
-      </div>
-    </Card>
+          {max > 0 && (
+            <span
+              className="inline-flex items-center gap-2 tabular-nums @max-[24rem]/match-detail:gap-1.5 @max-[19rem]/match-detail:gap-1"
+              data-testid="matrix-legend"
+            >
+              {stat === 'review.net' && (
+                <>
+                  <span>{t('review.for', { team: teamLabel(other) })}</span>
+                  <HeatScale tone={1} reverse />
+                </>
+              )}
+              <span>0</span>
+              <HeatScale tone={stat === 'losses' ? 1 : 0} />
+              <span>{stat === 'review.net' ? t('review.for', { team }) : fmt(max)}</span>
+            </span>
+          )}
+        </div>
+      </Card>
+      {details ?? <Empty>{t('review.pickCells')}</Empty>}
+    </div>
   );
 }
 function Opponents({ pair, pairs, onPick }: Bout & { pairs: Pair[] }) {
+  const { teamText } = useTeamColors();
   const { t } = useI18n();
   const active = pairs.filter((p) => p.trade.events.length).sort(byLoss);
   const quiet = pairs.filter((p) => !p.trade.events.length);
@@ -391,12 +431,40 @@ function Opponents({ pair, pairs, onPick }: Bout & { pairs: Pair[] }) {
   );
 }
 
-function RecordList({ pair, match, titles, onSeek }: Props & { pair: Pair }) {
+function SelectedPlayers({ players, match }: { players: MatchPlayer[]; match: Props['match'] }) {
+  const { t } = useI18n();
+  if (players.length === 1) return <Name player={players[0]!} match={match} />;
+  const team = players[0]!.teamId!;
+  return (
+    <span
+      title={players.map((p) => p.name).join(' · ')}
+      className="inline-flex min-w-0 items-center gap-2 font-medium"
+    >
+      <TeamDot team={team} />
+      <span className="truncate">
+        {teamLabel(team)} · {t('playersCount', { n: players.length })}
+      </span>
+    </span>
+  );
+}
+
+function RecordList({ selected, match, titles, onSeek, view }: Props & { selected: Pair[] }) {
+  const { teamText } = useTeamColors();
   const { t } = useI18n();
   const { openUnit } = useTimeline();
   const [grouped, setGrouped] = useState(true);
-  const { a, b, trade: q } = pair,
-    team = a.teamId!;
+  const matrix = view === 'matrix';
+  const [direction, setDirection] = useState('timeline.all');
+  const left = [...new Set(selected.map((p) => p.a))];
+  const right = [...new Set(selected.map((p) => p.b))];
+  const { a, b } = selected[0]!;
+  const team = a.teamId!;
+  const q = combineTrades(selected.map((p) => p.trade));
+  const records =
+    matrix && direction !== 'timeline.all'
+      ? q.events.filter((e) => (e.killer?.team === team) === (direction === 'timeline.kills'))
+      : q.events;
+  const filterKey = JSON.stringify([direction, ...selected.map(({ a, b }) => [a.id, b.id])]);
   const total = q.destroyed + q.lost;
   const [actor, target] = q.destroyed > q.lost ? [a, b] : [b, a];
   const value = Math.max(q.destroyed, q.lost);
@@ -407,20 +475,24 @@ function RecordList({ pair, match, titles, onSeek }: Props & { pair: Pair }) {
       data-testid="review-records"
     >
       <div className="grid grid-cols-[1fr_auto_1fr] gap-x-2 gap-y-1 items-center">
-        <Name player={a} match={match} />
+        <SelectedPlayers players={left} match={match} />
         <span className="text-base font-semibold">
           <span className={teamText(team)}>{fmt(q.destroyed)}</span> ∶{' '}
           <span className={teamText(1 - team)}>{fmt(q.lost)}</span>
         </span>
         <div className="flex justify-end min-w-0">
-          <Name player={b} match={match} />
+          <SelectedPlayers players={right} match={match} />
         </div>
-        <div className="flex flex-wrap gap-1">
-          <PlayerAwards player={a} match={match} titles={titles} />
-        </div>
-        <div className="col-start-3 flex flex-wrap gap-1 justify-end">
-          <PlayerAwards player={b} match={match} titles={titles} />
-        </div>
+        {selected.length === 1 && (
+          <>
+            <div className="flex flex-wrap gap-1">
+              <PlayerAwards player={a} match={match} titles={titles} />
+            </div>
+            <div className="col-start-3 flex flex-wrap gap-1 justify-end">
+              <PlayerAwards player={b} match={match} titles={titles} />
+            </div>
+          </>
+        )}
       </div>
       <div className={cn('flex gap-0.5 overflow-hidden', chartMarkShapeClasses)}>
         <Bar amount={q.destroyed} max={total} team={team} />
@@ -433,7 +505,7 @@ function RecordList({ pair, match, titles, onSeek }: Props & { pair: Pair }) {
         </span>
         <span>{t('review.count', { count: q.losses })}</span>
       </div>
-      {value > 0 && target.lossesScore && target.lossesScore >= value ? (
+      {selected.length === 1 && value > 0 && target.lossesScore && target.lossesScore >= value ? (
         <div className="flex items-center gap-2 text-[13px] wrap-anywhere">
           <Crosshair aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           {t('review.duelShare', {
@@ -447,18 +519,43 @@ function RecordList({ pair, match, titles, onSeek }: Props & { pair: Pair }) {
         <Empty>{t('review.none')}</Empty>
       ) : (
         <div className="grid min-w-0 gap-2 border-t pt-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <h4 className="font-semibold">{t('timeline.ledger')}</h4>
-            <LedgerOrder grouped={grouped} onGroup={setGrouped} />
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h4 className="font-semibold">
+              {t('timeline.ledger')}{' '}
+              <span
+                className="ml-1 text-xs font-normal text-muted-foreground"
+                data-testid="record-count"
+              >
+                {fmt(records.length)}
+              </span>
+            </h4>
+            <div className="flex flex-wrap items-center gap-2">
+              {matrix && (
+                <Options
+                  label={t('review.direction')}
+                  options={['timeline.all', 'timeline.kills', 'timeline.lost']}
+                  value={direction}
+                  onChange={setDirection}
+                />
+              )}
+              <LedgerOrder grouped={grouped} onGroup={setGrouped} />
+            </div>
           </div>
-          <KillLedger
-            events={q.events}
-            grouped={grouped}
-            seek={onSeek}
-            onAttacker={openUnit}
-            onTarget={openUnit}
-            previewCount={4}
-          />
+          {records.length ? (
+            <KillLedger
+              key={filterKey}
+              events={records}
+              grouped={grouped}
+              seek={onSeek}
+              onAttacker={openUnit}
+              onTarget={openUnit}
+              previewCount={100}
+            />
+          ) : (
+            <Empty>
+              {t(direction === 'timeline.kills' ? 'review.selectionNoKills' : 'review.noLosses')}
+            </Empty>
+          )}
         </div>
       )}
     </Card>

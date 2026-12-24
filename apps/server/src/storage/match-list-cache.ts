@@ -27,7 +27,7 @@ export class MatchListCache {
       ['UPDATE', 'NEW'],
     ]) {
       sql.exec(`CREATE TEMP TRIGGER forget_match_${operation}_${row} AFTER ${operation} ON main.api_cache
-        WHEN ${row}.key GLOB 'match:*' OR ${row}.key GLOB 'amatch:*' OR ${row}.key GLOB 'official:fight:*' OR ${row}.key GLOB 'official:meta:*'
+        WHEN ${row}.key GLOB 'match:*' OR ${row}.key GLOB 'amatch:*' OR ${row}.key GLOB 'official:fight:*' OR ${row}.key GLOB 'official:meta:*' OR ${row}.key GLOB 'official:replay:*'
         BEGIN SELECT forget_match_projection(${row}.key); END`);
     }
   }

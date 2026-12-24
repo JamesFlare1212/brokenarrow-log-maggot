@@ -328,8 +328,16 @@ export const timelineMessages: Record<string, readonly [string, string]> = {
   'timeline.damage': ['造成伤害', 'Damage dealt'],
   'timeline.baseUnit': ['基础型号', 'Base model'],
   'timeline.optionCost': [
-    '配装加价来自 BA-Units 1.3.0。单位价值以本局回放记录为准。',
-    'Option prices use BA-Units 1.3.0. Unit cost is the actual price in this replay.',
+    '参考加价已核对游戏版本 v{version}。单位价值以本局回放记录为准。',
+    'Option prices were verified for game version v{version}. Unit cost comes from this replay.',
+  ],
+  'timeline.optionFallback': [
+    '本地缺少本局版本的配装价格，参考加价取自 v{version}。单位价值以本局回放记录为准。',
+    'Local option prices are missing for this game version. Reference prices use v{version}. Unit cost comes from this replay.',
+  ],
+  'timeline.optionUnknown': [
+    '本局缺少匹配的配装价格。单位价值仍以回放记录为准。',
+    'Matching option prices are unavailable. Unit cost comes from the replay.',
   ],
   'timeline.loadout': ['配装', 'Loadout'],
   'timeline.optionCount': ['{count} 项', '{count} items'],

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { join, resolve } from 'node:path';
 import type { ReplayStream } from '@ba/contracts';
-import { buildReplayTimeline } from '@ba/shared';
+import { buildReplayTimeline, replayVersion } from '@ba/shared';
 
 const directory = resolve('tests/fixtures/game-api');
 const bytes = readFileSync(join(directory, 'responses.json.gz'));
@@ -26,7 +26,14 @@ export function recordedReplay(fid = '10205642', { withoutStream = false } = {})
   const stream = withoutStream
     ? undefined
     : ((record?.value ?? record?.saved?.value) as ReplayStream | undefined);
-  const result = buildReplayTimeline(raw.value, stream);
+  const result = buildReplayTimeline(
+    raw.value,
+    stream,
+    undefined,
+    undefined,
+    undefined,
+    replayVersion(responses.get('official:replay:' + fid)?.value, fid),
+  );
   if (result.status !== 'ready')
     throw new Error('Replay ' + fid + ' unavailable: ' + result.reason);
   if (stream) result.data.streamOrigin = record?.saved ? 'download' : 'service';

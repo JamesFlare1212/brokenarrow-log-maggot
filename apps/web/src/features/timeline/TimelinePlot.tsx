@@ -1,3 +1,4 @@
+import { useTeamColors } from '@/lib/team-colors';
 import { controlShapeClasses } from '@/lib/surfaces';
 import { useId, useMemo, useRef, useState, type RefObject } from 'react';
 import type { TimelineMoment, TimelinePoint } from '@ba/contracts';
@@ -23,8 +24,6 @@ import {
   clock,
   fmt,
   frameAt,
-  ink,
-  teamText,
   signed,
   teamName,
   timeTicks,
@@ -127,6 +126,7 @@ function ForceChart({
   second: number;
   zoom: (r: TimeRange) => void;
 }) {
+  const { ink, teamText } = useTeamColors();
   const { range, data, t, scale } = useTimeline(),
     { ref, width } = useWidth(),
     uid = useId().replaceAll(':', '');

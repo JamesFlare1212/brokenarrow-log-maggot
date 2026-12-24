@@ -6,6 +6,7 @@ import {
   text,
   normalizeMatch,
   normalizePlayer,
+  replayVersion,
   playersFromData,
   winnerFromAnalysis,
   determineOutcome,
@@ -48,7 +49,10 @@ export class TrackerService {
             now: match.updatedAt,
           })
         : match;
-      return this.withAwards(recorded ? this.withCachedSupply(complete) : complete, raw);
+      return this.withAwards(
+        recorded ? this.withCachedSupply(complete) : this.withCachedVersion(complete),
+        raw,
+      );
     });
   }
   private cachedReport(fid: string) {
@@ -84,7 +88,15 @@ export class TrackerService {
     };
   }
   private withCachedSupply(match: Match): Match {
-    return this.withReplaySupply(match, this.supplySource(match)?.value);
+    return this.withReplaySupply(this.withCachedVersion(match), this.supplySource(match)?.value);
+  }
+  private withCachedVersion(match: Match): Match {
+    if (!match.fid || !/^[1-9]\d{0,31}$/.test(match.fid)) return match;
+    const version = replayVersion(
+      this.db.cache(gameRoutes.replay(match.fid).key, true)?.value,
+      match.fid,
+    );
+    return version ? { ...match, clientVersion: version } : match;
   }
   private supplySource(match: Match) {
     if (
@@ -126,7 +138,7 @@ export class TrackerService {
   async detail(
     fid: string,
     force = false,
-    intent: 'lookup' | 'restore' = 'lookup',
+    intent: 'lookup' | 'restore' | 'open' = 'lookup',
     onReport?: () => void,
   ): Promise<Match> {
     const previous = this.db.match(fid);
@@ -171,6 +183,14 @@ export class TrackerService {
     );
     if (previous && awaitingMatchReport(previous) && match.outcome === 'unknown')
       match.endedAt = previous.endedAt;
+    match = this.withCachedVersion(match);
+    const versionRequest =
+      intent !== 'lookup' && !match.clientVersion && !awaitingMatchReport(match)
+        ? this.game
+            .replay(fid)
+            .then((r) => replayVersion(r.value, fid))
+            .catch(() => undefined)
+        : undefined;
     let analysis: unknown;
     if (
       !this.client.offline &&
@@ -196,6 +216,8 @@ export class TrackerService {
       source === null && this.client.fixtureCache && this.client.replaying
         ? await this.game.meta(fid).catch(() => null)
         : source;
+    const clientVersion = await versionRequest;
+    if (clientVersion) match.clientVersion = clientVersion;
     match = this.withAwards(this.withReplaySupply(match, supply?.value), result.value, analysis);
     if (result.source === 'stale')
       return { ...match, warning: 'Cached match data; BATrace is unavailable' };

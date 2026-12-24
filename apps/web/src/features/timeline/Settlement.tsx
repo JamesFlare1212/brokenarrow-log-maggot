@@ -1,3 +1,4 @@
+import { useTeamColors } from '@/lib/team-colors';
 import { controlShapeClasses, contentShapeClasses } from '@/lib/surfaces';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -26,7 +27,6 @@ import {
   showInTrade,
   unitState,
   within,
-  teamBackground,
   type Unit,
   type TimeRange,
 } from './model';
@@ -48,6 +48,7 @@ function UnitRecord({
   onFollow: (unit: Unit) => void;
   compact?: boolean;
 }) {
+  const { teamText } = useTeamColors();
   const { index, t, data, locate } = useTimeline();
   const all = index.kills.get(unit.id) ?? [];
   const kills = all.filter((e) => within(range, e.second));
@@ -63,7 +64,7 @@ function UnitRecord({
             '@max-[30rem]/record:grid @max-[30rem]/record:grid-cols-[auto_minmax(0,1fr)_auto] @max-[30rem]/record:items-center @max-[30rem]/record:gap-y-1',
         )}
       >
-        <div className="row-span-2 shrink-0 self-center pr-1 text-striker">
+        <div className={cn('row-span-2 shrink-0 self-center pr-1', teamText(unit.team))}>
           <UnitSilhouette
             unit={unit}
             className="h-auto w-14 @[22rem]/record:w-[4.5rem] @[32rem]/record:w-24"
@@ -306,6 +307,7 @@ export function UnitDialog() {
 }
 
 export function Settlement() {
+  const { teamBackground } = useTeamColors();
   const { units, range, selected, setSelected, t, openUnit, full, clear } = useTimeline();
   const { prefs, filter, scale } = useTimeline();
   const [sort, setSort] = prefs.reportSort;

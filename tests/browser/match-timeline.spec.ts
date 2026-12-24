@@ -459,6 +459,7 @@ test('loadouts show all options in order and reflow without hiding the last slot
   const root = await openReplay(page, 1077);
   await root.getByTestId('view-settlement').click();
   const loadout = root.getByTestId('unit-loadout');
+  await expect(page.locator('.match-metadata').getByTitle('游戏版本')).toHaveText('v1.5.0.1');
   const items = loadout.getByRole('listitem');
   const rowSizes = () =>
     items.evaluateAll((nodes) => {
@@ -475,7 +476,7 @@ test('loadouts show all options in order and reflow without hiding the last slot
   const price = loadout.getByRole('button', { name: /参考加价/ });
   await expect(price).toContainText('+75');
   await price.press('Enter');
-  await expect(page.getByText(/BA-Units 1\.3\.0/)).toBeVisible();
+  await expect(page.getByText(/参考加价已核对游戏版本 v1\.5\.0\.1/)).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(price).toBeFocused();
   await root.getByRole('searchbox').fill('178821');

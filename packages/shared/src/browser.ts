@@ -1,4 +1,5 @@
 export * from './values';
+export { gameDataVersion } from './units/versions';
 export * from './matches';
 export * from './recording';
 export * from './merge';

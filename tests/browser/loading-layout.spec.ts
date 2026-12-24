@@ -154,7 +154,7 @@ for (const [width, language] of [
         .getByRole('tab', { name: language === 'zh' ? '时间线' : 'Timeline', exact: true })
         .click();
       const loading = page.getByTestId('timeline-loading');
-      await expect(loading.locator('[role=tab]')).toHaveCount(5);
+      await expect(loading.getByTestId('timeline-views').locator('[role=tab]')).toHaveCount(5);
       await expect(loading).toContainText(language === 'zh' ? '关键时刻' : 'Key moments');
       await expect(loading).toContainText(language === 'zh' ? '击毁记录' : 'Kill log');
       await expect(loading.locator('[data-slot=skeleton]')).not.toHaveCount(0);

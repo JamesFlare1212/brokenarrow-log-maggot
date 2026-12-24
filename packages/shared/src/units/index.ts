@@ -1,9 +1,10 @@
 import type { TimelineUnitClass, TimelineOption } from '@ba/contracts';
 import catalog from './catalog.json';
+import history from './history.json';
 
 type Definition = {
   name: string;
-  icon: string;
+  icon?: string;
   type: number;
   role: number;
   category: number;
@@ -22,13 +23,24 @@ type Option = {
   icon?: string;
   optionIcon?: string;
 };
-const units: Readonly<Record<string, Definition>> = catalog.units;
-const slots: Readonly<Record<string, Slot>> = catalog.slots;
-const options: Readonly<Record<string, Option>> = catalog.options;
+type Catalog = { units: Definition; slots: Slot; options: Option };
+type Tables = { [K in keyof Catalog]: Record<string, Catalog[K] | null> };
+const baseTables: Tables = catalog;
+const changes: Record<string, Tables> = history;
 export const unitCatalogVersion = catalog.version;
 
-export function catalogUnit(id: string) {
-  return Object.hasOwn(units, id) ? units[id] : undefined;
+function lookup<K extends keyof Catalog>(
+  table: K,
+  id: string,
+  version?: string,
+): Catalog[K] | undefined {
+  const delta = version && Object.hasOwn(changes, version) ? changes[version]?.[table] : undefined;
+  const rows = delta && Object.hasOwn(delta, id) ? delta : baseTables[table];
+  return Object.hasOwn(rows, id) ? (rows[id] ?? undefined) : undefined;
+}
+
+export function catalogUnit(id: string, dataVersion?: string) {
+  return lookup('units', id, dataVersion);
 }
 
 export function unitClass(type: unknown, role: unknown): TimelineUnitClass | undefined {
@@ -75,13 +87,14 @@ export function resolveLoadout(
   id: string,
   ids: readonly string[],
   details?: Record<string, TimelineOption>,
+  dataVersion?: string,
 ) {
-  const base = catalogUnit(id);
+  const base = catalogUnit(id, dataVersion);
   if (!base) return;
   const choices = ids
     .flatMap((key) => {
-      const choice = options[key];
-      const slot = choice && slots[choice.slot];
+      const choice = lookup('options', key, dataVersion);
+      const slot = choice && lookup('slots', String(choice.slot), dataVersion);
       if (!slot || String(slot.unit) !== id || !choice) return [];
       if (details && !details[key])
         details[key] = {
@@ -91,7 +104,7 @@ export function resolveLoadout(
           slotEn: slot.en,
           zh: choice.zh,
           en: choice.en,
-          cost: choice.cost,
+          cost: dataVersion && Object.hasOwn(changes, dataVersion) ? choice.cost : null,
         };
       return [{ slot, choice }];
     })
@@ -101,7 +114,7 @@ export function resolveLoadout(
     icon,
     suffix = '';
   for (const { choice } of choices) {
-    if (choice.variant) variant = units[choice.variant] ?? variant;
+    if (choice.variant) variant = catalogUnit(String(choice.variant), dataVersion) ?? variant;
     if (choice.name) name = choice.name;
     if (choice.suffix) suffix += choice.suffix;
     if (choice.icon) icon = choice.icon;

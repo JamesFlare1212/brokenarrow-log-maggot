@@ -1,3 +1,4 @@
+import { useTeamColors } from '@/lib/team-colors';
 import { cn } from '@/lib/utils';
 import { contentShapeClasses } from '@/lib/surfaces';
 import type { ReactNode } from 'react';
@@ -5,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useI18n } from '@/hooks/useI18n';
-import { teamText, teamName } from './model';
+import { teamName } from './model';
 import { TeamDot } from './presentation';
 
 export const overviewGridClass =
@@ -131,6 +132,7 @@ export function MomentRow({
 }
 
 export function PlotTotals({ values, difference }: { values?: string[]; difference?: string }) {
+  const { teamText } = useTeamColors();
   const { t } = useI18n();
   return (
     <div

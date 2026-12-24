@@ -1,4 +1,4 @@
-import { object, validReplayPayload } from '@ba/shared';
+import { object, validReplayPayload, replayVersion } from '@ba/shared';
 import { readReplayEntries } from '../decks/zip';
 import { decodeReplayPositions } from './positions';
 
@@ -46,8 +46,14 @@ export async function decodeReplayArchive(bytes: Buffer, fid: string, meta?: unk
   const stats = object(object(model.Details).FightStatistic);
   const details = object(object(meta).details ?? object(meta).Details);
   const reference = object(details.FightStatistic);
+  const clientVersion = replayVersion(model, fid);
+  const serverBuild =
+    typeof manifest.gameVersion === 'string' && manifest.gameVersion === metadata.serverCompileData
+      ? manifest.gameVersion
+      : undefined;
   if (
     manifest.formatVersion !== 1 ||
+    manifest.gameVersion !== metadata.serverCompileData ||
     manifest.streamPath !== 'stream/session.bin' ||
     !stream ||
     String(metadata.fightId) !== fid ||
@@ -73,6 +79,8 @@ export async function decodeReplayArchive(bytes: Buffer, fid: string, meta?: unk
     throw new Error('Invalid replay format or identity');
   return {
     fid,
+    ...(clientVersion && { clientVersion }),
+    ...(serverBuild && { serverBuild }),
     mapId: Number(stats.MapId),
     start: Number(stats.StartTime),
     ...decodeReplayPositions(stream, meta ?? model),

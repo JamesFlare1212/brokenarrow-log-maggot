@@ -1,5 +1,5 @@
 import type { Match, MatchPlayer, MaggotReport, MaggotRow, Mode, Outcome } from '@ba/contracts';
-import { array, object, number, text, team, timestamp, boolean } from './values';
+import { array, object, number, text, team, timestamp, boolean, replayVersion } from './values';
 import { mergePlayers } from './merge';
 import { matchTitles } from './titles';
 export const MAP_NAMES: Record<number, string> = {
@@ -245,8 +245,10 @@ export function normalizeMatch(
           : boolean(p.localWon) === false
             ? 'loss'
             : base.outcome;
+  const clientVersion = replayVersion(p, options.id) ?? replayVersion(wrapper, options.id);
   const match: Match = {
     ...base,
+    ...(clientVersion && { clientVersion }),
     id: options.id,
     fid: /^\d+$/.test(options.id) ? options.id : base.fid,
     players,

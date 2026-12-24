@@ -1,3 +1,4 @@
+import { useTeamColors } from '@/lib/team-colors';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, ArrowUpDown, ChevronRight, CornerUpLeft, Crosshair, X } from 'lucide-react';
 import { Card } from '@/components/ui/card';
@@ -11,8 +12,6 @@ import {
   clamp,
   clock,
   fmt,
-  teamBackground,
-  teamText,
   unitEnd,
   unitState,
   within,
@@ -41,6 +40,7 @@ function LifeBand({
   width: number;
   magnify?: boolean;
 }) {
+  const { teamText } = useTeamColors();
   const { index, t, data } = useTimeline();
   const end = unitEnd(unit, data.duration);
   const from = clamp(unit.spawn, range.start, range.end);
@@ -250,6 +250,7 @@ function useLifePage(scrollContainer: HTMLElement | null | undefined, hasRows: b
 }
 
 export function Lifetimes({ scrollContainer }: { scrollContainer?: HTMLElement | null }) {
+  const { teamBackground } = useTeamColors();
   const { data, units, range, t, selected, openUnit, full, setSelected } = useTimeline();
   const { prefs, filter, scale } = useTimeline();
   const [sort, setSort] = prefs.lifeSort;

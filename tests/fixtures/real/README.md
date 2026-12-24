@@ -5,7 +5,9 @@ application SQLite database. Names, player IDs, match IDs, deck names, and recor
 ratings remain real. The [offline BATrace archive](../batrace/offline/README.md)
 adds match details and analyses, player information, analysis, and recent games.
 Desktop development, browser development, and service-backed UI tests use the same
-recorded sources.
+recorded sources. Keep the original game version header and timestamp in each
+compact log. Preserve patch and test-channel suffixes. The pre-version archive
+checksums cover the original event stream without these two header lines.
 
 - 295 original logs totaling 465,694,466 bytes, from June 2025 through December 22, 2026.
 - 547 parser sessions yield 546 archive matches with 217 distinct FIDs and 329 without a FID.
