@@ -17,7 +17,7 @@ import {
 } from './OverviewLayout';
 import { clock, timeTicks } from './model';
 import { useI18n } from '@/hooks/useI18n';
-import { TeamDot, useWidth } from './presentation';
+import { TeamLabel, useWidth } from './presentation';
 import { LedgerLoading } from './LedgerLayout';
 import { TimelineToolbar } from './TimelineToolbar';
 
@@ -183,10 +183,7 @@ function PlotLoading({ duration }: { duration?: number | null }) {
           ))}
           {[0, 1].map((i) => (
             <div className="contents" key={i}>
-              <span className="inline-flex items-center gap-1.5">
-                <TeamDot team={i} />
-                {i ? 'Bravo' : 'Alpha'}
-              </span>
+              <TeamLabel team={i} />
               {[1, 2, 3].map((n) => (
                 <Skeleton className="h-2.5 w-8 justify-self-end" key={n} />
               ))}

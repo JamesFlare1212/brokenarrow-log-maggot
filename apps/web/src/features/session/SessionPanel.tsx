@@ -1,4 +1,4 @@
-import { teamColors } from '@/lib/team-colors';
+import { useTeamPalette } from '@/lib/team-colors';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   RefreshCw as faArrowsRotate,
@@ -126,6 +126,7 @@ export function SessionPanel({ standalone = false }: { standalone?: boolean }) {
   const rows = state.rosters[view].rows;
   const localPlayerId = state.session.localPlayerId ?? match?.localPlayerId;
   const localTeam = players.find((p) => p.id === localPlayerId)?.teamId;
+  const { teamText, teamBackground } = useTeamPalette(localTeam);
   const rating = (p: Player) =>
     rows[p.id]?.info?.elo ?? match?.players.find((player) => player.id === p.id)?.oldRating ?? null;
   const elapsed =
@@ -251,12 +252,19 @@ export function SessionPanel({ standalone = false }: { standalone?: boolean }) {
                       <span
                         className={cn(
                           'team-indicator w-0.75 h-3.5 shrink-0 rounded-full',
-                          teamColors(localTeam).teamBackground(team),
+                          teamBackground(team),
                         )}
                         aria-hidden="true"
                       />
                     )}
-                    <span className="team-name shrink-0 whitespace-nowrap">{label}</span>{' '}
+                    <span
+                      className={cn(
+                        'team-name shrink-0 whitespace-nowrap',
+                        (team === 0 || team === 1) && teamText(team),
+                      )}
+                    >
+                      {label}
+                    </span>{' '}
                     <small>
                       {team === 0 || team === 1
                         ? t(

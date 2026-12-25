@@ -1,4 +1,6 @@
 import { Icon } from '@ba/unit-icons/dynamic';
+import { useContext } from 'react';
+import { ReplayContext } from './replay-context';
 import { isUnitIconName } from '@/lib/unit-icons';
 import type { Unit } from './model';
 
@@ -11,8 +13,14 @@ export function UnitSilhouette({
   className?: string;
 }) {
   const key = unit.icon;
+  const gameVersion = useContext(ReplayContext)?.data.dataVersion;
   return key && isUnitIconName(key) ? (
-    <Icon name={key} data-unit-class={unit.unitClass ?? 'unknown'} className={className} />
+    <Icon
+      name={key}
+      gameVersion={gameVersion}
+      data-unit-class={unit.unitClass ?? 'unknown'}
+      className={className}
+    />
   ) : (
     <svg
       data-unit-class="unknown"

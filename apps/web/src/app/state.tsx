@@ -22,6 +22,7 @@ import type {
   MiniInfo,
 } from '@ba/contracts';
 import { LocaleContext, translate } from '../hooks/useI18n';
+import { TeamColorScheme } from '@/lib/team-colors';
 import { isRecordingRetired, PANELS } from '@ba/contracts';
 import { errorMessage } from '@ba/shared';
 import { useMaggotRequests } from '../hooks/useMaggotRequests';
@@ -326,7 +327,8 @@ export function AppProvider({
     })();
     return dispose;
   }, [bootstrapApi, attempt]);
-  useAppearance(settings.draft ?? state?.config);
+  const appearance = settings.draft ?? state?.config;
+  useAppearance(appearance);
   useEffect(() => {
     if (!state) return;
     document.documentElement.lang = state.config.lang === 'zh' ? 'zh-CN' : state.config.lang;
@@ -390,9 +392,11 @@ export function AppProvider({
   return (
     <Context.Provider value={value}>
       <LocaleContext.Provider value={state.config.lang}>
-        <Toaster>
-          <ConfirmationProvider>{children}</ConfirmationProvider>
-        </Toaster>
+        <TeamColorScheme value={appearance?.teamColorScheme ?? 'relative'}>
+          <Toaster>
+            <ConfirmationProvider>{children}</ConfirmationProvider>
+          </Toaster>
+        </TeamColorScheme>
       </LocaleContext.Provider>
     </Context.Provider>
   );

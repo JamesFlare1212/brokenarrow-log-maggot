@@ -25,6 +25,7 @@ for (const [width, height] of [
       '.appearance-mode-option',
       '[data-slot=card-preview]',
       '[aria-labelledby=appearance-elo-heading] [data-slot=toggle-group-item]',
+      '[aria-labelledby=appearance-team-heading] [data-slot=toggle-group-item]',
       '.appearance-theme-card',
       '.appearance-settings [data-slot=badge]',
     ]) {

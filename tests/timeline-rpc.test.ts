@@ -44,12 +44,20 @@ const endpoint = 'https://api.brokenarrowgame.tech/replay/' + fid;
 describe('official replay timeline RPC', () => {
   it('retains exact patch tags and separates a previous price table from recorded costs', () => {
     expect(replayVersion(summary, fid)).toBe('1.5.0.1');
+    expect(replayVersion({ id: fid, clientVersion: '1.2.2.1.3.PTEVLD3' }, fid)).toBe(
+      '1.2.2.1.3.PTEVLD3',
+    );
     expect(replayVersion(summary, '10267773')).toBeUndefined();
     const known = buildReplayTimeline({ ...(raw.value as object), clientVersion: '1.5.0.1' }).data!;
     expect(known.optionDetails?.['1907']?.cost).toBe(70);
     const newer = buildReplayTimeline({ ...(raw.value as object), clientVersion: '1.5.0.2' }).data!;
     expect(newer.clientVersion).toBe('1.5.0.2');
-    expect(newer.dataVersion).toBe('1.5.0.1');
+    expect(newer.dataVersion).toBe('1.5.0.2');
+    const future = buildReplayTimeline({
+      ...(raw.value as object),
+      clientVersion: '1.5.0.3',
+    }).data!;
+    expect(future.dataVersion).toBe('1.5.0.2');
     expect(newer.optionDetails?.['1907']?.cost).toBe(70);
     expect(newer.sorties.map((s) => s.cost)).toEqual(known.sorties.map((s) => s.cost));
     const conflict = buildReplayTimeline(

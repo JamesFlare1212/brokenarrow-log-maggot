@@ -4,7 +4,7 @@ import type { MatchPlayer } from '@ba/contracts';
 import { formatMetric, formatDelta, teamLabel } from '@ba/shared';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { PlayerMenu } from '../timeline/presentation';
+import { PlayerMenu, TeamLabel } from '../timeline/presentation';
 import { Empty } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/hooks/useI18n';
@@ -97,7 +97,7 @@ export function PersonalReview(
         />
         <PlayerAwards {...props} />
         <div className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
-          {teamLabel(player.teamId)}
+          <TeamLabel team={player.teamId} />
           {elo !== null && (
             <>
               · {formatMetric(player.oldRating, 0)} → {formatMetric(player.newRating, 0)}{' '}

@@ -1,5 +1,5 @@
-import { useTeamColors } from '@/lib/team-colors';
-import { lazy, Suspense, useMemo, useState, type CSSProperties } from 'react';
+import { TeamPerspective, useTeamColors } from '@/lib/team-colors';
+import { lazy, Suspense, useContext, useMemo, useState, type CSSProperties } from 'react';
 import { ChevronRight, Crosshair } from 'lucide-react';
 import type { MatchPlayer, TimelineData } from '@ba/contracts';
 import { teamLabel } from '@ba/shared';
@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useI18n } from '@/hooks/useI18n';
 import { Empty } from '@/components/ui';
-import { TeamDot, useReplayState, useTimeline } from '../timeline/presentation';
+import { TeamLabel, useReplayState, useTimeline } from '../timeline/presentation';
 import { ReplayContext } from '../timeline/replay-context';
 import { KillLedger } from '../timeline/KillLedger';
 import { LedgerOrder } from '../timeline/LedgerLayout';
@@ -55,7 +55,7 @@ export function ReviewEvents(props: Props) {
 }
 
 function ReviewBody(props: Props & { events: Death[] }) {
-  const { localTeam } = useTeamColors();
+  const localTeam = useContext(TeamPerspective);
   const { t } = useI18n();
   const { events, players, player, view, replay } = props;
   const [selected, setSelected] = useState<string>();
@@ -154,7 +154,7 @@ function Matrix({
     return list.length ? <RecordList selected={list} {...review} /> : null;
   }, [committed, pairs, review]);
   const chosen = pairs.filter((_, index) => selected.has(index));
-  const { teamText } = useTeamColors();
+  const { teamText, blueTeam } = useTeamColors();
   const { t } = useI18n();
   const [stat, setStat] = useState('review.net');
   const number = (p: Pair) =>
@@ -163,6 +163,8 @@ function Matrix({
   const side = left[0]!.teamId!,
     other = side === 0 ? 1 : 0;
   const team = teamLabel(side);
+  const gainTone = side === blueTeam ? 0 : 1;
+  const lossTone = other === blueTeam ? 0 : 1;
   const step = right.length;
   return (
     <div className="flex min-w-0 flex-col gap-3.5 tabular-nums">
@@ -213,9 +215,10 @@ function Matrix({
             style={{ '--enemies': right.length } as CSSProperties}
           >
             <span className="inline-flex gap-1.5 items-center text-muted-foreground text-xs">
-              <TeamDot team={side} />
-              {team}
-              <span className="@max-[42rem]/match-detail:hidden">× {teamLabel(other)}</span>
+              <TeamLabel team={side} />
+              <span className="@max-[42rem]/match-detail:hidden">
+                × <span className={teamText(other)}>{teamLabel(other)}</span>
+              </span>
             </span>
             {right.map((p, i) => (
               <div
@@ -249,7 +252,7 @@ function Matrix({
                   const n = number(cell),
                     empty = cell.trade.events.length === 0;
                   const value = empty ? '·' : stat === 'review.net' ? signed(n) : fmt(n);
-                  const tone = stat === 'losses' || n < 0 ? 1 : 0;
+                  const tone = stat === 'losses' || n < 0 ? lossTone : gainTone;
                   return (
                     <Button
                       key={cell.b.id}
@@ -312,11 +315,11 @@ function Matrix({
               {stat === 'review.net' && (
                 <>
                   <span>{t('review.for', { team: teamLabel(other) })}</span>
-                  <HeatScale tone={1} reverse />
+                  <HeatScale tone={lossTone} reverse />
                 </>
               )}
               <span>0</span>
-              <HeatScale tone={stat === 'losses' ? 1 : 0} />
+              <HeatScale tone={stat === 'losses' ? lossTone : gainTone} />
               <span>{stat === 'review.net' ? t('review.for', { team }) : fmt(max)}</span>
             </span>
           )}
@@ -440,9 +443,8 @@ function SelectedPlayers({ players, match }: { players: MatchPlayer[]; match: Pr
       title={players.map((p) => p.name).join(' · ')}
       className="inline-flex min-w-0 items-center gap-2 font-medium"
     >
-      <TeamDot team={team} />
       <span className="truncate">
-        {teamLabel(team)} · {t('playersCount', { n: players.length })}
+        <TeamLabel team={team} /> · {t('playersCount', { n: players.length })}
       </span>
     </span>
   );

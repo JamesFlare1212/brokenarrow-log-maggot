@@ -96,7 +96,7 @@ Windows 正式版自动检查 GitHub Releases，但不会自动安装。安装�
 
 ## 请求与数据
 
-官方回放 ZIP 下载失效时，应用会只读检查 `%USERPROFILE%\AppData\LocalLow\SteelBalalaikaStudio\BrokenArrow\Downloads\Replays` 下的同局回放。支持 `fight_<局号>.replay.zip` 和 `ru_fight_<局号>.replay.zip` 等地区前缀。可在战损页「重新读取」。没有坐标时，只将真实损失按玩家和时段着色，地图仅显示游戏底图和能核对的目标点。单位和配装见 [BA-Units](https://github.com/JohnJinHM/BA-Units) 与 [BA-icons](https://github.com/JamesFlare1212/BA-icons)。
+官方回放 ZIP 下载失效时，应用会只读检查 `%USERPROFILE%\AppData\LocalLow\SteelBalalaikaStudio\BrokenArrow\Downloads\Replays` 下的同局回放。支持 `fight_<局号>.replay.zip` 和 `ru_fight_<局号>.replay.zip` 等地区前缀。可在战损页「重新读取」。没有坐标时，只将真实损失按玩家和时段着色，地图仅显示游戏底图和能核对的目标点。单位和配装见 [BA-Units 1.4.1](https://github.com/JamesFlare1212/BA-Units/releases/tag/v1.4.1) 与 [BA-icons 3.2.1](https://github.com/JamesFlare1212/BA-icons/releases/tag/v3.2.1)。
 
 战报、数值 ID 查询、近期对局及全服统计优先使用官方接口。BATrace 补充分析、昵称搜索、目录、标记与封禁。只有打开时间线时才会读取回放流。公开回放可用时会在内存中解析压缩包，本地只缓存分析需要的字段。数据口径、主机、兼容路径与失败处理见[API 说明](docs/API.md)。
 

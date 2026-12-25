@@ -1,14 +1,19 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Match, Session, TeamId } from '@ba/contracts';
-import { emptyMatch, emptyPlayer, mapId, modeFromScenario, team } from '@ba/shared';
+import {
+  clientGameVersion,
+  emptyMatch,
+  emptyPlayer,
+  mapId,
+  modeFromScenario,
+  team,
+} from '@ba/shared';
 export type LogEvent =
   | { type: 'session'; session: Session }
   | { type: 'started' | 'ended' | 'metadata'; match: Match; recovering: boolean }
   | { type: 'reset'; generation: number };
 export function logGameVersion(line: string) {
-  return /^(?:Version: |Log: BrokenArrow v\.)(\d{1,5}(?:\.\d{1,5}){2,3}(?:\.[a-zA-Z][\w-]{0,30})?)$/.exec(
-    line,
-  )?.[1];
+  return clientGameVersion(/^(?:Version: |Log: BrokenArrow v\.)(.+)$/.exec(line)?.[1]);
 }
 function freshSession(generation: number): Session {
   return {

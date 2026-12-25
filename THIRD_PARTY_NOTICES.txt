@@ -8,20 +8,19 @@ the loss heatmap are sourced from JohnJinHM/BAX, revision
 f1aca730d7646dd027421289a11034a2172761b0, public/replay-maps.
 https://github.com/JohnJinHM/BAX/blob/f1aca730d7646dd027421289a11034a2172761b0/NOTICE.md
 
-The local unit and equipment catalogs and historical differences are
-compiled from the versioned BA-Units fork.
-The index identifies each original JohnJinHM/BA-Units export, the BAX
-catalog and the corresponding game announcements.
-https://github.com/JamesFlare1212/BA-Units/blob/71a69a2886badfd2078e798aba639a5925398044/versions/index.json
+The local unit and equipment catalogs and historical differences
+are compiled from BA-Units 1.4.1, the versioned
+fork of JohnJinHM/BA-Units. Its index identifies game builds and sources.
+https://github.com/JamesFlare1212/BA-Units/blob/0ea648babebcb4ce919c45f8ba8a81d7ae04a762/raw/versions/index.json
 
 Option IDs, owning units and prices were also checked against the
 JohnJinHM/BAX catalog for game version 1.5.0.1.
 https://github.com/JohnJinHM/BAX/blob/f1aca730d7646dd027421289a11034a2172761b0/crates/bax-core/src/unit-catalog/1.5.0.1.json
 
-BA Icons 2.0.0 by JamesFlare1212 provides hand-drawn SVGs for units,
+BA Icons 3.2.1 by JamesFlare1212 provides hand-drawn SVGs for units,
 weapons, ammunition, attributes, interface controls and flags based
 on the game assets distributed by JohnJinHM/BA-ReCard.
-https://github.com/JamesFlare1212/BA-icons/blob/ad5cce8317669965ffb3a263dac9608fd2eff1a2/NOTICE.md
+https://github.com/JamesFlare1212/BA-icons/blob/6e730227da6d392792cd20723bb559bd0fb758fe/NOTICE.md
 https://github.com/JohnJinHM/BA-ReCard/tree/7764fc33ab41790e36182222bbbb0372a6fbb242/public/assets
 
 Broken Arrow, its maps, unit names, designs, images and other game

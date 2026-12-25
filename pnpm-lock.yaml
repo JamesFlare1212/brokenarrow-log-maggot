@@ -13,8 +13,11 @@ importers:
         version: 6.8.11
     devDependencies:
       '@ba/unit-icons':
-        specifier: github:JamesFlare1212/BA-icons#ad5cce8317669965ffb3a263dac9608fd2eff1a2
-        version: https://codeload.github.com/JamesFlare1212/BA-icons/tar.gz/ad5cce8317669965ffb3a263dac9608fd2eff1a2(react@19.3.1)
+        specifier: https://github.com/JamesFlare1212/BA-icons/releases/download/v3.2.1/ba-unit-icons-3.2.1.tgz
+        version: https://github.com/JamesFlare1212/BA-icons/releases/download/v3.2.1/ba-unit-icons-3.2.1.tgz(react@19.3.1)
+      '@ba/units':
+        specifier: https://github.com/JamesFlare1212/BA-Units/releases/download/v1.4.1/ba-units-1.4.1.tgz
+        version: https://github.com/JamesFlare1212/BA-Units/releases/download/v1.4.1/ba-units-1.4.1.tgz(react@19.3.1)
       '@playwright/test':
         specifier: 1.65.0
         version: 1.65.0
@@ -106,8 +109,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/shared
       '@ba/unit-icons':
-        specifier: github:JamesFlare1212/BA-icons#ad5cce8317669965ffb3a263dac9608fd2eff1a2
-        version: https://codeload.github.com/JamesFlare1212/BA-icons/tar.gz/ad5cce8317669965ffb3a263dac9608fd2eff1a2(react@19.3.1)
+        specifier: https://github.com/JamesFlare1212/BA-icons/releases/download/v3.2.1/ba-unit-icons-3.2.1.tgz
+        version: https://github.com/JamesFlare1212/BA-icons/releases/download/v3.2.1/ba-unit-icons-3.2.1.tgz(react@19.3.1)
       '@fontsource-variable/geist':
         specifier: ^5.3.0
         version: 5.3.0
@@ -169,17 +172,32 @@ importers:
       '@ba/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@ba/units':
+        specifier: https://github.com/JamesFlare1212/BA-Units/releases/download/v1.4.1/ba-units-1.4.1.tgz
+        version: https://github.com/JamesFlare1212/BA-Units/releases/download/v1.4.1/ba-units-1.4.1.tgz(react@19.3.1)
 
 packages:
 
   '@asamuzakjp/css-color@3.2.0':
     resolution: {integrity: sha512-K1A6z8tS3XsmCMM86xoWdn7Fkdn9m6RSVtocUrJYIwZnFVkng/PvkEoWtOWmP+Scc6saYWHWZYbndEEXxl24jw==}
 
-  '@ba/unit-icons@https://codeload.github.com/JamesFlare1212/BA-icons/tar.gz/ad5cce8317669965ffb3a263dac9608fd2eff1a2':
-    resolution: {gitHosted: true, integrity: sha512-NBJ4fM5+2ONkZaKpSZjJBmwGyqgyUmFbuk6saJ3lzAwXA+0Kf7TWPoKV48a2WOAjSU1GCoe7lsktp/5UtXv4lA==, tarball: https://codeload.github.com/JamesFlare1212/BA-icons/tar.gz/ad5cce8317669965ffb3a263dac9608fd2eff1a2}
-    version: 2.0.0
+  '@ba/unit-icons@https://github.com/JamesFlare1212/BA-icons/releases/download/v3.2.1/ba-unit-icons-3.2.1.tgz':
+    resolution: {integrity: sha512-8DxJEtDdwn3qw0IPYZR4YLJo7EeKsendCA5iKAN+6Lc8r99Ot5voAIFigAIrsN3TXkMNvx+8lxEeKm3VBqZEUA==, tarball: https://github.com/JamesFlare1212/BA-icons/releases/download/v3.2.1/ba-unit-icons-3.2.1.tgz}
+    version: 3.2.1
     peerDependencies:
       react: ^18.3.0 || ^19.0.0
+    peerDependenciesMeta:
+      react:
+        optional: true
+
+  '@ba/units@https://github.com/JamesFlare1212/BA-Units/releases/download/v1.4.1/ba-units-1.4.1.tgz':
+    resolution: {integrity: sha512-+0SHiutDbVX+Kl4tFHxbzAEIDwDaNHXC+f86mcfC0owEPQoWZV8e/+q3ye+tAgxDsEfYM+s1rrKx8nBzkhSZCQ==, tarball: https://github.com/JamesFlare1212/BA-Units/releases/download/v1.4.1/ba-units-1.4.1.tgz}
+    version: 1.4.1
+    peerDependencies:
+      react: ^18.3.0 || ^19.0.0
+    peerDependenciesMeta:
+      react:
+        optional: true
 
   '@babel/code-frame@7.29.7':
     resolution: {integrity: sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw==}
@@ -3073,8 +3091,12 @@ snapshots:
       '@csstools/css-tokenizer': 3.0.4
       lru-cache: 10.4.3
 
-  '@ba/unit-icons@https://codeload.github.com/JamesFlare1212/BA-icons/tar.gz/ad5cce8317669965ffb3a263dac9608fd2eff1a2(react@19.3.1)':
-    dependencies:
+  '@ba/unit-icons@https://github.com/JamesFlare1212/BA-icons/releases/download/v3.2.1/ba-unit-icons-3.2.1.tgz(react@19.3.1)':
+    optionalDependencies:
+      react: 19.3.1
+
+  '@ba/units@https://github.com/JamesFlare1212/BA-Units/releases/download/v1.4.1/ba-units-1.4.1.tgz(react@19.3.1)':
+    optionalDependencies:
       react: 19.3.1
 
   '@babel/code-frame@7.29.7':

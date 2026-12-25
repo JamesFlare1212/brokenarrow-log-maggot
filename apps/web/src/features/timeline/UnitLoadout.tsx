@@ -1,4 +1,5 @@
 import { Icon, isIconName } from '@ba/unit-icons/dynamic';
+import { gameDataMatch } from '@ba/shared';
 import { CircleMinus, CircleQuestionMark, Info, Layers } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -58,7 +59,7 @@ export function UnitLoadout({ unit }: { unit: Unit }) {
               {total === null || !data.dataVersion
                 ? t('timeline.optionUnknown')
                 : t(
-                    data.dataVersion === data.clientVersion
+                    gameDataMatch(data.clientVersion)?.fallback === false
                       ? 'timeline.optionCost'
                       : 'timeline.optionFallback',
                     { version: data.dataVersion },
@@ -96,7 +97,7 @@ export function UnitLoadout({ unit }: { unit: Unit }) {
                 aria-hidden
               >
                 {isIconName(choice?.icon) ? (
-                  <Icon name={choice.icon} width={34} height={19} />
+                  <Icon name={choice.icon} gameVersion={data.dataVersion} width={34} height={19} />
                 ) : choice ? (
                   <CircleMinus className="size-4 text-muted-foreground" />
                 ) : (

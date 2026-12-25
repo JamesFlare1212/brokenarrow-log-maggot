@@ -1,4 +1,4 @@
-import { TeamPerspective, teamColors } from '@/lib/team-colors';
+import { TeamPerspective } from '@/lib/team-colors';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ChevronLeft,
@@ -398,7 +398,7 @@ export function MatchDetails({
       </Tabs>
     </div>
   );
-  const content = <TeamPerspective value={teamColors(localTeam)}>{details}</TeamPerspective>;
+  const content = <TeamPerspective value={localTeam === 1 ? 1 : 0}>{details}</TeamPerspective>;
   if (renderDialog)
     return renderDialog(
       content,

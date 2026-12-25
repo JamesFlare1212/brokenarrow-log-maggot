@@ -4,7 +4,7 @@ import { contributorClass } from './OverviewLayout';
 import { ArrowUpRight, ChevronRight, Focus, X, ChevronLeft } from 'lucide-react';
 import type { TimelineMoment } from '@ba/contracts';
 import { Button } from '@/components/ui/button';
-import { TeamDot, useTimeline, RangeText } from './presentation';
+import { TeamDot, TeamLabel, useTimeline, RangeText } from './presentation';
 import { fmt, roi, teamName, within, signed, valueFlow, type Unit } from './model';
 
 export function Insight({
@@ -163,10 +163,7 @@ export function Contributions({ moment }: { moment: TimelineMoment }) {
           ))}
           {rows.map((row) => (
             <div key={row.team} className="contents" data-testid="flow">
-              <span className="inline-flex items-center gap-1.5">
-                <TeamDot team={row.team} />
-                {teamName(row.team)}
-              </span>
+              <TeamLabel team={row.team} />
               <span>{signed(row.deploy)}</span>
               <span>{row.loss ? '−' + fmt(row.loss) : '0'}</span>
               <span>{row.refund ? '−' + fmt(row.refund) : hasGaps ? '—' : '0'}</span>

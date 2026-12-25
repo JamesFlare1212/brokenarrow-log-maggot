@@ -2,14 +2,14 @@ import { useTeamColors } from '@/lib/team-colors';
 import { useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { MatchPlayer } from '@ba/contracts';
-import { teamLabel, formatMetric } from '@ba/shared';
+import { formatMetric } from '@ba/shared';
 import { useI18n } from '@/hooks/useI18n';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Empty } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { axis, fmt, signed } from '../timeline/model';
-import { TeamDot, useWidth } from '../timeline/presentation';
+import { TeamLabel, useWidth } from '../timeline/presentation';
 import { metricValue, playerMetric, sortPlayers, total, type MatchMetric } from './detail-model';
 import {
   Bar,
@@ -88,7 +88,7 @@ function Distribution(props: PlayerReviewData) {
       <Card size="sm" className="min-w-0 gap-2 px-5 @max-[30rem]/match-detail:px-3">
         <div className="flex flex-wrap gap-3 items-center text-xs">
           <h3 className="mr-auto text-base font-semibold">{t('review.plot')}</h3>
-          <TeamDot team={0} /> Alpha <TeamDot team={1} /> Bravo{' '}
+          <TeamLabel team={0} /> <TeamLabel team={1} />
           <span className="text-muted-foreground">┄ {t('review.equal')}</span>
         </div>
         <div className="text-xs text-muted-foreground">{t('destruction')} ↑</div>
@@ -299,7 +299,7 @@ function Logistics({ players, match, onPlayer }: PlayerReviewData) {
               <div className="flex gap-2 items-center">
                 <Name player={p} match={match} />
                 <span className="text-muted-foreground text-xs ml-auto">
-                  {teamLabel(team)} · {t('review.highest')}
+                  <TeamLabel team={team} /> · {t('review.highest')}
                 </span>
               </div>
               <span className="text-[13px]">

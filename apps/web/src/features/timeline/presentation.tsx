@@ -10,6 +10,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import type { TimelineData, TimelinePlayer } from '@ba/contracts';
+import { teamLabel } from '@ba/shared';
 import { Button } from '@/components/ui/button';
 import {
   InputGroup,
@@ -312,6 +313,20 @@ export function TeamDot({ team }: { team: number }) {
   );
 }
 
+export function TeamLabel({ team }: { team: number | null }) {
+  const { teamText } = useTeamColors();
+  if (team !== 0 && team !== 1) return teamLabel(team === 100 ? 100 : null);
+  return (
+    <span
+      data-preserve-color
+      className={cn('inline-flex items-center gap-1.5 whitespace-nowrap', teamText(team))}
+    >
+      <TeamDot team={team} />
+      {teamName(team)}
+    </span>
+  );
+}
+
 export function UnitName({
   unit,
   secondary = true,
@@ -445,7 +460,10 @@ export function PlayerMenu({
             </span>
             {id === localId && <span className="text-xs text-info">{t('review.self')}</span>}
             {!trigger && (
-              <span className={cn('ml-auto pl-2 text-xs', teamText(player.team))}>
+              <span
+                data-preserve-color
+                className={cn('ml-auto pl-2 text-xs', teamText(player.team))}
+              >
                 {teamName(player.team)}
               </span>
             )}
@@ -484,8 +502,8 @@ export function ReplayFilters({
   };
   const options: [string, string][] = [
     ['both', t('timeline.both')],
-    ['0', 'Alpha'],
-    ['1', 'Bravo'],
+    ['0', teamName(0)],
+    ['1', teamName(1)],
   ];
   const players = data.players.filter(
     (player) => filter.side === 'both' || String(player.team) === filter.side,
@@ -512,6 +530,7 @@ export function ReplayFilters({
             onClick={reset}
             aria-label={t('timeline.reset')}
           >
+            {filter.side !== 'both' && <TeamDot team={Number(filter.side)} />}
             <span className="truncate">
               {[
                 filter.side === 'both' ? '' : teamName(Number(filter.side)),
@@ -539,6 +558,13 @@ export function ReplayFilters({
           label={t('timeline.filterSide')}
           value={filter.side}
           items={options}
+          renderItem={(side, label) =>
+            side === 'both' ? (
+              <span className="truncate">{label}</span>
+            ) : (
+              <TeamLabel team={Number(side)} />
+            )
+          }
           onChange={(side) =>
             setFilter({ ...filter, side: side as UnitFilter['side'], player: '' })
           }

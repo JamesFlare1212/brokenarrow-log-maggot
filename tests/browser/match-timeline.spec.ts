@@ -116,6 +116,52 @@ async function openReplay(page: Page, width = 1450, locale: 'zh' | 'en' = 'zh', 
   return root;
 }
 
+test.describe('team filter', () => {
+  test.use({ deviceScaleFactor: 1.5 });
+  for (const [fid, friendly, width, scheme] of [
+    ['10267773', 'Alpha', 1077, 'dark'],
+    ['10267198', 'Bravo', 390, 'light'],
+  ] as const) {
+    test(
+      'matches the local ' + friendly + ' perspective in the chart and menu',
+      async ({ page }) => {
+        await page.emulateMedia({ colorScheme: scheme });
+        const root = await openReplay(page, width, 'zh', fid);
+        const colors = await root
+          .getByTestId('force-chart')
+          .locator('[data-series]')
+          .evaluateAll((nodes) =>
+            Object.fromEntries(
+              nodes.map((n) => [n.getAttribute('data-series'), getComputedStyle(n).stroke]),
+            ),
+          );
+        await root.getByTestId('view-life').click();
+        if (width < 500) await root.getByRole('button', { name: '筛选与排序' }).click();
+        const trigger = root.getByRole('button', { name: /^筛选阵营 · / });
+        await trigger.click();
+        const menu = page.getByRole('menu', { name: '筛选阵营' });
+        for (const name of ['Alpha', 'Bravo']) {
+          const item = menu.getByRole('menuitemradio', { name, exact: true });
+          await item.hover();
+          const label = item.getByText(name, { exact: true });
+          await expect(label).toHaveClass(name === friendly ? /text-ally/ : /text-enemy/);
+          await expect(label.locator('[aria-hidden=true]')).toHaveCSS(
+            'background-color',
+            colors[name],
+          );
+          await expect(label).toHaveCSS('color', colors[name]);
+        }
+        await menu.getByRole('menuitemradio', { name: friendly }).press('Enter');
+        await expect(trigger).toHaveText(friendly);
+        await expect(trigger.getByText(friendly)).toHaveCSS('color', colors[friendly]);
+        await trigger.click();
+        await menu.getByRole('menuitemradio', { name: '双方阵营' }).click();
+        await expect(trigger).toHaveText('双方阵营');
+      },
+    );
+  }
+});
+
 for (const width of [1440, 1024, 390]) {
   test(
     'official replay exploration, locked moment, synchronized time and map at ' + width,
@@ -597,6 +643,40 @@ test('lifetimes fill the page, keep the anchor through resizes and restore the c
   await expect(ring).toHaveAttribute('data-z', center[1]!);
 });
 
+test.describe('return metric tabs', () => {
+  test.use({ deviceScaleFactor: 1.5, colorScheme: 'dark' });
+  test('keep the scatter plot in place on desktop and narrow screens', async ({ page }) => {
+    const root = await openReplay(page, 1077, 'zh', '10267773');
+    await root.getByTestId('view-scatter').click();
+    const tabs = root.getByRole('tablist', { name: '战果口径' });
+    const kills = tabs.getByRole('tab', { name: '击毁价值' });
+    const net = tabs.getByRole('tab', { name: '净战果' });
+    const chart = root.getByTestId('scatter-chart');
+    await expect(chart).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [1077, 390]) {
+      await page.setViewportSize({ width, height: 960 });
+      await kills.focus();
+      await expect(kills).toHaveAttribute('aria-selected', 'true');
+      const before = await chart.boundingBox();
+      if (!before) throw new Error('Missing scatter plot');
+      const expected = { ...before, y: expect.closeTo(before.y, 0) };
+      const controls = await tabs.boundingBox();
+      await kills.press('ArrowRight');
+      await expect(net).toBeFocused();
+      await net.press('Enter');
+      await expect(net).toHaveAttribute('aria-selected', 'true');
+      await expect(chart).toHaveAttribute('data-metric', 'net');
+      await expect(root.getByTestId('net-summary')).toBeVisible();
+      expect(await tabs.boundingBox()).toEqual(controls);
+      expect(await chart.boundingBox()).toEqual(expected);
+      await kills.click();
+      await expect(chart).toHaveAttribute('data-metric', 'kills');
+      expect(await chart.boundingBox()).toEqual(expected);
+    }
+  });
+});
+
 test('retains both scale options per chart and resolves zero results into real deployments', async ({
   page,
 }) => {
@@ -650,6 +730,11 @@ test('retains both scale options per chart and resolves zero results into real d
   const search = root.getByRole('searchbox');
   await search.fill('173424');
   await expect(chart).toHaveAttribute('aria-valuetext', /65.*-65/);
+  const height = (await chart.boundingBox())?.height;
+  await root.getByTestId('metric-kills').click();
+  await expect(chart.getByTestId('zero-rail')).toBeVisible();
+  expect((await chart.boundingBox())?.height).toBe(height);
+  await root.getByTestId('metric-net').click();
   await chart.press('Enter');
   await expect(details.getByTestId('net-equation')).toContainText('0 − 65 = -65');
   await page.keyboard.press('Escape');

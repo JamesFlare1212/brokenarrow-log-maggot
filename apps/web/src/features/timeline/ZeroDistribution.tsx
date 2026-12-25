@@ -5,7 +5,7 @@ import { useRef } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Dialog } from '@/components/ui';
 import { Button } from '@/components/ui/button';
-import { TeamDot, UnitName, useTimeline } from './presentation';
+import { TeamDot, TeamLabel, UnitName, useTimeline } from './presentation';
 import { fmt, lostInRange, unitState, type TradePoint, type Unit } from './model';
 
 export function ZeroDistribution({
@@ -112,10 +112,8 @@ export function ZeroDistribution({
               <div className="flex flex-wrap gap-1">{statuses}</div>
               <div className="flex flex-wrap items-center gap-2 px-1 text-xs text-muted-foreground">
                 <strong className="mr-auto font-medium">{t('timeline.zeroCosts')}</strong>
-                <TeamDot team={0} />
-                Alpha
-                <TeamDot team={1} />
-                Bravo
+                <TeamLabel team={0} />
+                <TeamLabel team={1} />
               </div>
               <div
                 className="max-h-[48vh] divide-y divide-border overflow-y-auto"

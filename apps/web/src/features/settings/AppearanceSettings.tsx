@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Moon, RotateCcw, Sun } from 'lucide-react';
 import { COLOR_SCHEMES, GLASS_OPACITY, THEME_MODES, type PublicConfig } from '@ba/contracts';
 import { useI18n } from '../../hooks/useI18n';
@@ -229,49 +230,105 @@ export function AppearanceSettings({
           </FieldGroup>
         </div>
       </SettingsSection>
-      <section
-        className="appearance-section flex min-w-0 flex-col gap-3"
-        aria-labelledby="appearance-elo-heading"
-      >
-        <h3
-          className="appearance-section-title px-(--panel-control-inset) text-base font-semibold leading-snug"
-          id="appearance-elo-heading"
-        >
-          {t('eloColorScheme')}
-        </h3>
-        <FieldGroup>
-          <Field>
-            <ToggleGroup
-              deselectable={false}
-              value={[draft.eloColorScheme]}
-              variant="card"
-              className="w-full flex-wrap"
-              aria-labelledby="appearance-elo-heading"
-              onValueChange={([value]) => {
-                if (value === 'green-up' || value === 'red-up') change({ eloColorScheme: value });
-              }}
-            >
-              {(['green-up', 'red-up'] as const).map((scheme) => (
-                <ToggleGroupItem
-                  key={scheme}
-                  value={scheme}
-                  className="h-auto min-w-0 flex-1 flex-col gap-2 py-3 whitespace-normal"
-                >
-                  <span>{t('eloColorScheme.' + scheme)}</span>
-                  <span className="flex items-center gap-4 tabular-nums" aria-hidden="true">
-                    <span className={scheme === 'green-up' ? 'text-success' : 'text-destructive'}>
-                      +20.00
-                    </span>
-                    <span className={scheme === 'green-up' ? 'text-destructive' : 'text-success'}>
-                      -20.00
-                    </span>
-                  </span>
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </Field>
-        </FieldGroup>
-      </section>
+      <ColorChoice
+        id="appearance-team-heading"
+        title={t('teamColorScheme')}
+        value={draft.teamColorScheme}
+        onChange={(teamColorScheme) => change({ teamColorScheme })}
+        options={(['relative', 'fixed'] as const).map((scheme) => ({
+          value: scheme,
+          label: t('teamColorScheme.' + scheme),
+          description: t('teamColorScheme.' + scheme + 'Hint'),
+          preview: (
+            <>
+              <span className="text-ally">
+                {scheme === 'relative' ? t('teamColorScheme.ally') : 'Alpha'}
+              </span>
+              <span className="text-enemy">
+                {scheme === 'relative' ? t('teamColorScheme.enemy') : 'Bravo'}
+              </span>
+            </>
+          ),
+        }))}
+      />
+      <ColorChoice
+        id="appearance-elo-heading"
+        title={t('eloColorScheme')}
+        value={draft.eloColorScheme}
+        onChange={(eloColorScheme) => change({ eloColorScheme })}
+        options={(['green-up', 'red-up'] as const).map((scheme) => ({
+          value: scheme,
+          label: t('eloColorScheme.' + scheme),
+          preview: (
+            <>
+              <span className={scheme === 'green-up' ? 'text-success' : 'text-destructive'}>
+                +20.00
+              </span>
+              <span className={scheme === 'green-up' ? 'text-destructive' : 'text-success'}>
+                -20.00
+              </span>
+            </>
+          ),
+        }))}
+      />
     </div>
+  );
+}
+
+function ColorChoice<T extends string>({
+  id,
+  title,
+  value,
+  options,
+  onChange,
+}: {
+  id: string;
+  title: string;
+  value: T;
+  options: { value: T; label: string; description?: string; preview: ReactNode }[];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <section className="appearance-section flex min-w-0 flex-col gap-3" aria-labelledby={id}>
+      <h3
+        className="appearance-section-title px-(--panel-control-inset) text-base font-semibold leading-snug"
+        id={id}
+        tabIndex={-1}
+      >
+        {title}
+      </h3>
+      <FieldGroup>
+        <Field>
+          <ToggleGroup
+            deselectable={false}
+            value={[value]}
+            variant="card"
+            className="grid w-full grid-cols-2 items-stretch"
+            aria-labelledby={id}
+            onValueChange={([next]) => {
+              const option = options.find((item) => item.value === next);
+              if (option) onChange(option.value);
+            }}
+          >
+            {options.map((option) => (
+              <ToggleGroupItem
+                key={option.value}
+                value={option.value}
+                aria-description={option.description}
+                className="h-auto min-w-0 flex-col gap-2 py-3 whitespace-normal"
+              >
+                <span>{option.label}</span>
+                <span
+                  className="flex flex-wrap justify-center gap-x-4 gap-y-0.5 tabular-nums @max-[22rem]/appearance:gap-x-2"
+                  aria-hidden="true"
+                >
+                  {option.preview}
+                </span>
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </Field>
+      </FieldGroup>
+    </section>
   );
 }

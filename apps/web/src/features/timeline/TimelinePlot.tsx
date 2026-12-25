@@ -17,7 +17,7 @@ import { Insight, Contributions } from './Insight';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui';
 import { cn } from '@/lib/utils';
-import { useTimeline, useWidth } from './presentation';
+import { TeamLabel, useTimeline, useWidth } from './presentation';
 import { valueScale, magnitude } from './scales';
 import {
   clamp,
@@ -67,8 +67,12 @@ function MinuteData({ onSeek }: { onSeek: (second: number) => void }) {
               <thead className="sticky top-0 bg-card">
                 <tr>
                   <th rowSpan={2}>{t('timeline.time')}</th>
-                  <th colSpan={2}>Alpha</th>
-                  <th colSpan={2}>Bravo</th>
+                  <th colSpan={2}>
+                    <TeamLabel team={0} />
+                  </th>
+                  <th colSpan={2}>
+                    <TeamLabel team={1} />
+                  </th>
                 </tr>
                 <tr>
                   {[0, 1].flatMap((i) =>

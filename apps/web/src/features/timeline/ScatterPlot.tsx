@@ -101,11 +101,16 @@ export function Scatter({
     setPointer({ point, band });
   };
   const uid = useId().replaceAll(':', '');
-  const top = 32,
-    bottom = compact ? 275 : 356;
   const net = prefs.tradeMetric[0] === 'net';
   const front = points.filter((p) => p.frontier);
   const groups = only ? front : points;
+  const zeros = groups.filter((p) => p.value === 0);
+  const rail = zeros.length > 0;
+  const bandHeight = 42;
+  const top = 32;
+  const bandSpace = bandHeight + 36;
+  const base = (compact ? 275 : 356) + bandSpace;
+  const bottom = rail ? base - bandSpace : base;
   const hover = pointer && groups.includes(pointer.point) ? pointer.point : null;
   const costs = groups.map((p) => p.cost);
   const results = groups.map((p) => p.value);
@@ -130,11 +135,7 @@ export function Scatter({
   const summary = preview ? focus : current;
   const chosen = summary.units.find((u) => u.id === selected) ?? summary.units[0]!;
   const equal = Math.min(horizontal.top, vertical.top);
-  const zeros = groups.filter((p) => p.value === 0);
-  const rail = zeros.length > 0;
   const highest = zeros.reduce((n, p) => Math.max(n, p.units.length), 1);
-  const bandHeight = 42;
-  const base = bottom + (rail ? bandHeight + 36 : 0);
   const height = base + 50;
   const equalMin = Math.max(horizontal.positiveStart, vertical.positiveStart);
   const tooltipY = pointer?.band ? base - bandHeight / 2 : y(focus.value);
@@ -224,7 +225,7 @@ export function Scatter({
           controlShapeClasses,
           'block text-[11px] tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring',
         )}
-        aria-label={t('timeline.scatterTitle')}
+        aria-label={t(net ? 'timeline.netScatterTitle' : 'timeline.scatterTitle')}
         aria-valuemin={1}
         aria-valuemax={groups.length}
         aria-valuenow={groups.indexOf(current) + 1}

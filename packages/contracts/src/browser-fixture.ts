@@ -42,6 +42,7 @@ const preferences = new Set<keyof PublicConfig>([
   'darkTheme',
   'glassOpacity',
   'eloColorScheme',
+  'teamColorScheme',
   'sidebarCollapsed',
   'sidebarWidth',
   'lang',

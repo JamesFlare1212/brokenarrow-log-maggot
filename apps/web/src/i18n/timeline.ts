@@ -1,6 +1,10 @@
 export const timelineMessages: Record<string, readonly [string, string]> = {
   'timeline.netValue': ['净战果', 'Net value'],
   'timeline.netTrade': ['投入 {cost} · 净战果 {value}', 'Cost {cost} · Net {value}'],
+  'timeline.killRule': [
+    '只计击毁敌军的价值，不扣自身战损',
+    'Kill value excludes friendly fire and own losses.',
+  ],
   'timeline.netRule': [
     '净战果 = 击毁敌军价值 − 自身战损',
     'Net = enemy value destroyed − cost lost on death',
@@ -349,6 +353,7 @@ export const timelineMessages: Record<string, readonly [string, string]> = {
   'timeline.locate': ['在{view}中定位', 'Locate in {view}'],
   'timeline.restoreSelected': ['显示已选单位', 'Show selected unit'],
   'timeline.scatterTitle': ['单位价值与击毁价值', 'Unit cost vs. kill value'],
+  'timeline.netScatterTitle': ['单位价值与净战果', 'Unit cost vs. net value'],
   'timeline.ideal': [
     '越靠左上，投入越少、战果越高',
     'Upper left means lower cost and higher returns',

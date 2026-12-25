@@ -15,7 +15,8 @@ import {
   type MatchMetricGroup,
   type MatchMetric,
 } from './detail-model';
-import { Bar, TeamDot } from './ReviewParts';
+import { Bar } from './ReviewParts';
+import { TeamLabel } from '../timeline/presentation';
 
 const metrics: Record<MatchMetricGroup, MatchMetric[]> = {
   core: ['destructionScore', 'killed', 'objectivesCaptured', 'supplyProvided'],
@@ -74,8 +75,7 @@ export function TeamComparison({
             key={team.id}
             className={cn('flex items-center gap-2 font-semibold', i === 1 && 'flex-row-reverse')}
           >
-            <TeamDot team={team.id} />
-            {teamLabel(team.id)}
+            <TeamLabel team={team.id} />
             {team.relation && (
               <span className="text-xs text-muted-foreground font-normal @max-[28rem]/match-detail:hidden">
                 {t(team.relation)}

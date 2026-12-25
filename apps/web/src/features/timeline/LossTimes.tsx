@@ -15,7 +15,7 @@ import { clock, fmt, type Death } from './model';
 import { ReplayRecovery, RecoveryPanel } from './ReplayRecovery';
 import { lossWindows, type LossWindow } from './loss-windows';
 import { heatContrast, magnitude } from './scales';
-import { TeamDot, useWidth, useTimeline, NoResults, Menu } from './presentation';
+import { TeamDot, TeamLabel, useWidth, useTimeline, NoResults, Menu } from './presentation';
 import { LossList } from './LossList';
 
 const cellClass = cn(detailShapeClasses, 'h-7 @[28rem]/matrix:h-8');
@@ -206,10 +206,7 @@ export function LossTimes({
                 'flex flex-wrap items-center justify-between gap-x-2 gap-y-1 bg-muted/65 px-3 py-2',
               )}
             >
-              <span className="inline-flex items-center gap-1.5">
-                <TeamDot team={team} />
-                {team ? 'Bravo' : 'Alpha'}
-              </span>
+              <TeamLabel team={team} />
               <strong className="text-base font-semibold tabular-nums">
                 {fmt(rows.reduce((s, row) => s + (row.team === team ? row.total : 0), 0))}
               </strong>

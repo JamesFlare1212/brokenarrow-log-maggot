@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, ChevronRight, Shield, Trophy, UserRound } from 'luc
 import type { Match, MatchPlayer, MatchTitle, MatchScoreLabel } from '@ba/contracts';
 import { formatMetric, teamLabel } from '@ba/shared';
 import { Badge } from '@/components/ui/badge';
+import { useTeamColors } from '@/lib/team-colors';
 import { Tooltip } from '@/components/Tooltip';
 import { Button } from '@/components/ui/button';
 import {
@@ -173,6 +174,7 @@ export function MatchScoreboard({
   expanded: ReadonlySet<string>;
   onTogglePlayer: (id: string) => void;
 }) {
+  const { teamText } = useTeamColors();
   const { t, locale } = useI18n();
   const regionId = useId();
   const { ref, width } = useWidth(1008);
@@ -217,7 +219,7 @@ export function MatchScoreboard({
                 ) : (
                   <Shield aria-hidden="true" />
                 )}
-                <h3>
+                <h3 className={team.id === 0 || team.id === 1 ? teamText(team.id) : undefined}>
                   {team.relation && <span>{t(team.relation)} · </span>}
                   {label}
                 </h3>

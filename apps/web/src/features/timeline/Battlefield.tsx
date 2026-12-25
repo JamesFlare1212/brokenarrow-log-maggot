@@ -49,7 +49,7 @@ import {
 } from './density';
 import { heatContrast, legendValue } from './scales';
 import { clamp, fmt, matchesFilter, within, type Unit } from './model';
-import { ReplayFilters, NoResults, TeamDot, useTimeline, useWidth } from './presentation';
+import { ReplayFilters, NoResults, TeamLabel, useTimeline, useWidth } from './presentation';
 
 const distanceLabel = (meters: number) => (meters < 1000 ? meters + ' m' : meters / 1000 + ' km');
 
@@ -111,7 +111,7 @@ const LossMarkers = memo(function LossMarkers({
   grid: Grid;
   events: LocatedDeath[];
 }) {
-  const { localTeam } = useTeamColors();
+  const { blueTeam } = useTeamColors();
   return (
     <g
       data-testid="loss-markers"
@@ -128,7 +128,7 @@ const LossMarkers = memo(function LossMarkers({
             cx={mapScale * x}
             cy={mapScale * y}
             r={1.4 + Math.sqrt(e.victim.cost) / 10}
-            fill={e.victim.team === localTeam ? '#a2dbff' : '#ffacae'}
+            fill={e.victim.team === blueTeam ? '#a2dbff' : '#ffacae'}
             opacity=".85"
           />
         );
@@ -693,10 +693,10 @@ function CircleSummary({ area, reference }: { area: LossArea; reference?: string
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
-          <TeamDot team={0} /> Alpha {fmt(area.alpha)}
+          <TeamLabel team={0} /> {fmt(area.alpha)}
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <TeamDot team={1} /> Bravo {fmt(area.bravo)}
+          <TeamLabel team={1} /> {fmt(area.bravo)}
         </span>
       </div>
     </div>

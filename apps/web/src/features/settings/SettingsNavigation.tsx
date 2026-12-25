@@ -64,6 +64,16 @@ const sections: Record<SettingsTab, Section> = {
       ],
       ['glassOpacity', 'glass-opacity', 'appearanceGlass'],
       [
+        'teamColorScheme',
+        'appearance-team-heading',
+        'teamColorScheme.relative',
+        'teamColorScheme.fixed',
+        'teamColorScheme.relativeHint',
+        'teamColorScheme.fixedHint',
+        'teamColorScheme.ally',
+        'teamColorScheme.enemy',
+      ],
+      [
         'eloColorScheme',
         'appearance-elo-heading',
         'eloColorScheme.green-up',

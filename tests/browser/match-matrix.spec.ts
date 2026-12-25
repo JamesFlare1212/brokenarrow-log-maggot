@@ -17,6 +17,64 @@ async function openMatrix(page: Page, fid = '10267773') {
   };
 }
 
+test('fixed team colors swap the Bravo palette without changing the matchup perspective', async ({
+  page,
+}) => {
+  const { matrix, cells, records } = await openMatrix(page, '10267198');
+  const selected = cells.and(page.locator('[aria-pressed=true]'));
+  const bravo = matrix.getByText('Bravo', { exact: true });
+  const alpha = matrix.getByText('Alpha', { exact: true });
+  const legend = () =>
+    matrix
+      .locator('[data-swatch]')
+      .evaluateAll((items) =>
+        items
+          .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)
+          .map((el) => getComputedStyle(el).backgroundColor),
+      );
+  const original = await selected.getAttribute('aria-label');
+  const colors = await legend();
+  const opener = page.locator('.settings-button');
+  const group = page.getByRole('group', { name: '阵营配色' });
+  async function setScheme(scheme: 'fixed' | 'relative') {
+    const toggle = page.locator('button[aria-controls="workspace-sidebar"][aria-expanded]');
+    if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+    await opener.click();
+    const search = page.getByRole('dialog', { name: '设置' }).getByRole('searchbox');
+    await search.fill('Bravo');
+    await search.press('Enter');
+    await expect(group).toBeInViewport();
+    const saved = page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/__fixtures/rpc') &&
+        response.request().postDataJSON().input?.teamColorScheme === scheme,
+    );
+    const option = group.getByRole('button', {
+      name: scheme === 'fixed' ? '按阵营代号' : '按敌我',
+    });
+    await option.click();
+    await expect(option).toHaveAttribute('aria-pressed', 'true');
+    expect((await saved).ok()).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(group).toBeHidden();
+  }
+  await expect(bravo).toHaveClass(/text-ally/);
+  await setScheme('fixed');
+  await expect(bravo).toHaveClass(/text-enemy/);
+  await expect(alpha).toHaveClass(/text-ally/);
+  expect(await legend()).toEqual([...colors].reverse());
+  await expect(selected).toHaveAttribute('aria-label', original!);
+  await records.getByRole('tab', { name: '击毁', exact: true }).click();
+  await expect(records.getByTestId('kill-attacker').first()).toHaveClass(/bg-enemy/);
+  await expect(records.getByTestId('record-count')).toHaveText('28');
+  await page.reload();
+  await page.getByRole('tab', { name: '交战关系' }).click();
+  await expect(bravo).toHaveClass(/text-enemy/);
+  await setScheme('relative');
+  await expect(bravo).toHaveClass(/text-ally/);
+  expect(await legend()).toEqual(colors);
+});
+
 test('the matrix combines only selected pairs, supports reversible box selection and keeps group boundaries', async ({
   page,
 }) => {

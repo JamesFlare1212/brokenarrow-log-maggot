@@ -332,6 +332,7 @@ export interface PublicConfig {
   lightTheme?: ColorScheme;
   darkTheme?: ColorScheme;
   eloColorScheme: 'green-up' | 'red-up';
+  teamColorScheme: 'relative' | 'fixed';
   glassOpacity: number;
   sidebarCollapsed: boolean;
   sidebarWidth: number;

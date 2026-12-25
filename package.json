@@ -1,6 +1,6 @@
 {
   "name": "broken-arrow-log-assistant",
-  "version": "4.8.2",
+  "version": "4.8.3",
   "private": true,
   "type": "module",
   "description": "Broken Arrow Log Assistant — local match analysis, decks and recordings",
@@ -18,7 +18,7 @@
     "dev": "node scripts/dev.mjs",
     "dev:web": "pnpm --filter @ba/server build && vite --config apps/web/vite.config.ts --mode fixtures",
     "data:import": "pnpm --filter @ba/server build && node scripts/import-real-data.mjs",
-    "data:units": "node --experimental-strip-types scripts/import-unit-data.mjs",
+    "data:units": "node scripts/import-unit-data.mjs",
     "data:capture:game": "pnpm --filter @ba/server build && node scripts/capture-game-api.mjs",
     "data:capture": "pnpm --filter @ba/server build && node scripts/capture-offline-data.mjs",
     "titles:history": "pnpm --filter @ba/server build && node scripts/title-history.mjs",
@@ -32,7 +32,7 @@
     "test:corners": "pnpm test:ui --project=corners --retries=0 --max-failures=1",
     "test:watch": "vitest",
     "build": "node scripts/prepare-icon.mjs && pnpm --filter @ba/web build && pnpm --filter @ba/server build && pnpm --filter @ba/desktop build",
-    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "check": "pnpm data:units --check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "smoke": "pnpm build && node scripts/smoke.mjs",
     "smoke:real": "pnpm build && node scripts/smoke.mjs --real",
     "smoke:recording": "pnpm build && node scripts/recording-smoke.mjs",
@@ -42,7 +42,8 @@
     "pack:desktop": "pnpm build && electron-builder --dir --publish never"
   },
   "devDependencies": {
-    "@ba/unit-icons": "github:JamesFlare1212/BA-icons#ad5cce8317669965ffb3a263dac9608fd2eff1a2",
+    "@ba/unit-icons": "https://github.com/JamesFlare1212/BA-icons/releases/download/v3.2.1/ba-unit-icons-3.2.1.tgz",
+    "@ba/units": "https://github.com/JamesFlare1212/BA-Units/releases/download/v1.4.1/ba-units-1.4.1.tgz",
     "@playwright/test": "1.65.0",
     "@testing-library/react": "16.3.3",
     "@testing-library/user-event": "14.6.10",

@@ -121,10 +121,10 @@ function DeploymentTime({ unit, duration }: { unit: Unit; duration: number }) {
 
 function Attacker({ unit, onActivate }: { unit: Unit | null; onActivate?: (unit: Unit) => void }) {
   const { t } = useI18n();
-  const { localTeam } = useTeamColors();
+  const { blueTeam } = useTeamColors();
   const frame = cn(
     attackerClass,
-    !unit ? 'bg-muted/40' : unit.team === localTeam ? 'bg-ally/[.06]' : 'bg-enemy/[.06]',
+    !unit ? 'bg-muted/40' : unit.team === blueTeam ? 'bg-ally/[.06]' : 'bg-enemy/[.06]',
   );
   if (!unit)
     return (
@@ -142,7 +142,7 @@ function Attacker({ unit, onActivate }: { unit: Unit | null; onActivate?: (unit:
     <button
       className={cn(
         frame,
-        unit.team === localTeam ? 'hover:bg-ally/10' : 'hover:bg-enemy/10',
+        unit.team === blueTeam ? 'hover:bg-ally/10' : 'hover:bg-enemy/10',
         'focus-visible:outline-ring',
       )}
       data-testid="kill-attacker"
@@ -167,14 +167,14 @@ function Target({
   onTarget: (unit: Unit) => void;
 }) {
   const { t } = useI18n();
-  const { localTeam } = useTeamColors();
+  const { blueTeam } = useTeamColors();
   const time = clock(event.second);
   return (
     <div
       className={cn(
         targetRowClass,
         'items-stretch text-sm',
-        event.victim.team === localTeam
+        event.victim.team === blueTeam
           ? 'bg-ally/[.06] hover:bg-ally/10'
           : 'bg-enemy/[.06] hover:bg-enemy/10',
       )}

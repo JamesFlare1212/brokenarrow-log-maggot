@@ -6,4 +6,3 @@ onlyBuiltDependencies:
   - esbuild
   - rolldown
   - '@swc/core'
-  - '@ba/unit-icons@https://codeload.github.com/JamesFlare1212/BA-icons/tar.gz/ad5cce8317669965ffb3a263dac9608fd2eff1a2'

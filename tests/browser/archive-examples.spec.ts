@@ -4,25 +4,36 @@ test('archive versions show the actual patch and explain fallback without openin
   page,
 }) => {
   await page.setViewportSize({ width: 1077, height: 1312 });
+  await page.route('**/__fixtures/rpc', async (route) => {
+    if (route.request().postDataJSON().method !== 'matches.list') return route.continue();
+    const response = await route.fetch();
+    const body = await response.json();
+    const future = body.value.find((row: { fid: string }) => row.fid === '10267198');
+    future.clientVersion = '1.5.0.3';
+    await route.fulfill({ response, json: body });
+  });
   await page.goto('/#archive');
   const card = page
     .locator('.archive-card')
-    .filter({ has: page.locator('[data-match-open="10267773"]') });
-  const version = card.getByRole('button', { name: '游戏版本 v1.5.0.2' });
+    .filter({ has: page.locator('[data-match-open="10267198"]') });
+  const version = card.getByRole('button', { name: '游戏版本 v1.5.0.3' });
   await expect(version).toHaveAttribute('data-variant', 'warning');
-  await expect(version).toHaveText('v1.5.0.2');
+  await expect(version).toHaveText('v1.5.0.3');
   await version.hover();
-  await expect(page.getByRole('tooltip')).toContainText('已回退到 v1.5.0.1');
+  await expect(page.getByRole('tooltip')).toContainText('已回退到 v1.5.0.2');
   await version.click();
   await expect(page.getByRole('dialog')).toContainText('本地缺少该版本');
   await expect(page).toHaveURL(/#archive$/);
   await page.keyboard.press('Escape');
   await version.focus();
   await expect(version).toBeFocused();
-  await expect(card.locator('.archive-card-time')).toContainText('24:16');
-  await expect(page.locator('.archive-card-time').getByTitle('游戏版本').first()).toHaveText(
-    'v1.5.0.1',
-  );
+  await expect(card.locator('.archive-card-time')).toContainText('36:54');
+  await expect(
+    page
+      .locator('.archive-card')
+      .filter({ has: page.locator('[data-match-open="10267773"]') })
+      .getByTitle('游戏版本'),
+  ).toHaveText('v1.5.0.2');
   for (const width of [768, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await expect(version).toBeVisible();

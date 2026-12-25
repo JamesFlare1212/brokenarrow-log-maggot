@@ -63,6 +63,7 @@ export const configSchema = z.object({
   lightTheme: z.enum(COLOR_SCHEMES).optional(),
   darkTheme: z.enum(COLOR_SCHEMES).optional(),
   eloColorScheme: z.enum(['green-up', 'red-up']).default('green-up'),
+  teamColorScheme: z.enum(['relative', 'fixed']).default('relative'),
   glassOpacity: z
     .number()
     .int()

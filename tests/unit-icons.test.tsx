@@ -25,8 +25,11 @@ describe('BA-Units and React silhouettes', () => {
     expect(price('1.5.0')?.cost).toBe(75);
     expect(price('1.0.6.p')?.cost).toBeNull();
     expect(gameDataVersion('1.1.0.2.PTEStage3_12')).toBeUndefined();
-    expect(gameDataVersion('1.0.12.2')).toBeUndefined();
-    expect(gameDataVersion('1.5.0')).toBe('1.3.0');
+    expect(gameDataVersion('1.0.12.2')).toBe('1.0.8.rc2');
+    expect(gameDataVersion('1.4.0')).toBe('1.3.0.1');
+    expect(gameDataVersion('1.5.0')).toBe('1.5.0');
+    expect(gameDataVersion('1.2.2.1.3.PTEVLD3')).toBe('1.2.2.1.3.PTEVLD3');
+    expect(gameDataVersion('1.5.0.3')).toBe('1.5.0.2');
     expect(catalogUnit('712', '1.3.0')).toBeUndefined();
     expect(catalogUnit('712', '1.5.0.1')?.baseCost).toBe(50);
   });
@@ -41,9 +44,9 @@ describe('BA-Units and React silhouettes', () => {
     );
   });
   it('loads every published icon and keeps unit silhouettes separate from equipment', async () => {
-    const names = Object.values(manifest.names);
-    expect(iconNames.units).toHaveLength(672);
-    expect(names).toHaveLength(1466);
+    const names = [...Object.values(manifest.names), ...Object.keys(manifest.copies)];
+    expect(iconNames.units).toHaveLength(678);
+    expect(names).toHaveLength(1814);
     expect(Object.values(iconNames).flat().sort()).toEqual([...names].sort());
     expect(Object.keys(icons).filter(isIconName).sort()).toEqual([...names].sort());
     for (const name of names) {
@@ -74,8 +77,8 @@ describe('BA-Units and React silhouettes', () => {
     expect(svg).not.toContain('aria-hidden');
   });
   it('resolves the full published export and only applies options belonging to that chassis', () => {
-    expect(unitCatalogVersion).toBe('1.3.0');
-    expect(Object.keys(catalog.units)).toHaveLength(547);
+    expect(unitCatalogVersion).toBe('1.5.0.2');
+    expect(Object.keys(catalog.units)).toHaveLength(550);
     expect(Object.keys(catalog.slots)).toHaveLength(617);
     expect(Object.keys(catalog.options)).toHaveLength(2051);
     for (const [id, unit] of Object.entries(catalog.units)) {
@@ -102,6 +105,16 @@ describe('BA-Units and React silhouettes', () => {
     expect(resolveLoadout('44', ['999999'])).toEqual(resolveLoadout('44', []));
     expect(resolveLoadout('99999', [])).toBeUndefined();
     expect(catalogUnit('__proto__')).toBeUndefined();
+  });
+  it('keeps historical chassis, overrides and option icons on the same build', () => {
+    expect(catalogUnit('718', '1.3.0.1')?.icon).toBe('Dlc2EstsofIcon');
+    expect(catalogUnit('718', '1.5.0.2')?.icon).toBe('UsOfficerEstIcon');
+    expect(resolveLoadout('453', ['1949'], undefined, '1.0.8.rc2')?.icon).toBe('UsBookerIcon');
+    expect(resolveLoadout('453', ['1949'], undefined, '1.1.0.2')?.icon).toBe('UsBooker50MmIcon');
+    const details: Record<string, TimelineOption> = {};
+    resolveLoadout('136', ['3038'], details, '1.5.0.2');
+    expect(details['3038']?.icon).toBe('Dlc3SpecnazVympelRpoIcon');
+    expect(catalog.options['530'].optionIcon).toBe('WeaponS400X4Icon');
   });
   it('retains the recorded paid price and provides both languages for the actual options', () => {
     const paratroopers = recordedReplay().data.sorties.find((unit) => unit.netId === '175349')!;

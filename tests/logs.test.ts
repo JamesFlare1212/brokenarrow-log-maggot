@@ -18,6 +18,7 @@ describe('log format and session regressions', () => {
     ['Log: BrokenArrow v.1.0.8.rc2', '1.0.8.rc2'],
     ['Version: 1.1.0.2.PTEStage3_12', '1.1.0.2.PTEStage3_12'],
     ['Version: 1.5.0.2', '1.5.0.2'],
+    ['Version: 1.2.2.1.3.PTEVLD3', '1.2.2.1.3.PTEVLD3'],
   ])('keeps the game version within one file for %s', (header, version) => {
     const parser = new LogParser(() => {});
     const start = 'Log: Room entered - GameRoom, fight id: 123';

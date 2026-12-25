@@ -1,4 +1,5 @@
 import type { Metric, TeamId, Locale, Outcome } from '@ba/contracts';
+import { clientGameVersion } from './units/game-version';
 export function object(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -13,10 +14,7 @@ export function text(value: unknown, fallback = ''): string {
 export function replayVersion(value: unknown, fid: string) {
   const raw = object(value);
   if (text(raw.id ?? raw.Id ?? raw.fid) !== fid) return;
-  const version = raw.clientVersion ?? raw.ClientVersion;
-  return typeof version === 'string' && /^\d{1,5}(?:\.\d{1,5}){2,3}$/.test(version)
-    ? version
-    : undefined;
+  return clientGameVersion(raw.clientVersion ?? raw.ClientVersion);
 }
 export function number(value: unknown): Metric {
   if (value == null || value === '' || typeof value === 'boolean') return null;

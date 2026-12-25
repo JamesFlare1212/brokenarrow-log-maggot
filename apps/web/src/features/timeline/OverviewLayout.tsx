@@ -6,8 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useI18n } from '@/hooks/useI18n';
-import { teamName } from './model';
-import { TeamDot } from './presentation';
+import { TeamLabel } from './presentation';
 
 export const overviewGridClass =
   'grid min-w-0 gap-3.5 text-sm @[59rem]/replay:grid-cols-[minmax(0,1fr)_minmax(19rem,29%)] @[59rem]/replay:grid-rows-[auto_1fr] @[59rem]/replay:gap-y-3';
@@ -141,9 +140,8 @@ export function PlotTotals({ values, difference }: { values?: string[]; differen
     >
       {[0, 1].map((side) => (
         <div key={side} className="flex items-baseline gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <TeamDot team={side} />
-            {teamName(side)}
+          <span className="text-xs font-medium">
+            <TeamLabel team={side} />
           </span>
           <strong
             className={cn(

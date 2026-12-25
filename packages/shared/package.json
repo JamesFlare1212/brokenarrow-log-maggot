@@ -5,6 +5,7 @@
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {
-    "@ba/contracts": "workspace:*"
+    "@ba/contracts": "workspace:*",
+    "@ba/units": "https://github.com/JamesFlare1212/BA-Units/releases/download/v1.4.1/ba-units-1.4.1.tgz"
   }
 }

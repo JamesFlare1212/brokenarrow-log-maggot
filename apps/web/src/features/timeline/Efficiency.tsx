@@ -13,15 +13,16 @@ import {
 import { Dialog } from '@/components/ui';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
-import { NoResults, ReplayFilters, TeamDot, UnitName, useTimeline } from './presentation';
+import { NoResults, ReplayFilters, TeamLabel, UnitName, useTimeline } from './presentation';
 import { fmt, tradeRatio, tradePoints, clusterBounds, type TradePoint } from './model';
 
 import { Scatter, PointTeams } from './ScatterPlot';
 import { ZeroDistribution } from './ZeroDistribution';
 
 export function Efficiency() {
-  const { localTeam } = useTeamColors();
+  const { blueTeam } = useTeamColors();
   const { units, selected, t, setSelected, openUnit, full, prefs, range, scale } = useTimeline();
   const [trade, setTrade] = prefs.tradeMetric;
   const net = trade === 'net';
@@ -56,19 +57,6 @@ export function Efficiency() {
   const visible = only ? front : points;
   const zeroPoints = visible.filter((p) => p.value === 0);
   const zeroCount = zeroPoints.reduce((sum, p) => sum + p.units.length, 0);
-  const zeroButton = zeroCount > 0 && (
-    <Button
-      size="sm"
-      variant="ghost"
-      className="gap-0.5 px-1.5 text-xs font-medium text-foreground underline decoration-muted-foreground/40 underline-offset-4"
-      onClick={() => setZeroGroup('all')}
-      data-testid="open-zero"
-    >
-      {t(net ? 'timeline.zeroCount' : 'timeline.zeroKills', { count: fmt(zeroCount) })}
-      {!net && ' ' + fmt(zeroCount)}
-      <ChevronRight className="size-3" />
-    </Button>
-  );
   const negative = visible.filter((p) => p.value < 0).reduce((n, p) => n + p.units.length, 0);
   const positive = visible.filter((p) => p.value > 0).reduce((n, p) => n + p.units.length, 0);
   const nearby = visible.filter((p) => neighbors.includes(p.key) && p !== current);
@@ -144,74 +132,81 @@ export function Efficiency() {
         />
       ) : (
         <div className="grid min-w-0 items-start gap-3.5 @[55rem]/replay:grid-cols-[minmax(0,1fr)_minmax(18rem,29%)]">
-          <Card className="min-w-0 gap-3 px-5 py-4 @max-[34rem]/replay:px-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div
-                role="group"
-                className="flex items-center gap-1"
-                aria-label={t('timeline.returns')}
-              >
-                {(['kills', 'net'] as const).map((metric) => (
-                  <Button
-                    key={metric}
-                    size="sm"
-                    variant={metric === trade ? 'secondary' : 'ghost'}
-                    aria-pressed={metric === trade}
-                    data-testid={'metric-' + metric}
-                    onClick={() => {
-                      setTrade(metric);
-                      setNeighbors([]);
-                      setPicked('');
-                    }}
-                  >
-                    {t(metric === 'kills' ? 'timeline.killValue' : 'timeline.netValue')}
-                  </Button>
-                ))}
+          <Card className="@container/scatter min-w-0 gap-3 px-5 py-4 @max-[34rem]/replay:px-3">
+            <Tabs
+              value={trade}
+              onValueChange={(metric) => {
+                if (metric !== 'kills' && metric !== 'net') return;
+                setTrade(metric);
+                setNeighbors([]);
+                setPicked('');
+              }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <TabsList aria-label={t('timeline.returns')}>
+                  {(['kills', 'net'] as const).map((metric) => (
+                    <TabsTrigger
+                      key={metric}
+                      value={metric}
+                      className="text-xs"
+                      data-testid={'metric-' + metric}
+                    >
+                      {t(metric === 'kills' ? 'timeline.killValue' : 'timeline.netValue')}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+                <Button
+                  size="sm"
+                  variant={zoom ? 'secondary' : 'outline'}
+                  aria-pressed={zoom}
+                  onClick={() => {
+                    setZoom((v) => !v);
+                    setNeighbors([]);
+                  }}
+                >
+                  {zoom ? <ZoomOut /> : <ZoomIn />}
+                  {t(zoom ? 'timeline.unzoom' : 'timeline.dense')}
+                </Button>
               </div>
-              <Button
-                size="sm"
-                variant={zoom ? 'secondary' : 'outline'}
-                aria-pressed={zoom}
-                onClick={() => {
-                  setZoom((v) => !v);
-                  setNeighbors([]);
-                }}
+              <TabsContent
+                value={trade}
+                className="grid items-center gap-x-2 gap-y-1 text-xs text-muted-foreground @[34rem]/scatter:grid-cols-[1fr_auto]"
+                data-testid={trade + '-summary'}
               >
-                {zoom ? <ZoomOut /> : <ZoomIn />}
-                {t(zoom ? 'timeline.unzoom' : 'timeline.dense')}
-              </Button>
-            </div>
-            {net && (
-              <div
-                className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"
-                data-testid="net-summary"
-              >
-                <span title={t('timeline.netMethod')}>{t('timeline.netRule')}</span>
+                <span title={net ? t('timeline.netMethod') : undefined}>
+                  {t(net ? 'timeline.netRule' : 'timeline.killRule')}
+                </span>
                 <span className="flex items-center gap-2 font-medium tabular-nums">
                   <span className="text-success">
                     {t('timeline.positive', { count: fmt(positive) })}
                   </span>
-                  {zeroButton}
-                  <span className="text-destructive">
-                    {t('timeline.negative', { count: fmt(negative) })}
-                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={!zeroCount}
+                    className="gap-0.5 px-1.5 text-xs font-medium text-foreground underline decoration-muted-foreground/40 underline-offset-4 disabled:no-underline"
+                    onClick={() => setZeroGroup('all')}
+                    data-testid="open-zero"
+                  >
+                    {t('timeline.zeroCount', { count: fmt(zeroCount) })}
+                    {!!zeroCount && <ChevronRight className="size-3" />}
+                  </Button>
+                  {net && (
+                    <span className="text-destructive">
+                      {t('timeline.negative', { count: fmt(negative) })}
+                    </span>
+                  )}
                 </span>
-              </div>
-            )}
+              </TabsContent>
+            </Tabs>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground [&>span]:inline-flex [&>span]:items-center [&>span]:gap-1.5">
-              <span>
-                <TeamDot team={0} />
-                Alpha
-              </span>
-              <span>
-                <TeamDot team={1} />
-                Bravo
-              </span>
+              <TeamLabel team={0} />
+              <TeamLabel team={1} />
               <span>
                 <span
                   className={cn(
                     'size-2.5 rounded-full bg-linear-to-r from-50% to-50%',
-                    localTeam === 0 ? 'from-ally to-enemy' : 'from-enemy to-ally',
+                    blueTeam === 0 ? 'from-ally to-enemy' : 'from-enemy to-ally',
                   )}
                 />
                 {t('timeline.mixed')}
@@ -220,52 +215,55 @@ export function Efficiency() {
                 <span className="w-5 border-t-2 border-success" />
                 {t('timeline.pareto')}
               </span>
-              <span>
+              <span className="min-w-24">
                 <span className="w-5 border-t border-dashed border-muted-foreground" />
                 {t(net ? 'timeline.balance' : 'timeline.breakEven')}
               </span>
             </div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <ArrowUpLeft className="size-4" />
-              {t(
-                zoom
-                  ? net
-                    ? 'timeline.netBounds'
-                    : 'timeline.denseBounds'
-                  : net
-                    ? 'timeline.netIdeal'
-                    : 'timeline.ideal',
-                { cost: fmt(bounds.cost), value: fmt(bounds.value) },
-              )}
-              {!net && zeroButton}
-              {bestReturn && bestReturn.value > 0 && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="ml-auto text-xs"
-                  onClick={() => {
-                    setNeighbors([]);
-                    select(bestReturn);
-                  }}
-                >
-                  {t(net ? 'timeline.maxNetRoi' : 'timeline.maxRoi')}{' '}
-                  <strong className="text-success">{tradeRatio(bestReturn)}</strong>
-                </Button>
-              )}
-              {bestValue && bestValue.value > 0 && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-xs"
-                  onClick={() => {
-                    setNeighbors([]);
-                    select(bestValue);
-                  }}
-                >
-                  {t(net ? 'timeline.maxNet' : 'timeline.maxKills')}{' '}
-                  <strong className="text-foreground">{fmt(bestValue.value)}</strong>
-                </Button>
-              )}
+            <div className="flex flex-col gap-1 text-xs text-muted-foreground @[34rem]/scatter:flex-row @[34rem]/scatter:items-center @[34rem]/scatter:justify-between">
+              <span className="inline-flex items-center gap-2">
+                <ArrowUpLeft className="size-4" />
+                {t(
+                  zoom
+                    ? net
+                      ? 'timeline.netBounds'
+                      : 'timeline.denseBounds'
+                    : net
+                      ? 'timeline.netIdeal'
+                      : 'timeline.ideal',
+                  { cost: fmt(bounds.cost), value: fmt(bounds.value) },
+                )}
+              </span>
+              <div className="flex min-h-(--control-compact) flex-wrap items-center gap-2">
+                {bestReturn && bestReturn.value > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-xs"
+                    onClick={() => {
+                      setNeighbors([]);
+                      select(bestReturn);
+                    }}
+                  >
+                    {t(net ? 'timeline.maxNetRoi' : 'timeline.maxRoi')}{' '}
+                    <strong className="text-success">{tradeRatio(bestReturn)}</strong>
+                  </Button>
+                )}
+                {bestValue && bestValue.value > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-xs"
+                    onClick={() => {
+                      setNeighbors([]);
+                      select(bestValue);
+                    }}
+                  >
+                    {t(net ? 'timeline.maxNet' : 'timeline.maxKills')}{' '}
+                    <strong className="text-foreground">{fmt(bestValue.value)}</strong>
+                  </Button>
+                )}
+              </div>
             </div>
             {details && (
               <Dialog
@@ -277,7 +275,6 @@ export function Efficiency() {
               </Dialog>
             )}
             <Scatter
-              key={trade}
               onGroup={() => setDetails(true)}
               onNearby={setNeighbors}
               points={points}

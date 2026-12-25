@@ -1,4 +1,4 @@
-import { teamColors } from '@/lib/team-colors';
+import { useTeamPalette } from '@/lib/team-colors';
 import { memo } from 'react';
 import type { ModalRoute } from '../../app/state';
 import type { Match, TeamId } from '@ba/contracts';
@@ -32,19 +32,23 @@ function ArchiveTeamTitle({
   pending: boolean;
 }) {
   const { t } = useI18n();
+  const { teamText, teamBackground } = useTeamPalette(localTeam);
   return (
     <h4 className="archive-card-team-title flex items-center gap-2 mb-2.5 text-muted-foreground text-[0.875rem] font-semibold [&>span:last-child]:wrap-anywhere">
       {(team === 0 || team === 1) && (
         <span
-          className={cn(
-            'team-indicator w-0.75 h-3.5 shrink-0 rounded-full',
-            teamColors(localTeam).teamBackground(team),
-          )}
+          className={cn('team-indicator w-0.75 h-3.5 shrink-0 rounded-full', teamBackground(team))}
           aria-hidden="true"
         />
       )}
       <span>
-        {team === 100 ? t('spectator') : team === null ? t('unknown') : teamLabel(team)}
+        {team === 100 ? (
+          t('spectator')
+        ) : team === null ? (
+          t('unknown')
+        ) : (
+          <span className={teamText(team)}>{teamLabel(team)}</span>
+        )}
         {pending ? (
           <span aria-hidden className="invisible select-none">
             {' '}

@@ -1,5 +1,6 @@
 export * from './values';
-export { gameDataVersion } from './units/versions';
+export { gameDataMatch, gameDataVersion } from './units/versions';
+export { clientGameVersion } from './units/game-version';
 export * from './matches';
 export * from './recording';
 export * from './merge';

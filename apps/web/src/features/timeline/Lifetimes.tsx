@@ -23,7 +23,7 @@ import {
   Menu,
   NoResults,
   ReplayFilters,
-  TeamDot,
+  TeamLabel,
   UnitName,
   useTimeline,
   useWidth,
@@ -335,14 +335,8 @@ export function Lifetimes({ scrollContainer }: { scrollContainer?: HTMLElement |
               {t('timeline.sort.' + sort)}
             </span>
             <div className="ml-auto flex flex-wrap items-center gap-3 text-xs @max-[42rem]/replay:ml-0 @max-[42rem]/replay:gap-x-2 @max-[42rem]/replay:gap-y-1 text-muted-foreground [&>span]:inline-flex [&>span]:items-center [&>span]:gap-1.5 [&_svg]:size-3.5">
-              <span>
-                <TeamDot team={0} />
-                Alpha
-              </span>
-              <span>
-                <TeamDot team={1} />
-                Bravo
-              </span>
+              <TeamLabel team={0} />
+              <TeamLabel team={1} />
               <span>
                 <i className="size-1.5 rotate-45 bg-foreground" />
                 {t('timeline.kills')}
