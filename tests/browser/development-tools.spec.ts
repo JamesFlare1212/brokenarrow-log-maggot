@@ -12,7 +12,7 @@ test('replays the latest lobby, automatic lookups and report retries in an isola
   await expect(page.locator('.match-detail-page')).toContainText('NuclearLenin');
   await tools.click();
   await action('实战复演');
-  await expect(panel).toContainText('#10267773');
+  await expect(panel).toContainText('#10285126');
   await expect(page).toHaveURL(/#radar$/);
   await action('开始对局');
   await expect(
@@ -25,9 +25,9 @@ test('replays the latest lobby, automatic lookups and report retries in an isola
   await expect(card).toContainText('等待战报');
   await expect(card).toContainText('JamesFlare');
   await page.keyboard.press('Escape');
-  await expect(card).toContainText('24:16', { timeout: 30000 });
+  await expect(card).toContainText('31:04', { timeout: 30000 });
   await expect(card).not.toContainText('等待战报');
-  await card.locator('[data-match-open="10267773"]').first().click();
+  await card.locator('[data-match-open="10285126"]').first().click();
   await page.getByTestId('match-detail-views').getByRole('tab', { name: '时间线' }).click();
   await page.getByTestId('view-map').click();
   await expect(page.getByTestId('loss-map')).toBeVisible();

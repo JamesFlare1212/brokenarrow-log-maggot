@@ -8,14 +8,14 @@ test('archive versions show the actual patch and explain fallback without openin
     if (route.request().postDataJSON().method !== 'matches.list') return route.continue();
     const response = await route.fetch();
     const body = await response.json();
-    const future = body.value.find((row: { fid: string }) => row.fid === '10267198');
+    const future = body.value.find((row: { fid: string }) => row.fid === '10284876');
     future.clientVersion = '1.5.0.3';
     await route.fulfill({ response, json: body });
   });
   await page.goto('/#archive');
   const card = page
     .locator('.archive-card')
-    .filter({ has: page.locator('[data-match-open="10267198"]') });
+    .filter({ has: page.locator('[data-match-open="10284876"]') });
   const version = card.getByRole('button', { name: '游戏版本 v1.5.0.3' });
   await expect(version).toHaveAttribute('data-variant', 'warning');
   await expect(version).toHaveText('v1.5.0.3');
@@ -27,11 +27,11 @@ test('archive versions show the actual patch and explain fallback without openin
   await page.keyboard.press('Escape');
   await version.focus();
   await expect(version).toBeFocused();
-  await expect(card.locator('.archive-card-time')).toContainText('36:54');
+  await expect(card.locator('.archive-card-time')).toContainText('19:01');
   await expect(
     page
       .locator('.archive-card')
-      .filter({ has: page.locator('[data-match-open="10267773"]') })
+      .filter({ has: page.locator('[data-match-open="10285126"]') })
       .getByTitle('游戏版本'),
   ).toHaveText('v1.5.0.2');
   for (const width of [768, 390]) {
@@ -47,6 +47,9 @@ test('local replays and the two public samples open through ordinary archive car
   test.setTimeout(90000);
   await page.goto('/#archive');
   for (const [fid, map, value] of [
+    ['10285126', 'Kaliningrad', '3,210'],
+    ['10284876', 'Parnu', '2,210'],
+    ['10284444', 'Dam', '8,720'],
     ['10267773', 'Baltiisk', '2,115'],
     ['10267198', 'Airport', '2,350'],
     ['10266722', 'Airbase', '2,565'],

@@ -42,6 +42,7 @@ export class ReplayTimelineService {
     fid: string,
     meta: unknown,
     force: boolean,
+    includeSupply: boolean,
   ): Promise<{
     status: StreamAvailability;
     result?: DataResult | NonNullable<Awaited<ReturnType<DownloadedReplays['read']>>>;
@@ -52,14 +53,20 @@ export class ReplayTimelineService {
       if (!canDownloadReplay(summary.value, fid, client.time()))
         return { status: object(summary.value).isPublic === true ? 'pending' : 'private' };
       const route = gameRoutes.download(fid);
-      const projected = !meta && !client.offline && client.cached(route.key);
-      const refresh = force || !!(projected && !object(projected.value).model);
+      const projected = (!meta || includeSupply) && !client.offline && client.cached(route.key);
+      const refresh =
+        force ||
+        !!(
+          projected &&
+          ((!meta && !object(projected.value).model) ||
+            (includeSupply && object(projected.value).supply === undefined))
+        );
       const download = (target: typeof route) =>
         client.game(target, projectConfig.cache.ttlMs.units, {
           force: refresh,
           timeoutMs: 60_000,
           allowStale: !refresh,
-          decode: (bytes) => decodeReplayArchive(bytes, fid, meta),
+          decode: (bytes) => decodeReplayArchive(bytes, fid, meta, includeSupply),
         });
       const result = await download(route).catch((error) => {
         if (
@@ -74,7 +81,7 @@ export class ReplayTimelineService {
     } catch (error) {
       const code = Number(object(error).status);
       if (code === 401 || code === 403) return { status: 'private' };
-      const result = await this.downloads.read(fid, meta);
+      const result = await this.downloads.read(fid, meta, includeSupply);
       if (result) return { status: 'ready', result };
       if (client.replaying) {
         const saved = this.db.state<{ value: ReplayStream; at: number } | null>(
@@ -105,6 +112,14 @@ export class ReplayTimelineService {
     return { names, ground, classes };
   }
 
+  async supply(fid: string, force = false) {
+    if (this.db.match(fid)?.mode === 'pve') return { supply: null };
+    const meta = await this.api.meta(fid, force).catch(() => undefined);
+    const { result } = await this.stream(fid, meta?.value, force, true);
+    const archive = result?.value as ReplayStream | undefined;
+    return { supply: archive?.fid === fid ? (archive.supply ?? null) : null };
+  }
+
   async timeline(fid: string, force = false, includeStream = false): Promise<MatchTimelineResult> {
     const previous = this.db.match(fid);
     if (previous?.mode === 'pve')
@@ -125,7 +140,7 @@ export class ReplayTimelineService {
     const cached = !force && this.db.cache(gameRoutes.archive(fid).key, false, client.time());
     const spatial =
       includeStream || !meta || client.offline || cached
-        ? await this.stream(fid, meta?.value, force)
+        ? await this.stream(fid, meta?.value, force, false)
         : { status: 'deferred' as const, result: undefined };
     const archive = spatial.result?.value as (ReplayStream & { model?: unknown }) | undefined;
     const input = meta?.value ?? archive?.model;
@@ -165,6 +180,10 @@ export class ReplayTimelineService {
           ? 'download'
           : 'service';
     const stale = source.source === 'stale' || spatial.result?.source === 'stale';
-    return { ...data, source: stale ? 'stale' : source.source, updatedAt: source.at };
+    return {
+      ...data,
+      source: stale ? 'stale' : source.source,
+      updatedAt: source.at,
+    };
   }
 }

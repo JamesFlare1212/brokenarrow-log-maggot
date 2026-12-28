@@ -1,4 +1,5 @@
 export * from './values';
+export { reduceCrossings } from './supply';
 export { gameDataMatch, gameDataVersion } from './units/versions';
 export { clientGameVersion } from './units/game-version';
 export * from './matches';

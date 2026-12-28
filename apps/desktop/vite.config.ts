@@ -1,7 +1,9 @@
 import { defineConfig } from 'vite';
 import { builtinModules } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { supplyAssets, supplyWorker } from '../server/supply-build.ts';
 export default defineConfig({
+  plugins: [supplyAssets()],
   resolve: {
     alias: {
       '@ba/contracts': fileURLToPath(
@@ -18,6 +20,7 @@ export default defineConfig({
     minify: false,
     lib: {
       entry: {
+        'supply-worker': supplyWorker,
         main: fileURLToPath(new URL('./src/main.ts', import.meta.url)),
         preload: fileURLToPath(new URL('./src/preload.ts', import.meta.url)),
         'recorder-preload': fileURLToPath(new URL('./src/recorder-preload.ts', import.meta.url)),

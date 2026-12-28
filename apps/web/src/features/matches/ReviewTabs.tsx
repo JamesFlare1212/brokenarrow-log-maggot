@@ -133,7 +133,15 @@ export function ReviewTabs({
       );
     if (view === 'matrix') content = activity;
     else if (view === 'distribution' || view === 'logistics')
-      content = <Relations {...props} view={view} setPlayer={setPlayer} />;
+      content = (
+        <Relations
+          {...props}
+          view={view}
+          setPlayer={setPlayer}
+          waiting={waiting}
+          refreshVersion={refreshVersion}
+        />
+      );
     else
       content = (
         <PersonalReview {...props} view={view} setPlayer={setPlayer}>

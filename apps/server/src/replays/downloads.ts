@@ -24,16 +24,19 @@ export class DownloadedReplays {
   private pending = new Map<string, Promise<Hit | null>>();
   private last?: { key: string; hit: Hit };
   constructor(private readonly directory?: string) {}
-  async read(fid: string, meta: unknown): Promise<Hit | null> {
+  async read(fid: string, meta: unknown, includeSupply = false): Promise<Hit | null> {
     if (!this.directory || !/^[1-9]\d{0,31}$/.test(fid)) return null;
     const key =
       fid +
       ':' +
       (meta ? createHash('sha256').update(JSON.stringify(meta)).digest('hex') : 'model');
-    const previous = this.pending.get(key);
+    const pendingKey = key + (includeSupply ? ':supply' : '');
+    const previous = this.pending.get(pendingKey);
     if (previous) return previous;
-    const task = this.find(this.directory, fid, key, meta).finally(() => this.pending.delete(key));
-    this.pending.set(key, task);
+    const task = this.find(this.directory, fid, key, meta, includeSupply).finally(() =>
+      this.pending.delete(pendingKey),
+    );
+    this.pending.set(pendingKey, task);
     return task;
   }
   private async find(
@@ -41,6 +44,7 @@ export class DownloadedReplays {
     fid: string,
     key: string,
     meta: unknown,
+    includeSupply: boolean,
   ): Promise<Hit | null> {
     const entries = await readdir(directory, { withFileTypes: true }).catch(() => []);
     const matches = entries.filter(
@@ -55,7 +59,11 @@ export class DownloadedReplays {
         const info = await handle.stat();
         if (!info.isFile() || info.size <= 0 || info.size > maxBytes) continue;
         const identity = [key, entry.name, info.ino, info.mtimeMs, info.size].join(':');
-        if (this.last?.key === identity) return this.last.hit;
+        if (
+          this.last?.key === identity &&
+          (!includeSupply || this.last.hit.value.supply !== undefined)
+        )
+          return this.last.hit;
         const bytes = Buffer.allocUnsafe(info.size);
         let offset = 0;
         while (offset < bytes.length) {
@@ -63,7 +71,7 @@ export class DownloadedReplays {
           if (!bytesRead) throw Error('Incomplete replay download');
           offset += bytesRead;
         }
-        const value = await decodeReplayArchive(bytes, fid, meta);
+        const value = await decodeReplayArchive(bytes, fid, meta, includeSupply);
         const hit: Hit = { value, source: 'local', at: Math.floor(info.mtimeMs) };
         this.last = { key: identity, hit };
         return hit;

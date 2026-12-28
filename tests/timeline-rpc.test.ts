@@ -88,6 +88,23 @@ describe('official replay timeline RPC', () => {
     ])
       expect(rpcSchemas['matches.timeline'].safeParse(input).success).toBe(false);
   });
+  it('upgrades a positions-only cache for logistics and reuses an analyzed projection', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 404 }));
+    const { db, tracker } = setup({ fetch });
+    db.saveCache(metaKey, raw.value, 120000, now);
+    db.saveCache('official:replay:' + fid, summary, 120000, now);
+    const key = 'official:stream:v1:' + fid;
+    db.saveCache(key, stream, 120000, now);
+    expect(await tracker.supply(fid)).toEqual({ supply: null });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const supply = { version: '1.5.0.1', teams: [], captures: [] };
+    db.saveCache(key, { ...stream, supply }, 120000, now);
+    expect(await tracker.supply(fid)).toEqual({ supply });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    db.saveCache('official:replay:' + fid, { ...summary, isPublic: false }, 120000, now);
+    expect(await tracker.supply(fid)).toEqual({ supply: null });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
   it('reads only official replay facts, caches the validated response and shares concurrent reads', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async (url) =>
       Response.json(String(url) === endpoint + '/meta' ? raw.value : catalog),

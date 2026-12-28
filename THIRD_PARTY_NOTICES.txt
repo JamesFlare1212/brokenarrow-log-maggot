@@ -1,6 +1,32 @@
 Third-party notices
 ===================
 
+HiGHS and highs-js 1.16.1
+https://github.com/lovasoa/highs-js
+
+MIT License
+
+Copyright (c) 2023 highs-js
+Copyright (c) 2026 HiGHS
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 Broken Arrow replay maps, unit catalog and icons
 
 The in-game minimap images, map sizes and objective references used in
@@ -8,8 +34,8 @@ the loss heatmap are sourced from JohnJinHM/BAX, revision
 f1aca730d7646dd027421289a11034a2172761b0, public/replay-maps.
 https://github.com/JohnJinHM/BAX/blob/f1aca730d7646dd027421289a11034a2172761b0/NOTICE.md
 
-The local unit and equipment catalogs and historical differences
-are compiled from BA-Units 1.4.1, the versioned
+The local unit and equipment catalogs, historical differences and
+ammunition supply data are compiled from BA-Units 1.4.1, the versioned
 fork of JohnJinHM/BA-Units. Its index identifies game builds and sources.
 https://github.com/JamesFlare1212/BA-Units/blob/0ea648babebcb4ce919c45f8ba8a81d7ae04a762/raw/versions/index.json
 

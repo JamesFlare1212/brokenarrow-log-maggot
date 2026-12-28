@@ -8,7 +8,8 @@ import type { Database } from '../storage/database';
 import { gameOrigins, gameRoutes, type GameRoute } from '../network/game-routes';
 import { projectConfig } from '../config';
 import { saveTrace } from '../players/traces';
-import { applyArchiveExamples } from './archive-examples';
+import { applyArchiveExamples, replaceSupplySeat } from './archive-examples';
+import type { SupplyReport } from '@ba/contracts';
 import type { HttpArchive } from './http-replay';
 
 interface GameRecord extends Omit<GameRoute, 'endpoint'> {
@@ -156,6 +157,22 @@ export async function seedGameFixtures(db: Database, directory: string, archive?
   const { records, localReplays, health } = await loadGameCapture(directory);
   const owner = db.state<string | null>('activeAccountId', null);
   const examples = db.state('realDataFixture', null) ? applyArchiveExamples(records, owner) : [];
+  const supplies: Record<string, SupplyReport> = JSON.parse(
+    await readFile(join(directory, 'supply-examples.json'), 'utf8').catch(
+      (error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return '{}';
+        throw error;
+      },
+    ),
+  );
+  for (const record of records) {
+    if (record.service !== 'archive') continue;
+    const stream = record.saved?.value ?? (record.value as ReplayStream | undefined);
+    if (!stream || !Object.hasOwn(supplies, stream.fid)) continue;
+    const supply = supplies[stream.fid]!;
+    if (examples.includes(stream.fid)) replaceSupplySeat(supply);
+    stream.supply = supply;
+  }
   const failures: Record<string, { message: string; status: number; at: number }> = {};
   const ttl = projectConfig.cache.ttlMs;
   db.transaction(() => {

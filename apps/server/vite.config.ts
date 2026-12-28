@@ -1,7 +1,9 @@
 import { defineConfig } from 'vite';
 import { builtinModules } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { supplyAssets, supplyWorker } from './supply-build.ts';
 export default defineConfig({
+  plugins: [supplyAssets()],
   resolve: {
     alias: {
       '@ba/contracts': fileURLToPath(
@@ -16,9 +18,12 @@ export default defineConfig({
     target: 'node22',
     minify: false,
     lib: {
-      entry: fileURLToPath(new URL('./src/index.ts', import.meta.url)),
+      entry: {
+        index: fileURLToPath(new URL('./src/index.ts', import.meta.url)),
+        'supply-worker': supplyWorker,
+      },
       formats: ['cjs'],
-      fileName: () => 'index.cjs',
+      fileName: (_format, name) => name + '.cjs',
     },
     rollupOptions: { external: [...builtinModules, ...builtinModules.map((m) => `node:${m}`)] },
   },

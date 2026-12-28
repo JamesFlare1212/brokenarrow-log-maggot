@@ -135,6 +135,9 @@ export class TrackerService {
   timeline(fid: string, force = false, includeStream = false): Promise<MatchTimelineResult> {
     return this.replays.timeline(fid, force, includeStream);
   }
+  supply(fid: string, force = false) {
+    return this.replays.supply(fid, force);
+  }
   async detail(
     fid: string,
     force = false,

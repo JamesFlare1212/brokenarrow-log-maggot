@@ -1,6 +1,7 @@
 import { object, validReplayPayload, replayVersion } from '@ba/shared';
 import { readReplayEntries } from '../decks/zip';
 import { decodeReplayPositions } from './positions';
+import { solveReplaySupply } from './supply';
 
 export function canDownloadReplay(raw: unknown, fid: string, now: number) {
   const summary = object(raw);
@@ -28,7 +29,12 @@ function sameDeaths(a: unknown, b: unknown) {
   });
 }
 
-export async function decodeReplayArchive(bytes: Buffer, fid: string, meta?: unknown) {
+export async function decodeReplayArchive(
+  bytes: Buffer,
+  fid: string,
+  meta?: unknown,
+  includeSupply = false,
+) {
   const entries = new Map((await readReplayEntries(bytes)).map(({ name, data }) => [name, data]));
   const json = (name: string) =>
     object(
@@ -84,6 +90,9 @@ export async function decodeReplayArchive(bytes: Buffer, fid: string, meta?: unk
     mapId: Number(stats.MapId),
     start: Number(stats.StartTime),
     ...decodeReplayPositions(stream, meta ?? model),
+    ...(includeSupply && {
+      supply: await solveReplaySupply(stream, model, clientVersion, serverBuild),
+    }),
     ...(!meta && { model }),
   };
 }

@@ -24,7 +24,7 @@ describe('browser development with repository fixtures', () => {
     const call = (method: string, input: unknown = null) =>
       service.invoke('dev.playback', { action: 'invoke', id, method, input });
     const original = await service.invoke('matches.list', {});
-    await expect(run('start')).resolves.toMatchObject({ step: 1, fid: '10267773' });
+    await expect(run('start')).resolves.toMatchObject({ step: 1, fid: '10285126' });
     try {
       expect(await call('app.bootstrap')).toMatchObject({
         session: { phase: 'lobby' },
@@ -41,7 +41,7 @@ describe('browser development with repository fixtures', () => {
       });
       await run('advance');
       expect(await call('app.bootstrap')).toMatchObject({
-        session: { phase: 'match', current: { fid: '10267773', localPlayerId: '75402' } },
+        session: { phase: 'match', current: { fid: '10285126', localPlayerId: '75402' } },
       });
       await vi.waitFor(
         () =>
@@ -55,17 +55,17 @@ describe('browser development with repository fixtures', () => {
       );
       await run('advance');
       expect(await call('matches.list', {})).toMatchObject([
-        { fid: '10267773', outcome: 'unknown', source: 'log' },
+        { fid: '10285126', outcome: 'unknown', source: 'log' },
       ]);
       await vi.waitFor(
         async () =>
           expect(await call('matches.list', {})).toMatchObject([
-            { fid: '10267773', outcome: 'loss', durationSec: 1456 },
+            { fid: '10285126', outcome: 'loss', durationSec: 1864 },
           ]),
         { timeout: 26000, interval: 200 },
       );
       expect(
-        await call('matches.timeline', { fid: '10267773', includeStream: true }),
+        await call('matches.timeline', { fid: '10285126', includeStream: true }),
       ).toMatchObject({ status: 'ready', data: { streamStatus: 'ready' } });
     } finally {
       await run('stop');
@@ -176,7 +176,12 @@ describe('browser development with repository fixtures', () => {
     const matches = (await service.invoke('matches.list', {})) as Match[];
     expect(matches).toHaveLength(manifest.expected.seededMatches + 2);
     expect(matches.filter((match) => match.fid === '10006426')).toHaveLength(1);
-    expect(matches.slice(0, 5).map((m) => m.fid)).toEqual([
+    expect(matches.slice(0, 10).map((m) => m.fid)).toEqual([
+      '10285126',
+      '10285048',
+      '10284876',
+      '10284444',
+      '10284395',
       '10267773',
       '10267198',
       '10266722',

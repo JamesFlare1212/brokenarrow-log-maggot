@@ -1,6 +1,6 @@
 {
   "name": "broken-arrow-log-assistant",
-  "version": "4.8.3",
+  "version": "4.8.4",
   "private": true,
   "type": "module",
   "description": "Broken Arrow Log Assistant — local match analysis, decks and recordings",
@@ -23,6 +23,7 @@
     "data:capture": "pnpm --filter @ba/server build && node scripts/capture-offline-data.mjs",
     "titles:history": "pnpm --filter @ba/server build && node scripts/title-history.mjs",
     "titles:compare": "pnpm --filter @ba/server build && node scripts/compare-title-medals.mjs",
+    "supply:solve": "pnpm --filter @ba/server build && node --experimental-strip-types scripts/solve-supply.mjs",
     "start": "electron .",
     "typecheck": "tsc --noEmit",
     "lint": "pnpm ui:check",
@@ -55,6 +56,7 @@
     "css.escape": "^1.5.1",
     "electron": "45.3.1",
     "electron-builder": "26.18.0",
+    "highs": "1.16.1",
     "jsdom": "26.1.0",
     "prettier": "3.10.1",
     "react": "19.3.1",

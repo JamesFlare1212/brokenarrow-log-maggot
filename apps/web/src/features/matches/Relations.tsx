@@ -1,8 +1,7 @@
 import { useTeamColors } from '@/lib/team-colors';
-import { useState } from 'react';
+import { SupplyFlow } from './SupplyFlow';
 import { ArrowRight } from 'lucide-react';
 import type { MatchPlayer } from '@ba/contracts';
-import { formatMetric } from '@ba/shared';
 import { useI18n } from '@/hooks/useI18n';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -10,23 +9,29 @@ import { Empty } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { axis, fmt, signed } from '../timeline/model';
 import { TeamLabel, useWidth } from '../timeline/presentation';
-import { metricValue, playerMetric, sortPlayers, total, type MatchMetric } from './detail-model';
-import {
-  Bar,
-  Name,
-  NetBar,
-  Options,
-  PlayerAwards,
-  signClass,
-  type PlayerReviewData,
-} from './ReviewParts';
+import { metricValue, playerMetric, sortPlayers } from './detail-model';
+import { Name, NetBar, PlayerAwards, signClass, type PlayerReviewData } from './ReviewParts';
 
 export function Relations({
   view,
+  waiting,
+  refreshVersion,
   ...props
-}: PlayerReviewData & { view: 'distribution' | 'logistics' }) {
+}: PlayerReviewData & {
+  view: 'distribution' | 'logistics';
+  waiting: boolean;
+  refreshVersion: number;
+}) {
   const { t } = useI18n();
-  if (view === 'logistics') return <Logistics {...props} />;
+  if (view === 'logistics')
+    return (
+      <SupplyFlow
+        key={props.match.fid ?? props.match.id}
+        {...props}
+        waiting={waiting}
+        refreshVersion={refreshVersion}
+      />
+    );
   const ranked = sortPlayers(props.players, 'net').filter((p) => metricValue(p, 'net') != null);
   return ranked.length ? (
     <Distribution {...props} players={ranked} />
@@ -208,115 +213,6 @@ function Distribution(props: PlayerReviewData) {
           </Button>
         ))}
       </Card>
-    </div>
-  );
-}
-
-function Logistics({ players, match, onPlayer }: PlayerReviewData) {
-  const { t } = useI18n();
-  const [by, order] = useState('review.netSupply');
-  const metric: MatchMetric =
-    by === 'review.netSupply'
-      ? 'netSupply'
-      : by === 'review.provided'
-        ? 'supplyProvided'
-        : 'objectivesCaptured';
-  const max = Math.max(
-    1,
-    ...players.flatMap((p) => [p.supplyProvided ?? 0, p.supplyFromAllies ?? 0]),
-  );
-  const grid =
-    'grid grid-cols-[1.35fr_4rem_minmax(0,1fr)_minmax(0,1fr)_4rem_5rem_4.5rem] @max-[38rem]/match-detail:grid-cols-[1fr_3.5rem_3.5rem_3.5rem] gap-2 items-center px-2 @max-[38rem]/match-detail:gap-1';
-  const missing = players.every((p) => p.supplyFromAllies == null && p.supplyProvided == null);
-  if (missing) return <Empty>{t('review.noSupply')}</Empty>;
-  return (
-    <div className="grid gap-3.5 tabular-nums" data-testid="review-logistics">
-      <Card size="sm" className="min-w-0 px-4 gap-2 @max-[30rem]/match-detail:px-2.5">
-        <div className="flex px-1 items-center flex-wrap gap-2 justify-between">
-          <h3 className="font-semibold text-base">{t('review.flow')}</h3>
-          <Options
-            label={t('review.flow')}
-            options={['review.netSupply', 'review.provided', 'objectives']}
-            value={by}
-            onChange={order}
-          />
-        </div>
-        <div className={cn(grid, 'text-muted-foreground text-right text-xs py-1')}>
-          <span className="text-left">{t('player')}</span>
-          <span className="@[38rem]/match-detail:col-span-2">{t('review.received')}</span>
-          <span className="text-success @[38rem]/match-detail:col-span-2 @[38rem]/match-detail:text-left">
-            {t('review.provided')}
-          </span>
-          <span>{t('review.netSupply')}</span>
-          <span className="@max-[38rem]/match-detail:hidden">{t('objectives')}</span>
-        </div>
-        <div className="grid divide-y divide-border">
-          {sortPlayers(players, metric).map((p) => (
-            <div key={p.id}>
-              <Button
-                variant="ghost"
-                className={cn(
-                  grid,
-                  'w-full h-11 text-right text-[13px] @max-[30rem]/match-detail:text-xs',
-                )}
-                onClick={() => onPlayer(p.id)}
-              >
-                <span className="min-w-0">
-                  <Name player={p} match={match} />
-                  {metric === 'objectivesCaptured' && (
-                    <span className="hidden text-left text-muted-foreground @max-[38rem]/match-detail:block">
-                      {t('objectives')} {playerMetric(p, 'objectivesCaptured')}
-                    </span>
-                  )}
-                </span>
-                <span>{playerMetric(p, 'supplyFromAllies')}</span>
-                <span className="flex justify-end @max-[38rem]/match-detail:hidden">
-                  <Bar amount={p.supplyFromAllies ?? null} max={max} muted />
-                </span>
-                <span className="@max-[38rem]/match-detail:hidden">
-                  <Bar amount={p.supplyProvided ?? null} max={max} />
-                </span>
-                <span className="@[38rem]/match-detail:text-left">
-                  {playerMetric(p, 'supplyProvided')}
-                </span>
-                <b>{playerMetric(p, 'netSupply')}</b>
-                <span className="@max-[38rem]/match-detail:hidden">
-                  {playerMetric(p, 'objectivesCaptured')}
-                </span>
-              </Button>
-            </div>
-          ))}
-        </div>
-        <span className="text-xs text-muted-foreground px-2">{t('review.supplyHint')}</span>
-      </Card>
-      <div className="grid gap-3.5 @[38rem]/match-detail:grid-cols-2">
-        {([0, 1] as const).map((team) => {
-          const roster = players.filter((p) => p.teamId === team),
-            p = sortPlayers(roster, 'supplyProvided')[0],
-            n = total(roster, 'supplyProvided');
-          return p && p.supplyProvided && n ? (
-            <Card key={team} size="sm" className="gap-2 px-5">
-              <div className="flex gap-2 items-center">
-                <Name player={p} match={match} />
-                <span className="text-muted-foreground text-xs ml-auto">
-                  <TeamLabel team={team} /> · {t('review.highest')}
-                </span>
-              </div>
-              <span className="text-[13px]">
-                {t(
-                  roster.some((member) => member.supplyProvided == null)
-                    ? 'review.shareKnownProvided'
-                    : 'review.shareProvided',
-                  {
-                    value: formatMetric(p.supplyProvided, 0),
-                    share: Math.round((p.supplyProvided * 100) / n) + '%',
-                  },
-                )}
-              </span>
-            </Card>
-          ) : null;
-        })}
-      </div>
     </div>
   );
 }

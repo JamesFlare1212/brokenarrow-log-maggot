@@ -54,7 +54,7 @@ export async function verifyMatchDetails(window: BrowserWindow) {
           mergedTitlebar: pager?.querySelectorAll('button').length === 3 && !page.querySelector('.match-detail-navigation') && id.scrollWidth <= id.clientWidth + 1,
           nativeTitlebarSpace: !navigator.windowControlsOverlay?.visible || (getComputedStyle(dragTarget).webkitAppRegion === 'drag' && right - left >= 8 && actions.getBoundingClientRect().right < caption.right && Array.from(pager.querySelectorAll('button')).every(button => getComputedStyle(button).webkitAppRegion === 'no-drag')),
           route: location.hash.startsWith('#archive/match/'),
-          latestCapturedDetail: location.hash === '#archive/match/10267773' && page.querySelector('.match-scoreboard-grid').textContent.includes('JamesFlare') && page.querySelectorAll('.match-player-toggle').length === 10,
+          latestCapturedDetail: location.hash === '#archive/match/10285126' && page.querySelector('.match-scoreboard-grid').textContent.includes('JamesFlare') && page.querySelectorAll('.match-player-toggle').length === 10,
           scoreboard: teams.length >= 2 && Array.from(teams).every(team => team.querySelectorAll('thead th').length === expectedColumns),
           responsive: teamBounds.length === 2 && paired === fits &&
             teamBounds.every(bounds => Math.abs(bounds.width - expectedWidth) < 1) &&

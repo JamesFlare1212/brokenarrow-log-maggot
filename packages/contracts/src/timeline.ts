@@ -6,6 +6,7 @@ export interface ReplayPosition {
 
 export interface ReplayStream {
   fid: string;
+  supply?: import('./supply').SupplyReport | null;
   clientVersion?: string;
   serverBuild?: string;
   mapId: number;

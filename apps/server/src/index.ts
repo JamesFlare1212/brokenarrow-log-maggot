@@ -26,5 +26,5 @@ export {
 export { loadReplayFixture } from './dev/replay-fixture';
 export { ReplayFiles, replayName } from './replays/files';
 export { childPath, atomicWrite } from './files/paths';
-export { zipCreate, zipExtract, crc32 } from './decks/zip';
+export { zipCreate, zipExtract, crc32, readReplayEntries } from './decks/zip';
 export type { Platform } from './ports';

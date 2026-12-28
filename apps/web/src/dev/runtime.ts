@@ -300,6 +300,10 @@ export function createDevelopmentRuntime(
       requireSceneMatch(input.fid);
       return base.invoke('matches.timeline', input);
     },
+    'matches.supply': (input) => {
+      requireSceneMatch(input.fid);
+      return base.invoke('matches.supply', input);
+    },
     'matches.local': ({ id }) => {
       const match = data().matches.find((match) => match.id === id);
       if (!match) throw new Error('Local match not found');
@@ -470,6 +474,11 @@ export function createDevelopmentRuntime(
         if (generation !== snapshot.generation) throw new Error('Development scene changed.');
         const report = snapshot.pendingReport;
         if (report) {
+          if (
+            method === 'matches.supply' &&
+            (input as RpcInputs['matches.supply']).fid === report.fid
+          )
+            return { supply: null } as RpcOutputs[K];
           if (
             (method === 'matches.detail' &&
               (input as RpcInputs['matches.detail']).fid === report.fid) ||

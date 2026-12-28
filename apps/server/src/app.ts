@@ -287,6 +287,7 @@ export class Application {
       'matches.local': ({ id }) => this.tracker.localDetail(id),
       'matches.timeline': ({ fid, force, includeStream }) =>
         this.tracker.timeline(fid, force, includeStream),
+      'matches.supply': ({ fid, force }) => this.tracker.supply(fid, force),
       'matches.scan': async () => {
         await this.archive.scan(this.db.config().logDir);
         return null;

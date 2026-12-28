@@ -85,7 +85,10 @@ test('match reviews start on the specified pages, use recorded awards, and open 
     10,
   );
   await select('后勤分工');
-  await expect(page.getByTestId('review-logistics')).toContainText('+6,728');
+  const logistics = page.getByTestId('review-logistics');
+  await expect(logistics.getByTestId('team-diagram')).toBeVisible();
+  await expect(logistics).toContainText('14,532');
+  await expect(logistics.getByText('队友间的补给收支')).toHaveCount(0);
   await open('双方对照');
   await expect(current()).toHaveText('作战效率');
   await open('个人复盘');

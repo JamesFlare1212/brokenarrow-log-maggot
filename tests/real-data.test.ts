@@ -47,19 +47,19 @@ afterEach(async () => {
 describe('captured local real data', () => {
   it('extends the October capture without changing any original rows, log events or parser evidence', () => {
     expect(manifest.source).toEqual({
-      logFiles: 295,
-      logBytes: 465694466,
+      logFiles: 296,
+      logBytes: 465963212,
       databaseMatches: 13,
       databasePlayers: 600,
     });
     expect(manifest.expected).toEqual({
-      sessions: 547,
-      uniqueFids: 217,
+      sessions: 552,
+      uniqueFids: 222,
       withoutFid: 329,
-      logMatches: 546,
-      seededMatches: 546,
+      logMatches: 551,
+      seededMatches: 551,
     });
-    expect(data.tables.api_cache).toHaveLength(367);
+    expect(data.tables.api_cache).toHaveLength(399);
     const originalLogs = data.logs.map((log) => {
       const [timestamp, header, ...events] = log.content.split('\n');
       expect(timestamp).toMatch(/^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}\]$/);
@@ -84,7 +84,12 @@ describe('captured local real data', () => {
         matchFactsSha256: hash(realMatchFacts(matches.values())),
       };
     });
-    const latest = data.tables.api_cache!.slice(340);
+    const increment = data.tables.api_cache!.slice(367);
+    expect(
+      increment.filter((row) => String(row.key).startsWith('amatch:')).map((row) => row.key),
+    ).toEqual(['amatch:10284444', 'amatch:10284876', 'amatch:10285126']);
+    expect(increment.filter((row) => String(row.key).startsWith('analysis:'))).toHaveLength(29);
+    const latest = data.tables.api_cache!.slice(340, 367);
     expect(
       latest.filter((row) => String(row.key).startsWith('amatch:')).map((row) => row.key),
     ).toEqual(['amatch:10266722', 'amatch:10267198', 'amatch:10267773']);
@@ -132,7 +137,7 @@ describe('captured local real data', () => {
     expect(hash(JSON.stringify(originalFiles.slice(0, 272)))).toBe(
       '3c6ce1ea22510f996e51872d729cc533c9b4da95599576ba423eb381b2f0d265',
     );
-    expect(data.logs.at(-1)?.path).toBe('Gamelog__2026_12_22__10_00.log');
+    expect(data.logs.at(-1)?.path).toBe('Gamelog__2026_12_23__23_19.log');
   });
 
   it('preserves the latest small rosters, game without points, and estimated duration as recorded', () => {
@@ -401,8 +406,17 @@ describe('captured local real data', () => {
         decksDir: join(profile, 'Decks'),
         replaySaveDir: join(profile, 'recordings'),
       });
-      expect(db.matches()).toHaveLength(manifest.source.databaseMatches + 6);
-      for (const id of ['10267773', '10267198', '10266722', '10205642', '10205196']) {
+      expect(db.matches()).toHaveLength(manifest.source.databaseMatches + 9);
+      for (const id of [
+        '10285126',
+        '10284876',
+        '10284444',
+        '10267773',
+        '10267198',
+        '10266722',
+        '10205642',
+        '10205196',
+      ]) {
         expect(db.match(id, '75402')).toMatchObject({
           localPlayerId: '75402',
           localPersona: 'JamesFlare',

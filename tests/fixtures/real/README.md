@@ -9,12 +9,12 @@ recorded sources. Keep the original game version header and timestamp in each
 compact log. Preserve patch and test-channel suffixes. The pre-version archive
 checksums cover the original event stream without these two header lines.
 
-- 295 original logs totaling 465,694,466 bytes, from June 2025 through December 22, 2026.
-- 547 parser sessions yield 546 archive matches with 217 distinct FIDs and 329 without a FID.
+- 296 original logs totaling 465,963,212 bytes, from June 2025 through December 23, 2026.
+- 552 parser sessions yield 551 archive matches with 222 distinct FIDs and 329 without a FID.
 - The original database snapshot retains 13 API match archives, 600 players, account
   views, name histories, bans, map names, player snapshots, and its 28 API cache entries.
-  The two December increments add 76 match responses and 263 player responses from the local cache (367 rows in total).
-- All 13 database matches and the separate replay FID also occur in the logs; the merged archive has 546 matches.
+  The December increments add 79 match responses and 292 player responses from the local cache (399 rows in total).
+- All 13 database matches and the separate replay FID also occur in the logs; the merged archive has 551 matches.
 
 The October 31 expansion added 14 logs and 42 matches. The previous 258 logs,
 database tables, preferences, and active account were preserved exactly. It also
@@ -22,6 +22,8 @@ covers startup-only logs, two- and four-player rosters, a short match without
 points, and estimated durations where no authoritative network duration exists.
 
 The December 4 local-only expansion adds 21 log files and 47 distinct FIDs. Match `9780938` spans two logs. The latest recorded game in that batch was [Oil refinery #10006836](http://localhost:5174/#archive/match/10006836) in the December 1 log; neither December 4 log contains a match. Of the 47 FIDs, 32 have a local `match` response and 41 a local `amatch` response. The 21 logs identify 307 distinct human participants. The fixed October archive already covers 42; local responses add 206 analyses and 23 basic-info responses for 209 more players (20 have both), plus 10 recent-match responses. A quick lookup can show a recorded analysis or basic info for 251/307, including all ten in both `10006426` and `10006836`. The remaining 56 have neither endpoint; a missing local response is not an upstream failure. No external endpoints were contacted.
+
+The December 23 log adds five matches. Kaliningrad #10285126, Parnu #10284876 and Dam #10284444 have full reports. Airport #10285048 and Airbase #10284395 retain their logged details with no official metadata.
 
 The December 22 increment preserves the previous 293 logs and 340 cached rows. It adds the December 19 startup log and the December 22 log with Airbase #10266722, Airport #10267198 and Baltiisk #10267773. The local cache adds three match analyses and 24 player analyses. All three games include the actual local account. Their official reports and replay projections are in the [game API capture](../game-api/README.md).
 
@@ -78,7 +80,7 @@ Native directory selection, recording, update installation, and path changes are
 unavailable in browser mode. UI unit tests select the needed records through
 `tests/fixtures/ui.ts`; unconfigured RPC calls fail explicitly.
 
-Development and real-data smoke profiles also seed the [official API and community flag capture](../game-api/README.md). The normal archive entry for #10006426 uses the official report, metadata and a separately verified download projection with 534 positions. The #10006836 entry uses the real time and player of each of its 379 losses when no matching replay download exists. The isolated profile adds #10205642 and #10205196 with the same simulated JamesFlare seat, for a total of 548 games after scanning. The [local replay fixture](../replay/README.md) serves only as an independent test oracle.
+Development and real-data smoke profiles also seed the [official API and community flag capture](../game-api/README.md). The normal archive entry for #10006426 uses the official report, metadata and a separately verified download projection with 534 positions. The #10006836 entry uses the real time and player of each of its 379 losses when no matching replay download exists. The isolated profile adds #10205642 and #10205196 with the same simulated JamesFlare seat, for a total of 553 games after scanning. The [local replay fixture](../replay/README.md) serves only as an independent test oracle.
 
 The sibling historical match and analysis captures are also checksum-verified and
 loaded into development and real-data smoke profiles. They supply title and

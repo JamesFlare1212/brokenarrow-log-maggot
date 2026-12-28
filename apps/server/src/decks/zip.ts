@@ -1,4 +1,4 @@
-import { deflateRaw, inflateRaw } from 'node:zlib';
+import { crc32 as checksum, deflateRaw, inflateRaw } from 'node:zlib';
 import { promisify } from 'node:util';
 import { filename } from '@ba/shared';
 const deflate = promisify(deflateRaw),
@@ -7,15 +7,8 @@ const MAX_ENTRY = 8 * 1024 * 1024,
   MAX_TOTAL = 100 * 1024 * 1024,
   MAX_ENTRIES = 2000;
 export const ZIP_LIMITS = { entry: MAX_ENTRY, total: MAX_TOTAL, count: MAX_ENTRIES };
-const table = Uint32Array.from({ length: 256 }, (_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c >>> 0;
-});
 export function crc32(data: Uint8Array): number {
-  let c = 0xffffffff;
-  for (const b of data) c = (table[(c ^ b) & 255] || 0) ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
+  return checksum(data);
 }
 export interface ZipEntry {
   name: string;

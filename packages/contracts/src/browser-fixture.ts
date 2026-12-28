@@ -18,6 +18,7 @@ const methods = new Set<RpcMethod>([
   'matches.local',
   'matches.detail',
   'matches.timeline',
+  'matches.supply',
   'matches.add',
   'matches.delete',
   'bans.list',

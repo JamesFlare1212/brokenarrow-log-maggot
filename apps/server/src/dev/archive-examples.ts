@@ -1,9 +1,30 @@
 import { array, object, text } from '@ba/shared';
+import type { SupplyReport } from '@ba/contracts';
 
 export const archiveExamples = ['10205642', '10205196'] as const;
 const seat = '254680';
 const account = '75402';
 const persona = 'JamesFlare';
+
+export function replaceSupplySeat(report: SupplyReport) {
+  const id = (value: number) => (value === Number(seat) ? Number(account) : value);
+  for (const team of report.teams) {
+    for (const data of [team, team.controller]) {
+      if (!data) continue;
+      data.left = data.left.map(id);
+      data.right = data.right.map(id);
+      for (const input of data.inputs) input.id = id(input.id);
+      for (const link of data.links) {
+        link.from = id(link.from);
+        link.to = id(link.to);
+      }
+    }
+  }
+  for (const event of report.captures) {
+    if (event.from !== null) event.from = id(event.from);
+    event.to = id(event.to);
+  }
+}
 
 function replaceParticipant(value: unknown) {
   const player = object(value);

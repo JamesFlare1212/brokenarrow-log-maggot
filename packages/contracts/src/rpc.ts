@@ -207,6 +207,7 @@ export const rpcSchemas = {
     force: z.boolean().default(false),
     includeStream: z.boolean().optional(),
   }),
+  'matches.supply': z.object({ fid: id, force: z.boolean().default(false) }),
   'matches.add': z.object({ fid: id }),
   'matches.delete': z.object({ id: z.string().min(1).max(128) }),
   'bans.list': z.object({ metOnly: z.boolean().default(false) }),
@@ -262,6 +263,7 @@ export interface RpcOutputs {
   'matches.local': Match;
   'matches.detail': Match;
   'matches.timeline': import('./timeline').MatchTimelineResult;
+  'matches.supply': { supply: import('./supply').SupplyReport | null };
   'matches.add': Match;
   'matches.delete': { removed: boolean };
   'bans.list': Ban[];

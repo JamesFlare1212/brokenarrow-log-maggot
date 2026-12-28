@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "capturedAt": 1798051781206,
-  "sha256": "61306b63f6904e6d0fd0066af9f88466fc683b61dc0ca50eab825ce38c140a9c",
+  "capturedAt": 1798177804214,
+  "sha256": "a4b37d287327657ff668df38186bc16e7caeb08e3a76261e4a6ce7fafabff586",
   "retainedSnapshots": [
     {
       "sha256": "5361b1563338b7abb0df0dad46b9d2f8e61d6a962b9e353ffa180f165c3cf87b",
@@ -18,6 +18,10 @@
     {
       "sha256": "a99daa4f258ccf7197775fb60ea258dcd2abff55f809c0488105433551e86752",
       "logFiles": 295
+    },
+    {
+      "sha256": "61306b63f6904e6d0fd0066af9f88466fc683b61dc0ca50eab825ce38c140a9c",
+      "logFiles": 295
     }
   ],
   "matchFids": [
@@ -27,6 +31,11 @@
     "10266722",
     "10267198",
     "10267773",
+    "10284395",
+    "10284444",
+    "10284876",
+    "10285048",
+    "10285126",
     "8105853",
     "8106580",
     "8106652",
@@ -240,17 +249,17 @@
     "9993888"
   ],
   "source": {
-    "logFiles": 295,
-    "logBytes": 465694466,
+    "logFiles": 296,
+    "logBytes": 465963212,
     "databaseMatches": 13,
     "databasePlayers": 600
   },
   "expected": {
-    "sessions": 547,
-    "uniqueFids": 217,
+    "sessions": 552,
+    "uniqueFids": 222,
     "withoutFid": 329,
-    "logMatches": 546,
-    "seededMatches": 546
+    "logMatches": 551,
+    "seededMatches": 551
   },
   "files": [
     {
@@ -2907,6 +2916,15 @@
       "eventSha256": "458a9c29917559e9173b6c0f6fc2e7d73a45174a6af8d42bfd9c4cec2ed5fdfa",
       "eventLines": 212,
       "matchFactsSha256": "82f70c9f56e6c509d7c93db05e3c39ec123e9276770d2cbd758bdb91b4502672"
+    },
+    {
+      "path": "Gamelog__2026_12_23__23_19.log",
+      "sourceSha256": "0dc557419525a01990c5bc0161bba0fe1d32cb324cce4f66f09baa4000cebef8",
+      "sourceBytes": 268746,
+      "sourceLines": 5477,
+      "eventSha256": "644da428d78daa228afa997326e12c8df1826ba1dfeb996b5fc2fd75ea11014f",
+      "eventLines": 310,
+      "matchFactsSha256": "ceb02d415b9433beadd842233d675c1e98d2a16ab9247e8dabe89ab697a8229d"
     }
   ]
 }
