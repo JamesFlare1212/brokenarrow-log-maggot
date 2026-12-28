@@ -1,39 +1,50 @@
 import { useId, useState } from 'react';
-import { ArrowRight, ArrowRightFromLine, ArrowRightToLine, ChevronRight, X } from 'lucide-react';
+import {
+  ArrowRight,
+  ArrowRightFromLine,
+  ArrowRightToLine,
+  ChevronRight,
+  Repeat2,
+  X,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/hooks/useI18n';
 import { useTeamColors } from '@/lib/team-colors';
 import { contentShapeClasses } from '@/lib/surfaces';
 import { cn } from '@/lib/utils';
 import { fmt } from '../timeline/model';
-import { TeamDot } from '../timeline/presentation';
+import { TeamDot, useWidth } from '../timeline/presentation';
 import { SupplyCaptures } from './SupplyCaptures';
 import type { teamFlow } from './supply-order';
 import type { SupplyLink as Edge } from '@ba/contracts';
 
 type Flow = ReturnType<typeof teamFlow>;
 type Selection = { source?: number; target?: number };
+const isSelf = (link: Edge) => link.from === link.to;
+
 function layout(flow: Flow) {
-  const height = Math.max(296, Math.max(flow.left.length, flow.right.length) * 60);
+  const rows = Math.max(flow.left.length, flow.right.length);
+  const height = rows < 4 ? Math.max(100, rows * 76) : Math.max(296, rows * 60);
   const scale =
     49 /
     Math.max(
       1,
-      ...[...flow.players.values()].map((p) => Math.max(p.given + p.lost, p.received + p.taken)),
+      ...flow.left.map((id) => flow.volume(id, true)),
+      ...flow.right.map((id) => flow.volume(id, false)),
     );
-  function ports(ids: number[], key: 'received' | 'given') {
+  function ports(ids: number[], out: boolean) {
     const dy = height / ids.length;
     return ids.map((id, i) => {
       const p = flow.players.get(id)!;
-      const extra = key === 'given' ? p.lost : p.taken;
-      const amount = p[key] + extra;
+      const extra = out ? p.lost : p.taken;
+      const amount = flow.volume(id, out);
       const size = amount * scale;
       const center = dy * (i + 0.5);
-      return { id, amount, extra, center, size, top: center - size / 2, cursor: center - size / 2 };
+      return { id, amount, extra, size, top: center - size / 2, cursor: center - size / 2 };
     });
   }
-  const left = ports(flow.left, 'given'),
-    right = ports(flow.right, 'received');
+  const left = ports(flow.left, true),
+    right = ports(flow.right, false);
   const bands = [...flow.links]
     .sort(
       (a, b) =>
@@ -49,7 +60,8 @@ function layout(flow: Flow) {
       source.cursor += h;
       target.cursor += h;
       return { link, y, z, h };
-    });
+    })
+    .sort((a, b) => Number(isSelf(b.link)) - Number(isSelf(a.link)));
   return { height, left, right, bands };
 }
 
@@ -67,8 +79,10 @@ export function SupplyDiagram({
   const { ink, teamText } = useTeamColors();
   const teamOf = (id: number) => flow.players.get(id)!.team;
   const gradientId = useId();
+  const { ref, width } = useWidth(600);
   const taken = zh ? '缴获' : 'Captured';
   const lost = zh ? '被夺' : 'Seized';
+  const selfUse = zh ? '自用' : 'Self-use';
   const direction = (e: Edge) => (teamOf(e.to) === flow.team ? taken : lost);
   const [pin, select] = useState<Selection>();
   const [hover, preview] = useState<Selection>();
@@ -78,6 +92,10 @@ export function SupplyDiagram({
     (active?.source == null || e.from === active.source) &&
     (active?.target == null || e.to === active.target);
   const current = flow.links.filter(related);
+  const connected = (source: boolean, id: number) =>
+    !active ||
+    (source ? active.source : active.target) === id ||
+    current.some((e) => (source ? e.from : e.to) === id);
   const focus = current.sort((a, b) => b.estimate - a.estimate)[0];
   const node =
     active && (active.source == null || active.target == null)
@@ -85,19 +103,22 @@ export function SupplyDiagram({
       : undefined;
   const player = node == null ? undefined : flow.players.get(node);
   const out = active?.source != null;
-  const volume = player ? (out ? player.given + player.lost : player.received + player.taken) : 0;
+  const volume = player ? flow.volume(player.id, out) : 0;
   const extra = player ? (out ? player.lost : player.taken) : 0;
-  const destination = focus && flow.players.get(focus.to)!;
-  const source = focus && flow.players.get(focus.from)!;
-  const shareOut = focus?.events && source?.team === flow.team;
-  const denominator = shareOut
-    ? source!.given + source!.lost
-    : destination
-      ? destination.received + destination.taken
-      : 0;
+  const shareOut = !!focus?.events && teamOf(focus.from) === flow.team;
+  const own = focus && isSelf(focus);
+  const denominator = !focus
+    ? 0
+    : own
+      ? focus.estimate + flow.players.get(focus.to)!.received
+      : flow.volume(shareOut ? focus.from : focus.to, shareOut);
   const fraction =
     focus && denominator > 0 ? Math.round((focus.estimate * 1000) / denominator) / 10 : 0;
-  const label = (e: Edge) => names.get(e.from) + ' → ' + names.get(e.to) + ' · ' + fmt(e.estimate);
+  const label = (e: Edge) =>
+    names.get(e.from) +
+    (isSelf(e) ? ' · ' + selfUse : ' → ' + names.get(e.to)) +
+    ' · ' +
+    fmt(e.estimate);
   const range = (e: Edge) =>
     e.max - e.min <= 0.001
       ? ''
@@ -139,45 +160,54 @@ export function SupplyDiagram({
     };
   }
   const column = (source: boolean) => (
-    <div className="relative min-w-0">
-      {(source ? left : right).map((p) => (
-        <Button
-          key={p.id}
-          variant="ghost"
-          aria-pressed={(source ? pin?.source : pin?.target) === p.id}
-          title={
-            p.extra
-              ? names.get(p.id) + ' · ' + (source ? lost : taken) + ' ' + fmt(p.extra)
-              : names.get(p.id)
-          }
-          className={cn(
-            'absolute -translate-y-1/2 h-auto w-full flex-col gap-0 px-1 @[36rem]/match-detail:px-2 py-1 text-sm leading-4 @max-[32rem]/match-detail:text-xs',
-            source ? 'items-end' : 'items-start',
-            pin && (source ? pin.source === p.id : pin.target === p.id) && 'bg-muted',
-            active &&
-              !flow.links.some((e) => related(e) && (source ? e.from : e.to) === p.id) &&
-              'opacity-45',
-          )}
-          style={{ top: p.center }}
-          {...controls(source ? { source: p.id } : { target: p.id })}
-        >
-          <span className="inline-flex max-w-full items-center gap-1.5">
-            {!source && <TeamDot team={teamOf(p.id)} />}
-            <span className="min-w-0 truncate">{names.get(p.id)}</span>
-            {source && <TeamDot team={teamOf(p.id)} />}
-          </span>
-          <strong className={cn('text-sm leading-5', teamText(teamOf(p.id)))}>
-            {fmt(p.amount)}
-          </strong>
-          {!!p.extra && (
-            <span className="text-xs font-normal text-muted-foreground leading-4 @max-[32rem]/match-detail:text-[11px]">
-              {zh && p.extra < p.amount && '含'}
-              {source ? lost : taken}
-              {p.extra < p.amount && ' ' + fmt(p.extra)}
+    <div
+      className={cn(
+        'grid min-w-0 auto-rows-fr items-center',
+        source ? 'justify-items-end' : 'justify-items-start',
+      )}
+    >
+      {(source ? left : right).map((p) => {
+        const primary = (source ? active?.source : active?.target) === p.id;
+        const linked = connected(source, p.id);
+        return (
+          <Button
+            key={p.id}
+            variant="overlay"
+            aria-pressed={!!pin && node === p.id && source === out}
+            title={
+              p.extra
+                ? names.get(p.id) + ' · ' + (source ? lost : taken) + ' ' + fmt(p.extra)
+                : names.get(p.id)
+            }
+            className={cn(
+              'h-auto min-w-[min(100%,7.5rem)] max-w-full flex-col gap-0 px-1 @[36rem]/match-detail:px-2 text-sm leading-4 @max-[32rem]/match-detail:text-xs',
+              'transition-[background-color,border-color,opacity] duration-150 ease-out motion-reduce:transition-none active:not-aria-[haspopup]:translate-y-0 active:bg-current/25 active:border-current/60 active:duration-75',
+              teamText(teamOf(p.id)),
+              p.extra ? 'py-0.5' : 'py-1',
+              source ? 'items-end' : 'items-start',
+              primary &&
+                (pin ? 'bg-current/15 border-current/45' : 'bg-current/10 border-current/20'),
+              active && !primary && linked && 'bg-current/[.06]',
+              !linked && 'opacity-50 active:opacity-100 focus-visible:opacity-100',
+            )}
+            {...controls(source ? { source: p.id } : { target: p.id })}
+          >
+            <span className="inline-flex max-w-full items-center gap-1.5 text-foreground">
+              {!source && <TeamDot team={teamOf(p.id)} />}
+              <span className="min-w-0 truncate">{names.get(p.id)}</span>
+              {source && <TeamDot team={teamOf(p.id)} />}
             </span>
-          )}
-        </Button>
-      ))}
+            <strong className="text-sm leading-5">{fmt(p.amount)}</strong>
+            {!!p.extra && (
+              <span className="text-xs font-normal text-muted-foreground leading-4 @max-[32rem]/match-detail:text-[11px]">
+                {zh && p.extra < p.amount && '含'}
+                {source ? lost : taken}
+                {p.extra < p.amount && ' ' + fmt(p.extra)}
+              </span>
+            )}
+          </Button>
+        );
+      })}
     </div>
   );
   return (
@@ -185,10 +215,7 @@ export function SupplyDiagram({
       className="grid min-w-0 gap-2"
       data-testid="team-diagram"
       onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          select(undefined);
-          preview(undefined);
-        }
+        if (e.key === 'Escape') clear();
       }}
     >
       {left.length > 0 && right.length > 0 ? (
@@ -200,7 +227,7 @@ export function SupplyDiagram({
             <ArrowRightToLine className="size-3.5" aria-hidden /> {zh ? '流入' : 'Inflow'}
           </span>
           {column(true)}
-          <div className="relative min-w-0">
+          <div ref={ref} className="relative min-w-0">
             <svg
               role="group"
               aria-label={zh ? '补给连线' : 'Supply links'}
@@ -210,6 +237,16 @@ export function SupplyDiagram({
               preserveAspectRatio="none"
             >
               <defs>
+                <pattern
+                  id={gradientId + '-self'}
+                  width="9"
+                  height="9"
+                  patternUnits="userSpaceOnUse"
+                  patternTransform={`scale(${600 / width} 1) rotate(35)`}
+                >
+                  <rect width="9" height="9" fill={ink(flow.team)} fillOpacity={0.34} />
+                  <rect width="2" height="9" fill={ink(flow.team)} fillOpacity={0.56} />
+                </pattern>
                 {[0, 1].flatMap((from) =>
                   [0, 1].map((to) => (
                     <linearGradient
@@ -229,7 +266,13 @@ export function SupplyDiagram({
               </defs>
               {[left, right].map((ports, i) =>
                 ports.map((p) => (
-                  <g key={p.id}>
+                  <g
+                    key={p.id}
+                    className={cn(
+                      'motion-safe:transition-opacity',
+                      !connected(i === 0, p.id) && 'opacity-25',
+                    )}
+                  >
                     <rect
                       x={i ? 592 : 0}
                       y={p.top}
@@ -252,9 +295,10 @@ export function SupplyDiagram({
               )}
               {bands.map(({ link: e, y, z, h }) => {
                 const selected = related(e);
-                const color =
-                  'url(#' + gradientId + '-' + teamOf(e.from) + '-' + teamOf(e.to) + ')';
-                const opacity = e.events ? 0.82 : 0.55;
+                const color = isSelf(e)
+                  ? 'url(#' + gradientId + '-self)'
+                  : 'url(#' + gradientId + '-' + teamOf(e.from) + '-' + teamOf(e.to) + ')';
+                const opacity = e.events ? 0.82 : isSelf(e) ? 0.64 : 0.55;
                 const line = (offset: number) =>
                   'M8 ' +
                   (y + offset) +
@@ -282,18 +326,18 @@ export function SupplyDiagram({
                     tabIndex={0}
                     role="button"
                     aria-label={label(e) + ' ' + (e.events ? direction(e) : range(e))}
-                    data-kind={e.events ? 'capture' : 'supply'}
+                    data-kind={e.events ? 'capture' : isSelf(e) ? 'self' : 'supply'}
                     aria-pressed={pin?.source === e.from && pin?.target === e.to}
                     {...controls({ source: e.from, target: e.to })}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' || event.key === ' ') {
                         event.preventDefault();
-                        controls({ source: e.from, target: e.to }).onClick();
+                        if (!event.repeat) controls({ source: e.from, target: e.to }).onClick();
                       }
                     }}
                   >
                     <path
-                      className="group-focus-visible/link:stroke-foreground group-focus-visible/link:stroke-2 group-focus-visible/link:[stroke-opacity:1]"
+                      className="motion-safe:transition-[fill-opacity,stroke-opacity] ease-out group-active/link:[fill-opacity:1] group-focus-visible/link:[paint-order:stroke] group-focus-visible/link:stroke-foreground/75 group-focus-visible/link:stroke-2 group-focus-visible/link:[stroke-opacity:1]"
                       d={shape}
                       fill={color}
                       fillOpacity={active ? (selected ? 0.96 : 0.075) : opacity}
@@ -303,6 +347,7 @@ export function SupplyDiagram({
                       vectorEffect="non-scaling-stroke"
                     />
                     <path
+                      className="motion-safe:transition-[stroke-opacity] ease-out"
                       d={line(h / 2)}
                       fill="none"
                       stroke={color}
@@ -310,6 +355,19 @@ export function SupplyDiagram({
                       strokeDasharray="3 2"
                       strokeOpacity={selected ? 0.6 : 0.1}
                     />
+                    {pin && selected && h > 0 && (
+                      <path
+                        key={pin.source + ':' + pin.target}
+                        aria-hidden
+                        className="pointer-events-none stroke-foreground/65 motion-reduce:hidden [stroke-dashoffset:-1.01] starting:[stroke-dashoffset:0.15] transition-[stroke-dashoffset] duration-500 ease-out"
+                        d={line(h / 2)}
+                        fill="none"
+                        pathLength={1}
+                        strokeDasharray="0.14 1.02"
+                        strokeWidth={Math.min(2, h)}
+                        strokeLinecap="round"
+                      />
+                    )}
                     <path
                       d={line(h / 2)}
                       stroke="transparent"
@@ -322,10 +380,13 @@ export function SupplyDiagram({
             </svg>
             {flow.hasCaptures &&
               bands.map(({ link, y, z, h }) =>
-                link.events && h >= 15 && related(link) ? (
+                link.events && h >= 15 ? (
                   <span
                     key={link.from + '-' + link.to}
-                    className="pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-1/2 text-foreground"
+                    className={cn(
+                      'pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-1/2 text-foreground motion-safe:transition-opacity',
+                      !related(link) && 'opacity-0',
+                    )}
                     style={{ top: (y + z + h) / 2 }}
                   >
                     <ArrowRight aria-hidden className="size-4" />
@@ -337,21 +398,40 @@ export function SupplyDiagram({
         </div>
       ) : (
         <p className="text-center py-5 text-muted-foreground">
-          {zh ? '本队无队友补给记录' : 'No supply shared by this team'}
+          {flow.selfTotal && !flow.hasSelf
+            ? zh
+              ? '本队只有自用补给，打开「显示自用」即可查看。'
+              : 'Only self-use recorded. Turn on “Show self-use” to view it.'
+            : zh
+              ? '本队无补给记录'
+              : 'No supply recorded for this team'}
         </p>
       )}
 
       {flow.links.length > 0 && (
         <div className="min-h-7 flex flex-wrap items-center justify-between gap-1 text-xs text-muted-foreground">
-          <span>
-            {flow.hasCaptures
-              ? zh
-                ? '双色线表示缴获 · 点击锁定'
-                : 'Two-tone links show captures · Click to pin'
-              : zh
-                ? '线宽表示推算量 · 点击锁定'
-                : 'Width shows estimated volume · Click to pin'}
-          </span>
+          <div className="flex flex-wrap items-center gap-x-1">
+            {flow.hasSelf && <span>{zh ? '斜纹为自用 ·' : 'Stripes show self-use ·'}</span>}
+            {flow.hasCaptures && (
+              <span>{zh ? '双色为缴获 ·' : 'Two-tone links show captures ·'}</span>
+            )}
+            {!flow.hasCaptures && !flow.hasSelf && (
+              <span>{zh ? '线宽表示推算量 ·' : 'Width shows estimated volume ·'}</span>
+            )}
+            {pin ? (
+              <Button
+                variant="ghost"
+                size="xs"
+                className="gap-0.5 px-1 text-xs motion-safe:animate-in motion-safe:fade-in"
+                aria-label={zh ? '清除选择' : 'Clear selection'}
+                onClick={clear}
+              >
+                {zh ? '已锁定' : 'Pinned'} <X aria-hidden />
+              </Button>
+            ) : (
+              <span>{zh ? '点击锁定' : 'Click to pin'}</span>
+            )}
+          </div>
           {uncertain.length ? (
             <Button variant="outline" size="xs" onClick={nextRange}>
               {uncertain.length} {zh ? '条有范围' : 'with ranges'} <ChevronRight aria-hidden />
@@ -379,6 +459,7 @@ export function SupplyDiagram({
               <span className="text-xs text-muted-foreground">
                 {current.length} {zh ? '条流向' : 'flows'} ·{' '}
                 {out ? (zh ? '流出' : 'Outflow') : zh ? '流入' : 'Inflow'}
+                {player.self > 0 && ' · ' + selfUse + ' ' + fmt(player.self)}
                 {extra > 0 && ' · ' + (out ? lost : taken) + ' ' + fmt(extra)}
               </span>
             </div>
@@ -388,14 +469,34 @@ export function SupplyDiagram({
                 <span className="flex min-w-0 items-center gap-1.5 @max-[32rem]/match-detail:text-xs">
                   <TeamDot team={teamOf(focus.from)} />
                   {participant(focus.from)}
-                  <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                  <TeamDot team={teamOf(focus.to)} />
-                  {participant(focus.to)}
+                  {own ? (
+                    <span className="inline-flex items-center gap-1 text-muted-foreground">
+                      <Repeat2 className="size-4" aria-hidden /> {selfUse}
+                    </span>
+                  ) : (
+                    <>
+                      <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                      <TeamDot team={teamOf(focus.to)} />
+                      {participant(focus.to)}
+                    </>
+                  )}
                 </span>
                 <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
-                  {active ? (zh ? '选中流向' : 'Selected') : zh ? '最大流向' : 'Largest flow'}
-                  <span aria-hidden>·</span>
-                  {focus.events ? (
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1.5',
+                      own && '@max-[32rem]/match-detail:sr-only',
+                    )}
+                  >
+                    {active ? (zh ? '选中流向' : 'Selected') : zh ? '最大流向' : 'Largest flow'}
+                    <span aria-hidden>·</span>
+                  </span>
+                  {own ? (
+                    <span>
+                      {zh ? '消耗' : 'Used'} {fmt(denominator)} − {zh ? '取自队友' : 'From allies'}{' '}
+                      {fmt(flow.players.get(focus.to)!.received)}
+                    </span>
+                  ) : focus.events ? (
                     <>
                       <b className={teamText(teamOf(focus.to))}>{direction(focus)}</b>
                       <SupplyCaptures events={focus.events} />
@@ -419,21 +520,21 @@ export function SupplyDiagram({
             </b>
             {!player && denominator > 0 && (
               <span className="block text-xs text-muted-foreground">
-                {shareOut ? (zh ? '占流出' : 'Of outflow') : zh ? '占流入' : 'Of inflow'}{' '}
+                {own
+                  ? zh
+                    ? '占消耗'
+                    : 'Of usage'
+                  : shareOut
+                    ? zh
+                      ? '占流出'
+                      : 'Of outflow'
+                    : zh
+                      ? '占流入'
+                      : 'Of inflow'}{' '}
                 {fraction || '<0.1'}%
               </span>
             )}
           </div>
-          {pin && (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={zh ? '清除选择' : 'Clear selection'}
-              onClick={clear}
-            >
-              <X />
-            </Button>
-          )}
         </div>
       )}
     </div>

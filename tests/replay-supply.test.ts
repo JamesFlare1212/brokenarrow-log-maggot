@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import loadHighs from 'highs';
 import { solveReplaySupply } from '../apps/server/src/replays/supply';
+import { teamFlow } from '../apps/web/src/features/matches/supply-order';
 import { inventory, type Draw } from '../scripts/supply/inventory';
 import { mixedPiles } from '../scripts/supply/policies';
 import {
@@ -26,6 +27,7 @@ import { join } from 'node:path';
 const highs = await loadHighs();
 const player = (id: number, given = 0, received = 0): Player => ({
   id,
+  consumed: received,
   given,
   received,
   name: 'same nickname',
@@ -112,6 +114,31 @@ describe('offline replay supply attribution', () => {
     expect(await solveReplaySupply(stream, model, '1.5.0.2', '01.12.2026 10:22:45')).toBeNull();
     const report = await solveReplaySupply(stream, model, '1.5.0.2', '16.12.2026 11:00:01');
     expect(report?.teams[0]?.links).toEqual([{ from: 1, to: 2, estimate: 5, min: 5, max: 5 }]);
+    expect(teamFlow(report!.teams[0]!, 0, [], [], true).selfTotal).toBe(0);
+  });
+
+  it('includes pure self-use once even without any player-to-player flow or visible pile draw', async () => {
+    const stream = Uint8Array.from([...frame([0, 0x98], [20]), ...spawn('Unit', 3, 10, [])]);
+    const player = {
+      Id: 1,
+      TeamId: 0,
+      Name: 'A',
+      SupplyPointsConsumed: 604,
+      SupplyPointsConsumedByAllies: 0,
+      SupplyPointsConsumedFromAllies: 0,
+      UnitData: { 3: { TotalSupplyPointsConsumed: 604 } },
+    };
+    const model = { Details: { FightStatistic: { Data: { 1: player } } } };
+    const report = await solveReplaySupply(stream, model, '1.5.0.2', '16.12.2026 11:00:01');
+    const team = report!.teams[0]!;
+    const graph = teamFlow(team, 0, [], [], true);
+    expect(graph.left).toEqual([1]);
+    expect(graph.right).toEqual([1]);
+    expect(graph.links).toEqual([{ from: 1, to: 1, estimate: 604, min: 604, max: 604 }]);
+    expect(graph.volume(1, true)).toBe(604);
+    expect(graph.volume(1, false)).toBe(604);
+    expect(teamFlow(team, 0, [], [], false)).toMatchObject({ links: [], selfTotal: 604 });
+    expect(team.links).toEqual([]);
   });
 
   it('reads post-shot stock from weapon and missile messages, and distinguishes ability syncs', () => {

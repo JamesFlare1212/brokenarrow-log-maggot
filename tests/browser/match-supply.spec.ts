@@ -109,6 +109,47 @@ for (const width of [1077, 390])
           card.getByRole('tablist', { name: '补给阵营' }).getByRole('tab', { selected: true }),
         ).toHaveText(fid === '10285126' ? 'Bravo' : 'Alpha');
         const captures = card.locator('[data-kind="capture"]');
+        if (fid === '10267773') {
+          const source = diagram.getByRole('button', { name: 'JamesFlare 6,618' });
+          await source.hover({ position: { x: 30, y: 10 } });
+          const before = await source.boundingBox();
+          await page.mouse.down();
+          try {
+            await source.evaluate(async (el) => {
+              await Promise.all(el.getAnimations().map((animation) => animation.finished));
+            });
+            expect(await source.boundingBox()).toEqual(before);
+          } finally {
+            await page.mouse.up();
+          }
+          await page.mouse.move(1, 1);
+          await expect(source).toHaveAttribute('aria-pressed', 'true');
+          expect(await source.boundingBox()).toEqual(before);
+          await expect(diagram.getByTestId('supply-flow-detail')).toContainText(
+            /JamesFlare.*流出.*6,618/,
+          );
+          await source.press('Escape');
+          await expect(source).toHaveAttribute('aria-pressed', 'false');
+        }
+        if (fid === '10285126') {
+          const self = diagram.locator('[data-kind="self"]');
+          await expect(self).toHaveCount(5);
+          await expect(card.locator('dd')).toHaveText(['8,535', '58,334', '9', '26,672']);
+          const own = diagram.getByRole('button', { name: 'Джуниор · 自用 · 8,015' });
+          await own.press('Enter');
+          await expect(own).toHaveAttribute('aria-pressed', 'true');
+          await expect(diagram.getByTestId('supply-flow-detail')).toContainText(
+            /Джуниор.*自用.*消耗 13,827 − 取自队友 5,812.*8,015.*58%/,
+          );
+          await card.screenshot({ path: testInfo.outputPath('self-use.png') });
+          const toggle = card.getByRole('switch', { name: '显示自用' });
+          await toggle.click();
+          await expect(self).toHaveCount(0);
+          await expect(diagram.getByRole('button', { name: '清除选择' })).toHaveCount(0);
+          await expect(card.locator('dd')).toHaveText(['8,535', '58,334', '4', '26,672']);
+          await toggle.press('Space');
+          await expect(self).toHaveCount(5);
+        }
         if (fid === '10284444') {
           await expect(captures).toHaveCount(2);
           await expect(card).toContainText('16,689');

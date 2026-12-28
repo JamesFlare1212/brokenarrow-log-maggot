@@ -5,6 +5,7 @@ import { useApp } from '@/app/state';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Empty } from '@/components/ui';
 import { useI18n } from '@/hooks/useI18n';
@@ -41,6 +42,7 @@ export function SupplyFlow({ players, match, onPlayer, waiting, refreshVersion }
   const request = useRequest<RpcOutputs['matches.supply']>();
   const { load, invalidate } = request;
   const [selection, choose] = useState<number>();
+  const [showSelf, setShowSelf] = useState(true);
   const [override, setController] = useState<boolean>();
   const lastRefresh = useRef(refreshVersion);
   useEffect(() => {
@@ -67,7 +69,8 @@ export function SupplyFlow({ players, match, onPlayer, waiting, refreshVersion }
   const base = report?.teams[team];
   const byController = override ?? base?.preferController ?? false;
   const flow = byController && base?.controller ? base.controller : base;
-  const graph = report && flow ? teamFlow(flow, team, report.captures) : undefined;
+  const graph =
+    report && flow ? teamFlow(flow, team, report.captures, roster, showSelf) : undefined;
   const names = new Map(players.map((p) => [Number(p.id), p.name]));
   for (const id of graph?.players.keys() ?? [])
     if (id < 0) names.set(id, zh ? '混合来源' : 'Mixed sources');
@@ -96,7 +99,13 @@ export function SupplyFlow({ players, match, onPlayer, waiting, refreshVersion }
         className="min-w-0 px-4 gap-3 @max-[30rem]/match-detail:px-2.5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-base font-semibold">{zh ? '补给流向' : 'Supply flow'}</h3>
+          <h3 className="mr-auto text-base font-semibold">{zh ? '补给流向' : 'Supply flow'}</h3>
+          {graph && graph.selfTotal !== 0 && (
+            <label className="inline-flex items-center gap-2 mr-2 cursor-pointer text-xs text-muted-foreground hover:text-foreground">
+              {zh ? '显示自用' : 'Show self-use'}
+              <Switch size="sm" checked={showSelf} onCheckedChange={setShowSelf} />
+            </label>
+          )}
           <Tabs
             value={String(team)}
             onValueChange={(v) => {
@@ -114,13 +123,17 @@ export function SupplyFlow({ players, match, onPlayer, waiting, refreshVersion }
           </Tabs>
         </div>
         {(flow || available || loading) && (
-          <dl className="flex items-center justify-between gap-2 text-xs text-muted-foreground [&>div]:flex [&>div]:items-baseline [&>div]:gap-x-1.5 [&>div]:flex-wrap [&_dd]:text-lg [&_dd]:font-semibold [&_dd]:text-foreground @max-[30rem]/match-detail:[&_dd]:text-base">
+          <dl className="flex items-center justify-between gap-2 text-xs text-muted-foreground [&>div]:flex [&>div]:items-baseline [&>div]:gap-x-1.5 @max-[32rem]/match-detail:[&>div]:flex-col [&_dd]:text-lg [&_dd]:font-semibold [&_dd]:text-foreground @max-[30rem]/match-detail:[&_dd]:text-base">
             <div>
               <dt>{zh ? '队内供给' : 'Shared'}</dt>
               <dd>{given != null ? fmt(given) : '—'}</dd>
             </div>
             <div>
-              <dt>{zh ? '流向数' : 'Flows'}</dt>
+              <dt>{zh ? '自用' : 'Self-use'}</dt>
+              <dd>{graph?.selfTotal != null ? fmt(graph.selfTotal) : '—'}</dd>
+            </div>
+            <div>
+              <dt>{zh ? '可见流向' : 'Visible flows'}</dt>
               <dd>{graph?.links.length ?? '—'}</dd>
             </div>
             <div className="justify-end">
@@ -139,7 +152,7 @@ export function SupplyFlow({ players, match, onPlayer, waiting, refreshVersion }
           </div>
         ) : graph && flow ? (
           <SupplyDiagram
-            key={team + '-' + byController}
+            key={team + '-' + byController + '-' + showSelf}
             flow={graph}
             names={names}
             onPlayer={onPlayer}
@@ -224,8 +237,13 @@ export function SupplyFlow({ players, match, onPlayer, waiting, refreshVersion }
               )}
               <p>
                 {zh
-                  ? '队内供给来自战报，排除自用。玩家间流向根据回放中的库存、位置、维修和补弹推算。可行范围涵盖多组参数，各条上限不能相加。'
-                  : 'Team totals exclude self-use. Transfers are estimated from stock, positions, repairs and reloads. Ranges span several scenarios. Upper bounds cannot be added.'}
+                  ? '自用 = 个人补给消耗 − 取自队友。显示自用时，流出和流入都包含本人的自用量。队内供给只统计队友之间的补给。'
+                  : 'Self-use equals total consumption minus supplies received from teammates. When shown, it counts toward both inflow and outflow. Shared totals only count transfers between teammates.'}
+              </p>
+              <p>
+                {zh
+                  ? '玩家间流向根据回放中的库存、位置、维修和补弹推算。可行范围涵盖多组参数，各条上限不能相加。'
+                  : 'Transfers are estimated from stock, positions, repairs and reloads. Ranges span several scenarios. Upper bounds cannot be added.'}
               </p>
               {graph.hasCaptures && (
                 <p>

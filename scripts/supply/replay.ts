@@ -6,6 +6,7 @@ export type Player = {
   id: number;
   team: number;
   name: string;
+  consumed: number;
   given: number;
   received: number;
   captured?: number;
@@ -201,6 +202,7 @@ function parseSupply(
       id: valid(s.Id),
       team: valid(s.TeamId),
       name: s.Name,
+      consumed: valid(s.SupplyPointsConsumed),
       given: valid(s.SupplyPointsConsumedByAllies),
       received: valid(s.SupplyPointsConsumedFromAllies),
       captured: s.SupplyCaptured,
@@ -217,7 +219,7 @@ function parseSupply(
       if (units.has(id)) invalid();
       units.set(id, { id, owner, cost, signals: [], orders: new Map(), ammo: [] });
     }
-    if (total !== s.SupplyPointsConsumed || owner.received > total)
+    if (total !== owner.consumed || owner.received > total)
       throw Error('Inconsistent supply totals for ' + s.Id);
   }
   if (!players.size || players.size > 100 || units.size > 100000) invalid();

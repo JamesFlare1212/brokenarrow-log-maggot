@@ -6,8 +6,10 @@ const examples = {};
 for (const line of lines) {
   const { fid, version, players, pairs, stock, total, audit, attribution } = JSON.parse(line);
   if (!fid || !audit || examples[fid]) throw Error('Expected unique audited matches');
-  if (!stock.netCaptures) throw Error('Regenerate the supply audit for ' + fid);
-  if (!total && !stock.netCaptures.length) continue;
+  if (!stock.netCaptures || players.some((p) => !Number.isFinite(p.consumed)))
+    throw Error('Regenerate the supply audit for ' + fid);
+  if (!total && !stock.netCaptures.length && !stock.cost && !players.some((p) => p.consumed > 0))
+    continue;
   examples[fid] = buildSupplyReport(
     version,
     players,

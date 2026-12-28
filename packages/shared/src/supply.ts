@@ -37,7 +37,7 @@ export function reduceCrossings(
   }
 }
 
-type Account = { id: number; team: number; given: number; received: number };
+type Account = { id: number; team: number; given: number; received: number; consumed: number };
 type Stock = {
   netCaptures: Omit<NetCapture, 'team'>[];
   explosionCost: { player: number; amount: number }[];
@@ -66,7 +66,12 @@ export function buildSupplyReport(
     const links = pairs
       .filter((p) => has(p.from) && has(p.to))
       .map(({ from, to, estimate, min, max }) => ({ from, to, estimate, min, max }));
-    const inputs = roster.map(({ id, given, received }) => ({ id, given, received }));
+    const inputs = roster.map(({ id, given, received, consumed }) => ({
+      id,
+      given,
+      received,
+      consumed,
+    }));
     const order = (key: 'given' | 'received') =>
       inputs
         .filter((p) => p[key] > 0)

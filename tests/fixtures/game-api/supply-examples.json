@@ -4,11 +4,11 @@
     "teams": [
       {
         "inputs": [
-          { "id": 339, "given": 1854, "received": 0 },
-          { "id": 471, "given": 0, "received": 776 },
-          { "id": 8463, "given": 2223, "received": 3094 },
-          { "id": 371448, "given": 3094, "received": 4632 },
-          { "id": 526012, "given": 2409, "received": 1078 }
+          { "id": 339, "given": 1854, "received": 0, "consumed": 14748 },
+          { "id": 471, "given": 0, "received": 776, "consumed": 2672 },
+          { "id": 8463, "given": 2223, "received": 3094, "consumed": 8479 },
+          { "id": 371448, "given": 3094, "received": 4632, "consumed": 18845 },
+          { "id": 526012, "given": 2409, "received": 1078, "consumed": 20455 }
         ],
         "left": [371448, 526012, 8463, 339],
         "right": [8463, 371448, 526012, 471],
@@ -48,11 +48,16 @@
       },
       {
         "inputs": [
-          { "id": 75402, "given": 11289, "received": 23613 },
-          { "id": 158856, "given": 15568, "received": 19673 },
-          { "id": 211470, "given": 2641, "received": 0 },
-          { "id": 324692, "given": 22060, "received": 8128 },
-          { "id": 420025, "given": 3500, "received": 3644 }
+          { "id": 75402, "given": 11289, "received": 23613, "consumed": 35839 },
+          {
+            "id": 158856,
+            "given": 15568,
+            "received": 19673,
+            "consumed": 46883
+          },
+          { "id": 211470, "given": 2641, "received": 0, "consumed": 7629 },
+          { "id": 324692, "given": 22060, "received": 8128, "consumed": 23247 },
+          { "id": 420025, "given": 3500, "received": 3644, "consumed": 27619 }
         ],
         "left": [158856, 324692, 420025, 75402, 211470],
         "right": [75402, 158856, 324692, 420025],
@@ -184,11 +189,11 @@
     "teams": [
       {
         "inputs": [
-          { "id": 10657, "given": 298, "received": 5021 },
-          { "id": 19499, "given": 8544, "received": 0 },
-          { "id": 210749, "given": 4755, "received": 0 },
-          { "id": 413530, "given": 0, "received": 8544 },
-          { "id": 439857, "given": 266, "received": 298 }
+          { "id": 10657, "given": 298, "received": 5021, "consumed": 26253 },
+          { "id": 19499, "given": 8544, "received": 0, "consumed": 10983 },
+          { "id": 210749, "given": 4755, "received": 0, "consumed": 49422 },
+          { "id": 413530, "given": 0, "received": 8544, "consumed": 11544 },
+          { "id": 439857, "given": 266, "received": 298, "consumed": 31791 }
         ],
         "left": [19499, 210749, 439857, 10657],
         "right": [413530, 10657, 439857],
@@ -227,11 +232,11 @@
       },
       {
         "inputs": [
-          { "id": 8863, "given": 1255, "received": 9367 },
-          { "id": 254680, "given": 4888, "received": 11532 },
-          { "id": 322656, "given": 9367, "received": 1255 },
-          { "id": 451691, "given": 15883, "received": 5113 },
-          { "id": 562749, "given": 225, "received": 4351 }
+          { "id": 8863, "given": 1255, "received": 9367, "consumed": 56610 },
+          { "id": 254680, "given": 4888, "received": 11532, "consumed": 23656 },
+          { "id": 322656, "given": 9367, "received": 1255, "consumed": 16703 },
+          { "id": 451691, "given": 15883, "received": 5113, "consumed": 19068 },
+          { "id": 562749, "given": 225, "received": 4351, "consumed": 18992 }
         ],
         "left": [451691, 322656, 254680, 562749, 8863],
         "right": [254680, 562749, 8863, 451691, 322656],
@@ -330,16 +335,50 @@
       }
     ]
   },
+  "10196744": {
+    "version": "1.5.0",
+    "teams": [
+      {
+        "inputs": [
+          { "id": 1235, "given": 0, "received": 0, "consumed": 0 },
+          { "id": 7498, "given": 0, "received": 0, "consumed": 102 },
+          { "id": 33353, "given": 0, "received": 0, "consumed": 0 },
+          { "id": 125794, "given": 0, "received": 0, "consumed": 0 },
+          { "id": 452441, "given": 0, "received": 0, "consumed": 0 }
+        ],
+        "left": [],
+        "right": [],
+        "links": [],
+        "cost": 0,
+        "captured": 0
+      },
+      {
+        "inputs": [
+          { "id": 8863, "given": 0, "received": 0, "consumed": 0 },
+          { "id": 254680, "given": 0, "received": 0, "consumed": 100 },
+          { "id": 322656, "given": 0, "received": 0, "consumed": 0 },
+          { "id": 451691, "given": 0, "received": 0, "consumed": 0 },
+          { "id": 562749, "given": 0, "received": 0, "consumed": 402 }
+        ],
+        "left": [],
+        "right": [],
+        "links": [],
+        "cost": 0,
+        "captured": 0
+      }
+    ],
+    "captures": []
+  },
   "10196812": {
     "version": "1.5.0",
     "teams": [
       {
         "inputs": [
-          { "id": 18279, "given": 0, "received": 0 },
-          { "id": 33130, "given": 0, "received": 0 },
-          { "id": 79779, "given": 0, "received": 0 },
-          { "id": 228459, "given": 0, "received": 0 },
-          { "id": 448863, "given": 0, "received": 0 }
+          { "id": 18279, "given": 0, "received": 0, "consumed": 283 },
+          { "id": 33130, "given": 0, "received": 0, "consumed": 1506 },
+          { "id": 79779, "given": 0, "received": 0, "consumed": 1992 },
+          { "id": 228459, "given": 0, "received": 0, "consumed": 802 },
+          { "id": 448863, "given": 0, "received": 0, "consumed": 2008 }
         ],
         "left": [],
         "right": [],
@@ -349,11 +388,11 @@
       },
       {
         "inputs": [
-          { "id": 8863, "given": 0, "received": 0 },
-          { "id": 254680, "given": 0, "received": 1422 },
-          { "id": 322656, "given": 0, "received": 1389 },
-          { "id": 451691, "given": 1422, "received": 0 },
-          { "id": 562749, "given": 1389, "received": 0 }
+          { "id": 8863, "given": 0, "received": 0, "consumed": 514 },
+          { "id": 254680, "given": 0, "received": 1422, "consumed": 3727 },
+          { "id": 322656, "given": 0, "received": 1389, "consumed": 2604 },
+          { "id": 451691, "given": 1422, "received": 0, "consumed": 2469 },
+          { "id": 562749, "given": 1389, "received": 0, "consumed": 5577 }
         ],
         "left": [451691, 562749],
         "right": [254680, 322656],
@@ -384,11 +423,11 @@
     "teams": [
       {
         "inputs": [
-          { "id": 91857, "given": 70, "received": 0 },
-          { "id": 281636, "given": 0, "received": 1510 },
-          { "id": 359627, "given": 0, "received": 70 },
-          { "id": 420061, "given": 1510, "received": 0 },
-          { "id": 511091, "given": 0, "received": 0 }
+          { "id": 91857, "given": 70, "received": 0, "consumed": 7906 },
+          { "id": 281636, "given": 0, "received": 1510, "consumed": 4676 },
+          { "id": 359627, "given": 0, "received": 70, "consumed": 759 },
+          { "id": 420061, "given": 1510, "received": 0, "consumed": 5348 },
+          { "id": 511091, "given": 0, "received": 0, "consumed": 0 }
         ],
         "left": [420061, 91857],
         "right": [281636, 359627],
@@ -407,11 +446,11 @@
       },
       {
         "inputs": [
-          { "id": 8863, "given": 31, "received": 2202 },
-          { "id": 74384, "given": 2442, "received": 0 },
-          { "id": 254680, "given": 2202, "received": 2473 },
-          { "id": 451691, "given": 1370, "received": 17 },
-          { "id": 562749, "given": 17, "received": 1370 }
+          { "id": 8863, "given": 31, "received": 2202, "consumed": 3269 },
+          { "id": 74384, "given": 2442, "received": 0, "consumed": 4561 },
+          { "id": 254680, "given": 2202, "received": 2473, "consumed": 5008 },
+          { "id": 451691, "given": 1370, "received": 17, "consumed": 3944 },
+          { "id": 562749, "given": 17, "received": 1370, "consumed": 10995 }
         ],
         "left": [74384, 8863, 254680, 451691, 562749],
         "right": [254680, 8863, 562749, 451691],
@@ -457,11 +496,11 @@
     "teams": [
       {
         "inputs": [
-          { "id": 8863, "given": 0, "received": 0 },
-          { "id": 13669, "given": 3882, "received": 4180 },
-          { "id": 74384, "given": 4180, "received": 3882 },
-          { "id": 451691, "given": 0, "received": 0 },
-          { "id": 562749, "given": 0, "received": 0 }
+          { "id": 8863, "given": 0, "received": 0, "consumed": 985 },
+          { "id": 13669, "given": 3882, "received": 4180, "consumed": 7117 },
+          { "id": 74384, "given": 4180, "received": 3882, "consumed": 6102 },
+          { "id": 451691, "given": 0, "received": 0, "consumed": 858 },
+          { "id": 562749, "given": 0, "received": 0, "consumed": 9006 }
         ],
         "left": [74384, 13669],
         "right": [13669, 74384],
@@ -486,11 +525,11 @@
       },
       {
         "inputs": [
-          { "id": 35718, "given": 0, "received": 0 },
-          { "id": 64941, "given": 0, "received": 0 },
-          { "id": 76823, "given": 0, "received": 1711 },
-          { "id": 478330, "given": 1711, "received": 0 },
-          { "id": 523690, "given": 0, "received": 0 }
+          { "id": 35718, "given": 0, "received": 0, "consumed": 113 },
+          { "id": 64941, "given": 0, "received": 0, "consumed": 0 },
+          { "id": 76823, "given": 0, "received": 1711, "consumed": 2842 },
+          { "id": 478330, "given": 1711, "received": 0, "consumed": 10111 },
+          { "id": 523690, "given": 0, "received": 0, "consumed": 2632 }
         ],
         "left": [478330],
         "right": [76823],
@@ -526,11 +565,11 @@
     "teams": [
       {
         "inputs": [
-          { "id": 11129, "given": 0, "received": 0 },
-          { "id": 16065, "given": 452, "received": 1825 },
-          { "id": 121432, "given": 63, "received": 452 },
-          { "id": 497098, "given": 857, "received": 3199 },
-          { "id": 578636, "given": 4961, "received": 857 }
+          { "id": 11129, "given": 0, "received": 0, "consumed": 19131 },
+          { "id": 16065, "given": 452, "received": 1825, "consumed": 30028 },
+          { "id": 121432, "given": 63, "received": 452, "consumed": 4165 },
+          { "id": 497098, "given": 857, "received": 3199, "consumed": 8980 },
+          { "id": 578636, "given": 4961, "received": 857, "consumed": 3862 }
         ],
         "left": [578636, 121432, 497098, 16065],
         "right": [497098, 16065, 578636, 121432],
@@ -570,11 +609,11 @@
       },
       {
         "inputs": [
-          { "id": 8863, "given": 2508, "received": 818 },
-          { "id": 115648, "given": 0, "received": 1821 },
-          { "id": 254680, "given": 818, "received": 5548 },
-          { "id": 451691, "given": 5410, "received": 0 },
-          { "id": 518290, "given": 0, "received": 549 }
+          { "id": 8863, "given": 2508, "received": 818, "consumed": 26747 },
+          { "id": 115648, "given": 0, "received": 1821, "consumed": 13662 },
+          { "id": 254680, "given": 818, "received": 5548, "consumed": 27277 },
+          { "id": 451691, "given": 5410, "received": 0, "consumed": 21741 },
+          { "id": 518290, "given": 0, "received": 549, "consumed": 4054 }
         ],
         "left": [451691, 8863, 254680],
         "right": [115648, 254680, 518290, 8863],
@@ -626,11 +665,11 @@
     "teams": [
       {
         "inputs": [
-          { "id": 59514, "given": 1484, "received": 1155 },
-          { "id": 73352, "given": 14599, "received": 4261 },
-          { "id": 192640, "given": 3502, "received": 11501 },
-          { "id": 210167, "given": 4276, "received": 31067 },
-          { "id": 411162, "given": 25607, "received": 1484 }
+          { "id": 59514, "given": 1484, "received": 1155, "consumed": 38219 },
+          { "id": 73352, "given": 14599, "received": 4261, "consumed": 24866 },
+          { "id": 192640, "given": 3502, "received": 11501, "consumed": 17385 },
+          { "id": 210167, "given": 4276, "received": 31067, "consumed": 42420 },
+          { "id": 411162, "given": 25607, "received": 1484, "consumed": 44825 }
         ],
         "left": [411162, 73352, 210167, 192640, 59514],
         "right": [59514, 210167, 192640, 73352, 411162],
@@ -697,11 +736,11 @@
       },
       {
         "inputs": [
-          { "id": 8863, "given": 3957, "received": 1201 },
-          { "id": 115648, "given": 0, "received": 4221 },
-          { "id": 254680, "given": 1374, "received": 3855 },
-          { "id": 451691, "given": 3855, "received": 1110 },
-          { "id": 518290, "given": 1201, "received": 0 }
+          { "id": 8863, "given": 3957, "received": 1201, "consumed": 19242 },
+          { "id": 115648, "given": 0, "received": 4221, "consumed": 20484 },
+          { "id": 254680, "given": 1374, "received": 3855, "consumed": 23295 },
+          { "id": 451691, "given": 3855, "received": 1110, "consumed": 10679 },
+          { "id": 518290, "given": 1201, "received": 0, "consumed": 3972 }
         ],
         "left": [8863, 451691, 254680, 518290],
         "right": [115648, 254680, 451691, 8863],
@@ -809,11 +848,11 @@
     "teams": [
       {
         "inputs": [
-          { "id": 63165, "given": 105, "received": 884 },
-          { "id": 75402, "given": 12647, "received": 8025 },
-          { "id": 148260, "given": 1042, "received": 0 },
-          { "id": 158856, "given": 8025, "received": 12647 },
-          { "id": 258560, "given": 884, "received": 1147 }
+          { "id": 63165, "given": 105, "received": 884, "consumed": 7512 },
+          { "id": 75402, "given": 12647, "received": 8025, "consumed": 24007 },
+          { "id": 148260, "given": 1042, "received": 0, "consumed": 1466 },
+          { "id": 158856, "given": 8025, "received": 12647, "consumed": 16110 },
+          { "id": 258560, "given": 884, "received": 1147, "consumed": 22602 }
         ],
         "left": [75402, 158856, 148260, 63165, 258560],
         "right": [158856, 75402, 258560, 63165],
@@ -859,11 +898,11 @@
       },
       {
         "inputs": [
-          { "id": 24162, "given": 4993, "received": 0 },
-          { "id": 125427, "given": 0, "received": 5823 },
-          { "id": 253694, "given": 617, "received": 3820 },
-          { "id": 377895, "given": 6111, "received": 617 },
-          { "id": 480828, "given": 830, "received": 2291 }
+          { "id": 24162, "given": 4993, "received": 0, "consumed": 15742 },
+          { "id": 125427, "given": 0, "received": 5823, "consumed": 16680 },
+          { "id": 253694, "given": 617, "received": 3820, "consumed": 21802 },
+          { "id": 377895, "given": 6111, "received": 617, "consumed": 6826 },
+          { "id": 480828, "given": 830, "received": 2291, "consumed": 2291 }
         ],
         "left": [377895, 24162, 480828, 253694],
         "right": [253694, 480828, 125427, 377895],
@@ -915,11 +954,11 @@
     "teams": [
       {
         "inputs": [
-          { "id": 66450, "given": 170, "received": 2872 },
-          { "id": 373656, "given": 4033, "received": 170 },
-          { "id": 422823, "given": 0, "received": 1610 },
-          { "id": 428365, "given": 1245, "received": 0 },
-          { "id": 444923, "given": 0, "received": 796 }
+          { "id": 66450, "given": 170, "received": 2872, "consumed": 6170 },
+          { "id": 373656, "given": 4033, "received": 170, "consumed": 5743 },
+          { "id": 422823, "given": 0, "received": 1610, "consumed": 7318 },
+          { "id": 428365, "given": 1245, "received": 0, "consumed": 2482 },
+          { "id": 444923, "given": 0, "received": 796, "consumed": 3207 }
         ],
         "left": [373656, 428365, 66450],
         "right": [66450, 422823, 444923, 373656],
@@ -965,11 +1004,11 @@
       },
       {
         "inputs": [
-          { "id": 75402, "given": 804, "received": 1243 },
-          { "id": 158856, "given": 1243, "received": 2940 },
-          { "id": 270221, "given": 0, "received": 229 },
-          { "id": 507242, "given": 616, "received": 51 },
-          { "id": 589922, "given": 1800, "received": 0 }
+          { "id": 75402, "given": 804, "received": 1243, "consumed": 26664 },
+          { "id": 158856, "given": 1243, "received": 2940, "consumed": 12045 },
+          { "id": 270221, "given": 0, "received": 229, "consumed": 18201 },
+          { "id": 507242, "given": 616, "received": 51, "consumed": 19487 },
+          { "id": 589922, "given": 1800, "received": 0, "consumed": 5593 }
         ],
         "left": [158856, 589922, 507242, 75402],
         "right": [75402, 507242, 158856, 270221],
@@ -1101,11 +1140,11 @@
     "teams": [
       {
         "inputs": [
-          { "id": 21407, "given": 1375, "received": 3461 },
-          { "id": 75402, "given": 4744, "received": 681 },
-          { "id": 102150, "given": 513, "received": 5133 },
-          { "id": 132830, "given": 7219, "received": 2373 },
-          { "id": 158856, "given": 681, "received": 2884 }
+          { "id": 21407, "given": 1375, "received": 3461, "consumed": 11483 },
+          { "id": 75402, "given": 4744, "received": 681, "consumed": 2555 },
+          { "id": 102150, "given": 513, "received": 5133, "consumed": 17477 },
+          { "id": 132830, "given": 7219, "received": 2373, "consumed": 9539 },
+          { "id": 158856, "given": 681, "received": 2884, "consumed": 5644 }
         ],
         "left": [132830, 21407, 75402, 102150, 158856],
         "right": [21407, 102150, 158856, 132830, 75402],
@@ -1165,11 +1204,11 @@
       },
       {
         "inputs": [
-          { "id": 27716, "given": 1339, "received": 1208 },
-          { "id": 327517, "given": 2493, "received": 5838 },
-          { "id": 437745, "given": 8125, "received": 1397 },
-          { "id": 531840, "given": 1894, "received": 5829 },
-          { "id": 566333, "given": 5838, "received": 5417 }
+          { "id": 27716, "given": 1339, "received": 1208, "consumed": 3342 },
+          { "id": 327517, "given": 2493, "received": 5838, "consumed": 16439 },
+          { "id": 437745, "given": 8125, "received": 1397, "consumed": 17299 },
+          { "id": 531840, "given": 1894, "received": 5829, "consumed": 6790 },
+          { "id": 566333, "given": 5838, "received": 5417, "consumed": 9378 }
         ],
         "left": [437745, 327517, 566333, 27716, 531840],
         "right": [531840, 566333, 327517, 437745, 27716],
@@ -1242,11 +1281,11 @@
     "teams": [
       {
         "inputs": [
-          { "id": 4067, "given": 4541, "received": 2940 },
-          { "id": 46670, "given": 2940, "received": 7759 },
-          { "id": 75402, "given": 3141, "received": 1223 },
-          { "id": 107071, "given": 1223, "received": 3705 },
-          { "id": 226268, "given": 4844, "received": 1062 }
+          { "id": 4067, "given": 4541, "received": 2940, "consumed": 15268 },
+          { "id": 46670, "given": 2940, "received": 7759, "consumed": 29370 },
+          { "id": 75402, "given": 3141, "received": 1223, "consumed": 16097 },
+          { "id": 107071, "given": 1223, "received": 3705, "consumed": 16156 },
+          { "id": 226268, "given": 4844, "received": 1062, "consumed": 32805 }
         ],
         "left": [4067, 226268, 75402, 46670, 107071],
         "right": [226268, 46670, 107071, 4067, 75402],
@@ -1312,11 +1351,16 @@
         "captured": 1579,
         "controller": {
           "inputs": [
-            { "id": 4067, "given": 4541, "received": 2940 },
-            { "id": 46670, "given": 2940, "received": 7759 },
-            { "id": 75402, "given": 3141, "received": 1223 },
-            { "id": 107071, "given": 1223, "received": 3705 },
-            { "id": 226268, "given": 4844, "received": 1062 }
+            { "id": 4067, "given": 4541, "received": 2940, "consumed": 15268 },
+            { "id": 46670, "given": 2940, "received": 7759, "consumed": 29370 },
+            { "id": 75402, "given": 3141, "received": 1223, "consumed": 16097 },
+            {
+              "id": 107071,
+              "given": 1223,
+              "received": 3705,
+              "consumed": 16156
+            },
+            { "id": 226268, "given": 4844, "received": 1062, "consumed": 32805 }
           ],
           "left": [4067, 226268, 75402, 46670, 107071],
           "right": [226268, 46670, 107071, 4067, 75402],
@@ -1385,11 +1429,11 @@
       },
       {
         "inputs": [
-          { "id": 54173, "given": 2692, "received": 6054 },
-          { "id": 69022, "given": 1701, "received": 0 },
-          { "id": 138375, "given": 338, "received": 5313 },
-          { "id": 327228, "given": 0, "received": 1701 },
-          { "id": 531418, "given": 8360, "received": 23 }
+          { "id": 54173, "given": 2692, "received": 6054, "consumed": 20189 },
+          { "id": 69022, "given": 1701, "received": 0, "consumed": 10980 },
+          { "id": 138375, "given": 338, "received": 5313, "consumed": 6812 },
+          { "id": 327228, "given": 0, "received": 1701, "consumed": 20802 },
+          { "id": 531418, "given": 8360, "received": 23, "consumed": 13196 }
         ],
         "left": [138375, 531418, 54173, 69022],
         "right": [54173, 138375, 531418, 327228],
@@ -1435,11 +1479,11 @@
         "captured": 2115,
         "controller": {
           "inputs": [
-            { "id": 54173, "given": 2692, "received": 6054 },
-            { "id": 69022, "given": 1701, "received": 0 },
-            { "id": 138375, "given": 338, "received": 5313 },
-            { "id": 327228, "given": 0, "received": 1701 },
-            { "id": 531418, "given": 8360, "received": 23 }
+            { "id": 54173, "given": 2692, "received": 6054, "consumed": 20189 },
+            { "id": 69022, "given": 1701, "received": 0, "consumed": 10980 },
+            { "id": 138375, "given": 338, "received": 5313, "consumed": 6812 },
+            { "id": 327228, "given": 0, "received": 1701, "consumed": 20802 },
+            { "id": 531418, "given": 8360, "received": 23, "consumed": 13196 }
           ],
           "left": [138375, 531418, 54173, 69022],
           "right": [54173, 138375, 531418, 327228],
@@ -1522,11 +1566,11 @@
     "teams": [
       {
         "inputs": [
-          { "id": 1759, "given": 1218, "received": 1942 },
-          { "id": 27248, "given": 1942, "received": 1218 },
-          { "id": 61390, "given": 2207, "received": 0 },
-          { "id": 517418, "given": 0, "received": 0 },
-          { "id": 579630, "given": 0, "received": 2207 }
+          { "id": 1759, "given": 1218, "received": 1942, "consumed": 3386 },
+          { "id": 27248, "given": 1942, "received": 1218, "consumed": 5429 },
+          { "id": 61390, "given": 2207, "received": 0, "consumed": 4343 },
+          { "id": 517418, "given": 0, "received": 0, "consumed": 4062 },
+          { "id": 579630, "given": 0, "received": 2207, "consumed": 9858 }
         ],
         "left": [61390, 27248, 1759],
         "right": [579630, 1759, 27248],
@@ -1558,11 +1602,11 @@
       },
       {
         "inputs": [
-          { "id": 75402, "given": 1173, "received": 2595 },
-          { "id": 107071, "given": 1951, "received": 0 },
-          { "id": 194593, "given": 0, "received": 421 },
-          { "id": 320704, "given": 2595, "received": 3124 },
-          { "id": 427842, "given": 421, "received": 0 }
+          { "id": 75402, "given": 1173, "received": 2595, "consumed": 11422 },
+          { "id": 107071, "given": 1951, "received": 0, "consumed": 6342 },
+          { "id": 194593, "given": 0, "received": 421, "consumed": 11824 },
+          { "id": 320704, "given": 2595, "received": 3124, "consumed": 4549 },
+          { "id": 427842, "given": 421, "received": 0, "consumed": 5566 }
         ],
         "left": [320704, 107071, 75402, 427842],
         "right": [75402, 320704, 194593],
@@ -1629,11 +1673,11 @@
     "teams": [
       {
         "inputs": [
-          { "id": 11959, "given": 2705, "received": 4650 },
-          { "id": 231034, "given": 2642, "received": 8625 },
-          { "id": 255274, "given": 0, "received": 0 },
-          { "id": 300270, "given": 1776, "received": 0 },
-          { "id": 561813, "given": 6717, "received": 565 }
+          { "id": 11959, "given": 2705, "received": 4650, "consumed": 15023 },
+          { "id": 231034, "given": 2642, "received": 8625, "consumed": 14909 },
+          { "id": 255274, "given": 0, "received": 0, "consumed": 11579 },
+          { "id": 300270, "given": 1776, "received": 0, "consumed": 10539 },
+          { "id": 561813, "given": 6717, "received": 565, "consumed": 26805 }
         ],
         "left": [11959, 300270, 561813, 231034],
         "right": [561813, 231034, 11959],
@@ -1700,11 +1744,11 @@
       },
       {
         "inputs": [
-          { "id": 31225, "given": 4423, "received": 0 },
-          { "id": 69555, "given": 1488, "received": 5812 },
-          { "id": 75402, "given": 1235, "received": 0 },
-          { "id": 107071, "given": 1389, "received": 2723 },
-          { "id": 107920, "given": 0, "received": 0 }
+          { "id": 31225, "given": 4423, "received": 0, "consumed": 24394 },
+          { "id": 69555, "given": 1488, "received": 5812, "consumed": 13827 },
+          { "id": 75402, "given": 1235, "received": 0, "consumed": 22972 },
+          { "id": 107071, "given": 1389, "received": 2723, "consumed": 4381 },
+          { "id": 107920, "given": 0, "received": 0, "consumed": 1295 }
         ],
         "left": [31225, 107071, 69555, 75402],
         "right": [69555, 107071],

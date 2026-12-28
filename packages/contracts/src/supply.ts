@@ -20,7 +20,7 @@ export type SupplyLink = {
 };
 
 export type DiagramData = {
-  inputs: { id: number; given: number; received: number }[];
+  inputs: { id: number; given: number; received: number; consumed?: number }[];
   left: number[];
   right: number[];
   links: SupplyLink[];
