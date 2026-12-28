@@ -141,6 +141,28 @@ export function seedRealData(db: Database, data: RealData, logDir: string): void
   });
 }
 
+function localizeFixtureLog(content: string) {
+  const anchor =
+    /^\[(\d{4}-\d\d-\d\d \d\d:\d\d):\d\d\.\d{3}\]\r?\nLog: FID:\d+ .*\((\d{4}-\d\d-\d\d \d\d:\d\d)\)$/m.exec(
+      content,
+    );
+  if (!anchor) return content;
+  const utc = (time: string) => Date.parse(time.replace(' ', 'T') + 'Z');
+  const minutes = (utc(anchor[2]!) - utc(anchor[1]!)) / 60000;
+  const offset = Math.round(minutes / 15) * 15;
+  if (!Number.isFinite(offset) || Math.abs(offset) > 840 || Math.abs(minutes - offset) > 1)
+    return content;
+  return content.replace(
+    /^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3})\]$/gm,
+    (line, time: string) => {
+      const instant = utc(time) + offset * 60000;
+      if (!Number.isFinite(instant)) return line;
+      const local = new Date(instant - new Date(instant).getTimezoneOffset() * 60000);
+      return '[' + local.toISOString().slice(0, -1).replace('T', ' ') + ']';
+    },
+  );
+}
+
 export async function writeRealLogs(data: RealData, directory: string): Promise<void> {
   const root = resolve(directory);
   const parents = new Set([root]);
@@ -157,7 +179,7 @@ export async function writeRealLogs(data: RealData, directory: string): Promise<
   for (let start = 0; start < files.length; start += batchSize) {
     const results = await Promise.allSettled(
       files.slice(start, start + batchSize).map(async ({ target, log }) => {
-        await writeFile(target, log.content, { flag: 'wx' });
+        await writeFile(target, localizeFixtureLog(log.content), { flag: 'wx' });
         await utimes(target, log.modifiedAt / 1000, log.modifiedAt / 1000);
       }),
     );

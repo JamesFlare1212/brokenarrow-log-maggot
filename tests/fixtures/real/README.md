@@ -9,6 +9,11 @@ recorded sources. Keep the original game version header and timestamp in each
 compact log. Preserve patch and test-channel suffixes. The pre-version archive
 checksums cover the original event stream without these two header lines.
 
+When a log pairs a local timestamp with a UTC match time on the FID line, the
+development profile converts event timestamps to the host time zone in its
+writable copy. This keeps log-only matches in order alongside official reports.
+The captured snapshot and its checksums stay unchanged.
+
 - 296 original logs totaling 465,963,212 bytes, from June 2025 through December 23, 2026.
 - 552 parser sessions yield 551 archive matches with 222 distinct FIDs and 329 without a FID.
 - The original database snapshot retains 13 API match archives, 600 players, account

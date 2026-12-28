@@ -188,6 +188,7 @@ describe('browser development with repository fixtures', () => {
       '10205642',
       '10205196',
     ]);
+    expect(matches[1]?.startedAt).toBe(Date.parse('2026-12-24T07:16:00.162Z'));
     expect(matches.filter((match) => match.fid === '10006836')).toHaveLength(1);
     const latest = await service.invoke('matches.detail', { fid: '10006836', force: true });
     expect(latest).toMatchObject({
