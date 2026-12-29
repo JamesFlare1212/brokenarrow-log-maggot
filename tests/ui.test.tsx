@@ -1,5 +1,5 @@
 '@vitest-environment jsdom';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import {
   act,
   cleanup,
@@ -11,16 +11,13 @@ import {
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type {
-  AppEvent,
   Ban,
   Bootstrap,
-  Bridge,
   PlayerProfile,
   RecordingState,
   RpcInputs,
-  RpcMethod,
   RpcOutputs,
 } from '@ba/contracts';
 import { BATRACE_ORIGIN, configSchema } from '@ba/contracts';
@@ -28,10 +25,8 @@ import { formatMetric, formatDuration, formatTime, matchTitles, summarizeMaggot 
 import { App } from '../apps/web/src/app/App';
 import { AppProvider, useApp } from '../apps/web/src/app/state';
 import {
-  capturedAccounts,
   capturedLocalMatch,
   capturedMatches,
-  capturedPlayers,
   capturedReports,
   capturedProfiles,
   fixtureBootstrap,
@@ -48,7 +43,6 @@ import { ReplayDialog } from '../apps/web/src/features/replays/ReplayDialog';
 import { RecordingSettings } from '../apps/web/src/features/replays/RecordingSettings';
 import { ReplaysPanel } from '../apps/web/src/features/replays/ReplaysPanel';
 import { DecksPanel } from '../apps/web/src/features/decks/DecksPanel';
-import { SidebarProvider } from '../apps/web/src/components/ui/sidebar';
 import { Button, Dialog } from '../apps/web/src/components/ui';
 import { ApiStatus } from '../apps/web/src/components/ApiStatus';
 import { UpdatePanel } from '../apps/web/src/features/settings/UpdatePanel';
@@ -63,181 +57,15 @@ import { Spinner } from '../apps/web/src/components/ui/spinner';
 import { DevelopmentApp } from '../apps/web/src/dev/DevelopmentApp';
 import { deferred } from './fixtures/deferred';
 import { explanation } from './fixtures/explanation';
-
-type Handler<K extends RpcMethod> = (input: RpcInputs[K]) => RpcOutputs[K] | Promise<RpcOutputs[K]>;
-type Handlers = { [K in RpcMethod]: Handler<K> };
-interface Call {
-  method: RpcMethod;
-  input: RpcInputs[RpcMethod];
-}
-const localPlayer = capturedPlayers.find((p) => p.id === fixtureBootstrap.session.localPlayerId)!;
-const secondPlayer = capturedPlayers.find((p) => p.id !== localPlayer.id)!;
-const missingHandlers: RpcMethod[] = [];
-
-function nativeFixture(
-  initial = structuredClone(fixtureBootstrap),
-  overrides: Partial<Handlers> = {},
-) {
-  const backend = structuredClone(initial);
-  const defaults: Partial<Handlers> = {
-    'matches.list': ({ accountId }) =>
-      structuredClone(capturedMatches.filter((m) => !accountId || m.localPlayerId === accountId)),
-    'matches.detail': ({ fid }) => {
-      const match = capturedMatches.find((match) => match.fid === fid);
-      if (!match) throw new Error('No recorded match fixture for ' + fid);
-      return structuredClone(match);
-    },
-    'matches.local': ({ id }) => {
-      if (id !== capturedLocalMatch.id)
-        throw new Error('No recorded local match fixture for ' + id);
-      return structuredClone(capturedLocalMatch);
-    },
-    'accounts.list': () => structuredClone(capturedAccounts),
-    'players.search': ({ query }) => ({
-      source: 'local',
-      players: structuredClone(
-        capturedPlayers.filter(
-          (player) =>
-            player.id.includes(query) || player.name.toLowerCase().includes(query.toLowerCase()),
-        ),
-      ),
-    }),
-    'players.report': ({ id }) => {
-      const report = capturedReports[id];
-      if (!report) throw new Error('No recorded player report for ' + id);
-      return structuredClone(report);
-    },
-    'players.profile': ({ id }) => {
-      const profile = capturedProfiles[id];
-      if (!profile) throw new Error('No recorded player profile for ' + id);
-      return structuredClone(profile);
-    },
-    'players.maggot': ({ id }) => summarizeMaggot(id, []),
-    'bans.list': () => [],
-    'decks.list': () => ({
-      found: false,
-      decksDir: 'test-profile/Decks',
-      backupsDir: '',
-      decks: [],
-      backups: [],
-    }),
-    'replays.list': () => [],
-    'replays.directory': () => ({ dir: 'test-profile/recordings', count: 0 }),
-    'displays.list': () => [],
-  };
-  const listeners = new Set<(event: AppEvent) => void>();
-  const calls: Call[] = [];
-  const timeline: string[] = [];
-  let subscriptions = 0;
-  let unsubscriptions = 0;
-
-  const emit = (event: AppEvent) => {
-    if (event.revision > backend.revision) {
-      backend.revision = event.revision;
-      switch (event.type) {
-        case 'config':
-          backend.config = structuredClone(event.config);
-          break;
-        case 'session':
-          backend.session = structuredClone(event.session);
-          break;
-        case 'watcher':
-          backend.watcher = structuredClone(event.watcher);
-          break;
-        case 'recording':
-          backend.recording = structuredClone(event.recording);
-          break;
-      }
-    }
-    for (const callback of listeners) callback(structuredClone(event));
-  };
-
-  const api: Bridge = {
-    invoke: async <K extends RpcMethod>(method: K, input: RpcInputs[K]): Promise<RpcOutputs[K]> => {
-      calls.push({ method, input: structuredClone(input) });
-      timeline.push(`invoke:${method}`);
-      const override = overrides[method] as Handler<K> | undefined;
-      if (override) return override(input);
-      if (method === 'app.bootstrap') return structuredClone(backend) as RpcOutputs[K];
-      if (method === 'config.update') {
-        const config = configSchema.parse({
-          ...backend.config,
-          ...(input as RpcInputs['config.update']),
-        });
-        emit({ type: 'config', config, revision: backend.revision + 1 });
-        return structuredClone(config) as RpcOutputs[K];
-      }
-      const handler = defaults[method] as Handler<K> | undefined;
-      if (handler) return handler(input);
-      missingHandlers.push(method);
-      throw new Error(`UI test must provide an RPC handler for ${method}`);
-    },
-    subscribe: (callback) => {
-      subscriptions++;
-      timeline.push('subscribe');
-      listeners.add(callback);
-      let active = true;
-      return () => {
-        if (!active) return;
-        active = false;
-        unsubscriptions++;
-        listeners.delete(callback);
-      };
-    },
-  };
-
-  return {
-    api,
-    calls,
-    timeline,
-    emit,
-    backend,
-    get activeSubscriptions() {
-      return listeners.size;
-    },
-    get subscriptions() {
-      return subscriptions;
-    },
-    get unsubscriptions() {
-      return unsubscriptions;
-    },
-  };
-}
-
-function wrapper(api: Bridge) {
-  return function TestProvider({ children }: { children: ReactNode }) {
-    return (
-      <AppProvider api={api}>
-        <SidebarProvider>{children}</SidebarProvider>
-      </AppProvider>
-    );
-  };
-}
-
-function bootstrapForApp(): Bootstrap {
-  const bootstrap = structuredClone(fixtureBootstrap);
-  bootstrap.config.panelOrder = ['current'];
-  return bootstrap;
-}
-
-function bannedPlayer(): Ban {
-  return {
-    id: '9000',
-    name: 'Banned Arrow',
-    steamId: '',
-    rating: 2200,
-    firstSeenAt: 1000,
-    lastSeenAt: 2000,
-    encountered: true,
-  };
-}
-
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-  window.history.replaceState(null, '', window.location.pathname + window.location.search);
-  expect(missingHandlers.splice(0)).toEqual([]);
-});
+import {
+  localPlayer,
+  secondPlayer,
+  nativeFixture,
+  wrapper,
+  renderApp,
+  bootstrapForApp,
+  bannedPlayer,
+} from './ui/native';
 
 describe('API status indicator', () => {
   it('shows every endpoint before the first check and runs checks inside the details without duplicate requests', async () => {
@@ -421,7 +249,7 @@ describe('API status indicator', () => {
     const initial = bootstrapForApp();
     initial.health = { state: 'unknown', at: 0, checks: [] };
     const native = nativeFixture(initial);
-    const { container } = render(<App />, { wrapper: wrapper(native.api) });
+    const { container } = renderApp(native.api);
     await screen.findByText('API');
     const badge = container.querySelector('[data-slot=popover-trigger]')!;
     expect(badge.textContent).toContain('未知');
@@ -461,7 +289,7 @@ describe('application updates', () => {
       'updates.check': () => checking.promise,
       'updates.download': () => initial.updates,
     });
-    render(<App />, { wrapper: wrapper(f.api) });
+    renderApp(f.api);
     const check = await screen.findByRole('button', { name: '检查更新' });
     expect(check.closest('[data-slot=sidebar-footer]')).not.toBeNull();
     expect(check.querySelector('svg')).not.toBeNull();
@@ -471,9 +299,7 @@ describe('application updates', () => {
     expect(check.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(check);
     await act(async () => checking.resolve(initial.updates));
-    await waitFor(() =>
-      expect(f.calls.filter((call) => call.method === 'updates.check')).toHaveLength(1),
-    );
+    await waitFor(() => expect(f.callsFor('updates.check')).toHaveLength(1));
     act(() =>
       f.emit({
         type: 'updates',
@@ -498,9 +324,7 @@ describe('application updates', () => {
     expect(download.parentElement?.contains(badge!)).toBe(true);
     expect(f.calls.some((call) => call.method === 'updates.download')).toBe(false);
     fireEvent.click(download);
-    await waitFor(() =>
-      expect(f.calls.filter((call) => call.method === 'updates.download')).toHaveLength(1),
-    );
+    await waitFor(() => expect(f.callsFor('updates.download')).toHaveLength(1));
     expect(screen.queryByRole('dialog', { name: '设置' })).toBeNull();
   });
 
@@ -544,9 +368,7 @@ describe('application updates', () => {
     expect(install.getAttribute('data-variant')).toBe('default');
     expect(f.calls.some((call) => call.method === 'updates.install')).toBe(false);
     fireEvent.click(install);
-    await waitFor(() =>
-      expect(f.calls.filter((call) => call.method === 'updates.install')).toHaveLength(1),
-    );
+    await waitFor(() => expect(f.callsFor('updates.install')).toHaveLength(1));
     act(() =>
       f.emit({
         type: 'updates',
@@ -559,7 +381,7 @@ describe('application updates', () => {
     ).toBe('true');
     expect(install.querySelector('[data-slot=spinner]')).not.toBeNull();
     fireEvent.click(install);
-    expect(f.calls.filter((call) => call.method === 'updates.install')).toHaveLength(1);
+    expect(f.callsFor('updates.install')).toHaveLength(1);
   });
 
   it('retries failed downloads from the same button and offers portable downloads', async () => {
@@ -578,9 +400,7 @@ describe('application updates', () => {
     });
     render(<UpdateButton />, { wrapper: wrapper(f.api) });
     fireEvent.click(await screen.findByRole('button', { name: '有新版本可用' }));
-    await waitFor(() =>
-      expect(f.calls.filter((call) => call.method === 'updates.download')).toHaveLength(1),
-    );
+    await waitFor(() => expect(f.callsFor('updates.download')).toHaveLength(1));
     act(() =>
       f.emit({
         type: 'updates',
@@ -594,10 +414,8 @@ describe('application updates', () => {
     fireEvent.blur(download);
     await waitFor(() => expect(download.getAttribute('aria-disabled')).toBeNull());
     fireEvent.click(download);
-    await waitFor(() =>
-      expect(f.calls.filter((call) => call.method === 'updates.openDownload')).toHaveLength(1),
-    );
-    expect(f.calls.filter((call) => call.method === 'updates.download')).toHaveLength(1);
+    await waitFor(() => expect(f.callsFor('updates.openDownload')).toHaveLength(1));
+    expect(f.callsFor('updates.download')).toHaveLength(1);
   });
 
   it('downloads only on click, shows native progress, and blocks restart until the match ends', async () => {
@@ -738,7 +556,7 @@ describe('first-launch analytics consent', () => {
       initial.config.analyticsEnabled = true;
       initial.config.analyticsChoiceSaved = false;
       const native = nativeFixture(initial);
-      const mounted = render(<App />, { wrapper: wrapper(native.api) });
+      const mounted = renderApp(native.api);
       const dialog = await screen.findByRole('dialog', {
         name: translate('zh', 'analyticsConsentTitle'),
       });
@@ -750,7 +568,7 @@ describe('first-launch analytics consent', () => {
       expect(
         screen.getByRole('dialog', { name: translate('zh', 'analyticsConsentTitle') }),
       ).toBeTruthy();
-      expect(native.calls.filter((call) => call.method === 'config.update')).toHaveLength(0);
+      expect(native.callsFor('config.update')).toHaveLength(0);
       fireEvent.click(
         within(dialog).getByRole('button', {
           name: translate('zh', enabled ? 'analyticsConsentAccept' : 'analyticsConsentDecline'),
@@ -768,7 +586,7 @@ describe('first-launch analytics consent', () => {
         ).toBeNull(),
       );
       mounted.unmount();
-      render(<App />, { wrapper: wrapper(native.api) });
+      renderApp(native.api);
       await screen.findByRole('main', { name: '总览' });
       expect(
         screen.queryByRole('dialog', { name: translate('zh', 'analyticsConsentTitle') }),
@@ -792,7 +610,7 @@ describe('first-launch analytics consent', () => {
         return config;
       },
     });
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     const dialog = within(
       await screen.findByRole('dialog', { name: translate('zh', 'analyticsConsentTitle') }),
     );
@@ -820,7 +638,7 @@ describe('settings pages and automatic saving', () => {
       window.history.replaceState(null, '', route);
       const initial = bootstrapForApp();
       const native = nativeFixture(initial);
-      render(<App />, { wrapper: wrapper(native.api) });
+      renderApp(native.api);
       const settings = within(
         await screen.findByRole('dialog', { name: '设置' }, { timeout: 5000 }),
       );
@@ -855,7 +673,7 @@ describe('settings pages and automatic saving', () => {
       'updates.download': () => initial.updates,
       'external.open': () => null,
     });
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     await screen.findByRole('main', { name: '总览' });
     expect(screen.queryByRole('button', { name: '查看更新' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
@@ -866,15 +684,11 @@ describe('settings pages and automatic saving', () => {
     expect(about.getByText('发现新版本 v4.1.1')).toBeTruthy();
     expect(about.getByText('下载完成后，点击“重启并安装”应用更新。')).toBeTruthy();
     fireEvent.click(about.getByRole('button', { name: '下载更新' }));
-    await waitFor(() =>
-      expect(native.calls.filter((call) => call.method === 'updates.download')).toHaveLength(1),
-    );
+    await waitFor(() => expect(native.callsFor('updates.download')).toHaveLength(1));
     fireEvent.click(about.getByRole('button', { name: 'GitHub' }));
     fireEvent.click(about.getByRole('button', { name: 'BATrace' }));
     await waitFor(() =>
-      expect(
-        native.calls.filter((call) => call.method === 'external.open').map((call) => call.input),
-      ).toEqual([
+      expect(native.callsFor('external.open').map((call) => call.input)).toEqual([
         { url: 'https://github.com/JamesFlare1212/brokenarrow-log-maggot' },
         { url: 'https://dash.batrace.top/' },
       ]),
@@ -882,7 +696,7 @@ describe('settings pages and automatic saving', () => {
   });
 
   async function openSettings(native: ReturnType<typeof nativeFixture>, appearance = false) {
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     await screen.findByRole('main', { name: '总览' });
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
     const dialog = await screen.findByRole('dialog', { name: '设置' });
@@ -902,7 +716,7 @@ describe('settings pages and automatic saving', () => {
       'cache.stats': () => cacheStats,
       'cache.clear': () => clearing.promise,
     });
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     const panel = within(await screen.findByRole('tabpanel', { name: '缓存' }));
     expect(screen.getByRole('tab', { name: '缓存' }).getAttribute('aria-selected')).toBe('true');
     expect(await panel.findByText('3 KB')).toBeTruthy();
@@ -916,9 +730,9 @@ describe('settings pages and automatic saving', () => {
     expect(apiUsage.getAllByRole('definition').map((node) => node.textContent)).toEqual(['3', '2']);
     fireEvent.click(panel.getByRole('button', { name: translate('zh', 'cacheClearExpired') }));
     await waitFor(() =>
-      expect(
-        native.calls.filter((call) => call.method === 'cache.clear').map((call) => call.input),
-      ).toEqual([{ mode: 'expired' }]),
+      expect(native.callsFor('cache.clear').map((call) => call.input)).toEqual([
+        { mode: 'expired' },
+      ]),
     );
     expect(
       panel
@@ -982,9 +796,7 @@ describe('settings pages and automatic saving', () => {
         .getByRole('button', { name: translate('zh', 'cacheClearAll') })
         .hasAttribute('disabled'),
     ).toBe(true);
-    expect(
-      native.calls.filter((call) => call.method === 'cache.clear').map((call) => call.input),
-    ).toEqual([{ mode: 'all' }]);
+    expect(native.callsFor('cache.clear').map((call) => call.input)).toEqual([{ mode: 'all' }]);
   });
 
   it('allows retry after cache loading or cleanup fails without displaying false success', async () => {
@@ -1030,7 +842,7 @@ describe('settings pages and automatic saving', () => {
 
   it('opens a modal, uses addressable tabs, and returns to the previous page with its input intact', async () => {
     const native = nativeFixture(bootstrapForApp());
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     await screen.findByRole('main', { name: '总览' });
     act(() =>
       native.emit({
@@ -1129,12 +941,12 @@ describe('settings pages and automatic saving', () => {
     fireEvent.click(group.getByRole('button', { name: '涨红跌绿' }));
     expect(document.documentElement.dataset.eloColorScheme).toBe('red-up');
     await waitFor(() => expect(native.backend.config.eloColorScheme).toBe('red-up'));
-    expect(native.calls.filter((call) => call.method === 'config.update').at(-1)?.input).toEqual({
+    expect(native.callsFor('config.update').at(-1)?.input).toEqual({
       eloColorScheme: 'red-up',
     });
 
     cleanup();
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     const reopened = within(await screen.findByRole('group', { name: 'ELO 涨跌配色' }));
     expect(reopened.getByRole('button', { name: '涨红跌绿' }).getAttribute('aria-pressed')).toBe(
       'true',
@@ -1199,8 +1011,8 @@ describe('settings pages and automatic saving', () => {
       'true',
     );
     expect(
-      native.calls
-        .filter((call) => call.method === 'config.update')
+      native
+        .callsFor('config.update')
         .every((call) =>
           Object.keys(call.input!).every((key) =>
             ['lightTheme', 'darkTheme', 'themeMode'].includes(key),
@@ -1255,8 +1067,8 @@ describe('settings pages and automatic saving', () => {
           .getAttribute('aria-pressed'),
       ).toBe('true');
       expect(
-        native.calls
-          .filter((call) => call.method === 'config.update')
+        native
+          .callsFor('config.update')
           .every((call) => !Object.keys(call.input!).includes('themeMode')),
       ).toBe(true);
     },
@@ -1275,7 +1087,7 @@ describe('settings pages and automatic saving', () => {
     light.focus();
     await user.keyboard(' ');
     expect(light.getAttribute('aria-pressed')).toBe('true');
-    expect(native.calls.filter((call) => call.method === 'config.update')).toEqual([]);
+    expect(native.callsFor('config.update')).toEqual([]);
     await user.keyboard('{ArrowRight}');
     expect(document.activeElement).toBe(dark);
     await user.keyboard(' ');
@@ -1295,9 +1107,10 @@ describe('settings pages and automatic saving', () => {
         themeMode: 'system',
       }),
     );
-    expect(
-      native.calls.filter((call) => call.method === 'config.update').map((call) => call.input),
-    ).toEqual([{ darkTheme: 'forest' }, { lightTheme: 'ocean', darkTheme: 'ocean' }]);
+    expect(native.callsFor('config.update').map((call) => call.input)).toEqual([
+      { darkTheme: 'forest' },
+      { lightTheme: 'ocean', darkTheme: 'ocean' },
+    ]);
   });
 
   it('selects a full palette pair with the keyboard, preserves system mode, and keeps swatches independent', async () => {
@@ -1318,9 +1131,9 @@ describe('settings pages and automatic saving', () => {
         themeMode: 'system',
       }),
     );
-    expect(
-      native.calls.filter((call) => call.method === 'config.update').map((call) => call.input),
-    ).toEqual([{ lightTheme: 'dark', darkTheme: 'dark' }]);
+    expect(native.callsFor('config.update').map((call) => call.input)).toEqual([
+      { lightTheme: 'dark', darkTheme: 'dark' },
+    ]);
     expect(card.getAttribute('aria-pressed')).toBe('true');
     expect(page.getByRole('button', { name: '石墨 · 浅色' }).getAttribute('aria-pressed')).toBe(
       'true',
@@ -1452,7 +1265,7 @@ describe('settings pages and automatic saving', () => {
         'Global save unavailable',
       );
       expect(native.backend.config.glassOpacity).toBe(initial.config.glassOpacity);
-      expect(native.calls.filter(({ method }) => method === 'config.update')).toHaveLength(1);
+      expect(native.callsFor('config.update')).toHaveLength(1);
       available = true;
       fireEvent.click(
         screen.getByRole('button', {
@@ -1461,9 +1274,7 @@ describe('settings pages and automatic saving', () => {
       );
       await waitFor(() => expect(status.textContent).toBe(label('settingsAutoSaved')));
       expect(screen.queryByText('Global save unavailable')).toBeNull();
-      expect(native.calls.filter(({ method }) => method === 'config.update')).toHaveLength(
-        recovery === 'retry' ? 2 : 1,
-      );
+      expect(native.callsFor('config.update')).toHaveLength(recovery === 'retry' ? 2 : 1);
       expect(native.backend.config.glassOpacity).toBe(
         recovery === 'retry' ? 100 : initial.config.glassOpacity,
       );
@@ -1510,7 +1321,7 @@ describe('settings pages and automatic saving', () => {
       },
     });
     history.replaceState(null, '', '#settings/recording');
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     const panel = within(await screen.findByRole('tabpanel', { name: '录像设置' }));
     fireEvent.click(panel.getByRole('switch', { name: '自动录制' }));
     await panel.findByText('Recording save unavailable');
@@ -1594,7 +1405,7 @@ describe('settings pages and automatic saving', () => {
 
   it('keeps dialog categories available when the workspace sidebar is collapsed', async () => {
     const native = nativeFixture(bootstrapForApp());
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     await screen.findByRole('main', { name: '总览' });
     const workspaceToggle = screen.getByRole('button', { name: '折叠侧边栏' });
     expect(workspaceToggle.closest('.topbar')).not.toBeNull();
@@ -1619,7 +1430,7 @@ describe('settings pages and automatic saving', () => {
   it('keeps analytics opt-in and saves keyboard changes without changing other preferences', async () => {
     history.replaceState(null, '', '#settings/general');
     const native = nativeFixture(bootstrapForApp());
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     const page = within(await screen.findByRole('dialog', { name: '设置' }));
     const checkbox = page.getByRole('switch', {
       name: translate('zh', 'analyticsEnabledShort') + ' · ' + translate('zh', 'analyticsEnabled'),
@@ -1664,7 +1475,7 @@ describe('settings pages and automatic saving', () => {
     const popstates = vi.fn();
     window.addEventListener('popstate', popstates);
     try {
-      render(<App />, { wrapper: wrapper(native.api) });
+      renderApp(native.api);
       await user.click(await screen.findByRole('button', { name: 'Settings' }));
       await user.click(await screen.findByRole('tab', { name: 'General' }));
       await user.click(
@@ -1692,7 +1503,7 @@ describe('settings pages and automatic saving', () => {
   it('opens a settings tab directly and saves both label and switch activation', async () => {
     history.replaceState(null, '', '#settings/automation');
     const native = nativeFixture(bootstrapForApp());
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     const page = within(await screen.findByRole('dialog', { name: '设置' }));
     expect(screen.getByRole('tab', { name: '常规' }).getAttribute('aria-selected')).toBe('true');
     const checkbox = page.getByRole('switch', {
@@ -1719,7 +1530,7 @@ describe('auto-record controls and preview', () => {
     initial.version.current = '4.10.0';
     initial.config.replayEnabled = true;
     const native = nativeFixture(initial, { 'replays.open': () => null });
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     const notice = await screen.findByRole('note', { name: '对局录像已于 v4.10.0 退役' });
     await userEvent.setup().click(within(notice).getByRole('button', { name: '打开目录' }));
     expect(screen.queryByRole('switch', { name: '自动录制' })).toBeNull();
@@ -1742,9 +1553,7 @@ describe('auto-record controls and preview', () => {
     const input = await screen.findByRole('textbox', { name: '保存目录' });
     const directory = input.closest('footer')!;
     await userEvent.setup().click(within(directory).getByRole('button', { name: '打开目录' }));
-    expect(native.calls.filter((call) => call.method === 'replays.open')).toEqual([
-      { method: 'replays.open', input: null },
-    ]);
+    expect(native.callsFor('replays.open')).toEqual([{ method: 'replays.open', input: null }]);
   });
 
   it.each([
@@ -1805,7 +1614,7 @@ describe('auto-record controls and preview', () => {
     await user.keyboard('{Escape}');
     await user.click(grid);
     expect(grid.getAttribute('aria-pressed')).toBe('true');
-    expect(native.calls.filter((call) => call.method === 'replays.list')).toHaveLength(1);
+    expect(native.callsFor('replays.list')).toHaveLength(1);
   });
 
   it('toggles directly only from the switch and keeps settings behind their own button', async () => {
@@ -1813,7 +1622,7 @@ describe('auto-record controls and preview', () => {
     const initial = bootstrapForApp();
     initial.config.replayEnabled = false;
     const native = nativeFixture(initial, { 'displays.thumbnail': () => null });
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     const toggle = (await screen.findByRole('switch', {
       name: '自动录制',
     })) as HTMLInputElement;
@@ -1821,13 +1630,13 @@ describe('auto-record controls and preview', () => {
 
     await user.click(screen.getByText('自动录制'));
     await user.click(toggle.parentElement!);
-    expect(native.calls.filter((call) => call.method === 'config.update')).toHaveLength(0);
+    expect(native.callsFor('config.update')).toHaveLength(0);
     expect(screen.queryByRole('dialog')).toBeNull();
 
     await user.click(toggle);
     await waitFor(() => expect(toggle.getAttribute('aria-checked') === 'true').toBe(true));
     expect(native.backend.config.replayEnabled).toBe(true);
-    expect(native.calls.filter((call) => call.method === 'config.update').at(-1)?.input).toEqual({
+    expect(native.callsFor('config.update').at(-1)?.input).toEqual({
       replayEnabled: true,
     });
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -1842,9 +1651,9 @@ describe('auto-record controls and preview', () => {
 
     await user.click(screen.getByRole('button', { name: '录像设置' }));
     const dialog = within(await screen.findByRole('dialog', { name: '录像设置' }));
-    const saves = native.calls.filter((call) => call.method === 'config.update').length;
+    const saves = native.callsFor('config.update').length;
     await user.click(dialog.getByText('自动录制'));
-    expect(native.calls.filter((call) => call.method === 'config.update')).toHaveLength(saves);
+    expect(native.callsFor('config.update')).toHaveLength(saves);
     expect(native.backend.config.replayEnabled).toBe(false);
   });
 
@@ -1873,7 +1682,7 @@ describe('auto-record controls and preview', () => {
 describe('recording settings automatic saving', () => {
   async function open(native: ReturnType<typeof nativeFixture>) {
     history.replaceState(null, '', '#replays');
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     fireEvent.click(await screen.findByRole('button', { name: '录像设置' }));
     return within(await screen.findByRole('dialog', { name: '录像设置' }));
   }
@@ -2011,7 +1820,7 @@ describe('recording settings automatic saving', () => {
   it('opens recording settings as a sidebar tab and preserves pending changes when leaving it', async () => {
     history.replaceState(null, '', '#settings/recording');
     const native = nativeFixture(bootstrapForApp(), { 'displays.thumbnail': () => null });
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     const panel = within(await screen.findByRole('tabpanel', { name: '录像设置' }));
     expect(screen.getByRole('tab', { name: '录像设置' }).getAttribute('aria-selected')).toBe(
       'true',
@@ -2062,9 +1871,7 @@ describe('recording settings automatic saving', () => {
     expect(native.calls.some((call) => call.method === 'replays.test')).toBe(false);
     fireEvent.keyDown(dialog.getByRole('slider', { name: /帧率/ }), { key: 'End' });
     await act(async () => saving.resolve(config));
-    await waitFor(() =>
-      expect(native.calls.filter((call) => call.method === 'replays.test')).toHaveLength(1),
-    );
+    await waitFor(() => expect(native.callsFor('replays.test')).toHaveLength(1));
     expect(saves).toBe(2);
     expect(dialog.queryByText('已自动保存')).toBeNull();
     fireEvent.click(dialog.getByRole('switch', { name: '自动录制' }));
@@ -2120,7 +1927,7 @@ describe('recording settings automatic saving', () => {
     fail = false;
     fireEvent.click(dialog.getByRole('button', { name: '关闭' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(native.calls.filter((call) => call.method === 'config.update').at(-1)?.input).toEqual({
+    expect(native.callsFor('config.update').at(-1)?.input).toEqual({
       replaySaveDir: destination,
     });
   });
@@ -2128,7 +1935,7 @@ describe('recording settings automatic saving', () => {
 
 describe('game log directory detection', () => {
   async function settings(native: ReturnType<typeof nativeFixture>) {
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     await screen.findByRole('main', { name: '总览' });
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
     const page = within(await screen.findByRole('dialog', { name: '设置' }));
@@ -2175,7 +1982,7 @@ describe('game log directory detection', () => {
       expect(detecting.disabled).toBe(true);
       expect(detecting.getAttribute('aria-busy')).toBe('true');
       fireEvent.click(detecting);
-      expect(native.calls.filter((call) => call.method === 'directory.detect')).toHaveLength(1);
+      expect(native.callsFor('directory.detect')).toHaveLength(1);
       if (method === 'type') fireEvent.change(input, { target: { value: manual } });
       else {
         fireEvent.click(page.getAllByRole('button', { name: '选择' })[0]!);
@@ -2459,7 +2266,7 @@ describe('user interaction regressions', () => {
       ];
       initial.config.hiddenPanels = [];
       const native = nativeFixture(initial);
-      render(<App />, { wrapper: wrapper(native.api) });
+      renderApp(native.api);
       const navigation = within(
         await screen.findByRole('navigation', { name: translate(lang, 'workspaceNav') }),
       );
@@ -2514,7 +2321,7 @@ describe('user interaction regressions', () => {
     vi.stubGlobal('innerWidth', 375);
     const native = nativeFixture(bootstrapForApp());
     const user = userEvent.setup();
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     const trigger = await screen.findByRole('button', {
       name: translate('zh', 'openNavigation'),
     });
@@ -2590,7 +2397,7 @@ describe('user interaction regressions', () => {
       expect(screen.getByRole('heading', { name: capturedMatches[0]!.map })).toBeTruthy();
       expect(document.querySelectorAll(`.page-${page} .team-0 .player-card`)).toHaveLength(5);
       expect(document.querySelectorAll(`.page-${page} .team-1 .player-card`)).toHaveLength(5);
-      expect(native.calls.filter((call) => call.method === 'config.update')).toHaveLength(0);
+      expect(native.callsFor('config.update')).toHaveLength(0);
       if (page === 'current') {
         const toolsCard = document.querySelector<HTMLElement>('.quick-tools')!;
         expect(within(toolsCard).queryByRole('heading', { name: '快捷工具' })).toBeNull();
@@ -2607,7 +2414,7 @@ describe('user interaction regressions', () => {
       bootstrap.config.panelOrder = ['current', 'radar'];
       const native = nativeFixture(bootstrap);
       const user = userEvent.setup();
-      render(<App />, { wrapper: wrapper(native.api) });
+      renderApp(native.api);
 
       for (const [player, key] of [
         [localPlayer, null],
@@ -2688,14 +2495,14 @@ describe('user interaction regressions', () => {
   it('closes narrow-screen navigation without changing the desktop collapse preference', async () => {
     vi.stubGlobal('innerWidth', 375);
     const native = nativeFixture(bootstrapForApp());
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     fireEvent.click(await screen.findByRole('button', { name: '打开导航' }));
     const dialog = await screen.findByRole('dialog', { name: translate('zh', 'workspaceNav') });
     expect(dialog.id).toBe('workspace-sidebar');
     fireEvent.click(within(dialog).getByRole('button', { name: '关闭导航' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(native.backend.config.sidebarCollapsed).toBe(false);
-    expect(native.calls.filter((call) => call.method === 'config.update')).toEqual([]);
+    expect(native.callsFor('config.update')).toEqual([]);
   });
 
   it.each(['zh', 'en'] as const)(
@@ -2776,9 +2583,10 @@ describe('user interaction regressions', () => {
     expect(dialog.queryByRole('button', { name: '关闭' })).toBeNull();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.getByRole('dialog', { name: addLabel })).toBe(modal);
-    expect(
-      native.calls.filter((call) => call.method === 'matches.add').map((call) => call.input),
-    ).toEqual([{ fid: '9227650' }, { fid: '9227650' }]);
+    expect(native.callsFor('matches.add').map((call) => call.input)).toEqual([
+      { fid: '9227650' },
+      { fid: '9227650' },
+    ]);
     await act(async () => pending.resolve(matchFixture({ fid: '9227650' })));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
@@ -2806,7 +2614,7 @@ describe('user interaction regressions', () => {
     await user.click(submit);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await screen.findByText('Added match')).toBeTruthy();
-    expect(native.calls.filter((call) => call.method === 'matches.add')).toEqual([
+    expect(native.callsFor('matches.add')).toEqual([
       { method: 'matches.add', input: { fid: '9227650' } },
     ]);
   });
@@ -2911,7 +2719,7 @@ describe('user interaction regressions', () => {
     const table = screen.getByRole('table', { name: translate('zh', 'archive') });
     expect(within(table).getByText('Won map')).toBeTruthy();
     expect(within(table).queryByText('Lost map')).toBeNull();
-    expect(native.calls.filter((call) => call.method === 'matches.list')).toHaveLength(1);
+    expect(native.callsFor('matches.list')).toHaveLength(1);
   });
 
   it('preserves archive sorting and pagination when switching views without reloading matches', async () => {
@@ -2953,8 +2761,8 @@ describe('user interaction regressions', () => {
     fireEvent.click(screen.getByRole('tab', { name: '胜利' }));
     expect(currentViewport.scrollTop).toBe(0);
     expect(screen.getByText('第 1–28 条，共 28 条')).toBeTruthy();
-    expect(native.calls.filter((call) => call.method === 'matches.list')).toHaveLength(1);
-    expect(native.calls.filter((call) => call.method === 'matches.detail')).toHaveLength(0);
+    expect(native.callsFor('matches.list')).toHaveLength(1);
+    expect(native.callsFor('matches.detail')).toHaveLength(0);
   });
 
   it('shows archive team relationships, rating fallbacks and player navigation without querying details', async () => {
@@ -2997,7 +2805,7 @@ describe('user interaction regressions', () => {
       id: players[0]!.id,
       name: players[0]!.name,
     });
-    expect(native.calls.filter((call) => call.method === 'matches.detail')).toHaveLength(0);
+    expect(native.callsFor('matches.detail')).toHaveLength(0);
   });
 
   it('shows ELO changes on archive cards with signed values and neutral missing ratings', async () => {
@@ -3098,7 +2906,7 @@ describe('user interaction regressions', () => {
     await waitFor(() => expect(page.getByText('+15.00')).toBeTruthy());
     expect(page.queryByText('等待战报')).toBeNull();
     expect(page.getByRole('tab', { name: '作战效率' }).getAttribute('aria-selected')).toBe('true');
-    expect(native.calls.filter((call) => call.method === 'matches.detail')).toHaveLength(1);
+    expect(native.callsFor('matches.detail')).toHaveLength(1);
   });
 
   it('follows only the pending game in a dialog without fetching the archive or polling the network', async () => {
@@ -3123,8 +2931,8 @@ describe('user interaction regressions', () => {
     act(() => native.emit({ type: 'matches', revision: 11 }));
     await screen.findByText('-20.00');
     expect(screen.queryByText('等待战报')).toBeNull();
-    expect(native.calls.filter((c) => c.method === 'matches.list')).toHaveLength(0);
-    expect(native.calls.filter((c) => c.method === 'matches.detail')).toHaveLength(1);
+    expect(native.callsFor('matches.list')).toHaveLength(0);
+    expect(native.callsFor('matches.detail')).toHaveLength(1);
   });
 
   it('shows archive grid loading, missing rosters and empty filters with a working reset', async () => {
@@ -3163,7 +2971,7 @@ describe('user interaction regressions', () => {
     expect(screen.queryByText(match.id)).toBeNull();
     expect(screen.getByText('暂无玩家数据')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: /我方队伍|敌方队伍/ })).toBeNull();
-    expect(native.calls.filter((call) => call.method === 'matches.list')).toHaveLength(1);
+    expect(native.callsFor('matches.list')).toHaveLength(1);
   });
 
   it('sorts a flat rating between gains and losses and keeps missing changes last', async () => {
@@ -3240,7 +3048,7 @@ describe('user interaction regressions', () => {
     expect(screen.queryByRole('navigation', { name: '封禁追踪' })).toBeNull();
     fireEvent.change(search, { target: { value: '' } });
     expect(screen.getByRole('link', { name: '第 1 页' }).getAttribute('aria-current')).toBe('page');
-    expect(native.calls.filter((call) => call.method === 'bans.list')).toHaveLength(1);
+    expect(native.callsFor('bans.list')).toHaveLength(1);
   });
 
   it('makes archive records beyond 500 reachable and resets pagination when filters change', async () => {
@@ -3542,9 +3350,7 @@ describe('user interaction regressions', () => {
     expect(screen.getAllByRole('button', { name: '刷新' })).toHaveLength(2);
     const backups = screen.getByRole('heading', { name: '备份卡组' }).closest('section')!;
     fireEvent.click(within(backups).getByRole('button', { name: '刷新' }));
-    await waitFor(() =>
-      expect(native.calls.filter((call) => call.method === 'decks.list')).toHaveLength(2),
-    );
+    await waitFor(() => expect(native.callsFor('decks.list')).toHaveLength(2));
     expect(native.backend.config.collapsedPanels).toEqual(['decks']);
     expect(native.backend.config.panelOrder).toEqual(['current', 'decks', 'players']);
   });
@@ -3558,7 +3364,7 @@ describe('user interaction regressions', () => {
       bootstrap.config.panelOrder = ['current', 'players', 'decks'];
       const native = nativeFixture(bootstrap);
       const user = userEvent.setup();
-      render(<App />, { wrapper: wrapper(native.api) });
+      renderApp(native.api);
       const up = await screen.findByRole('button', {
         name: translate(lang, 'moveUp') + ' ' + translate(lang, 'players'),
       });
@@ -3596,7 +3402,7 @@ describe('user interaction regressions', () => {
     bootstrap.config.panelOrder = ['current', 'players', 'decks'];
     const native = nativeFixture(bootstrap);
     const user = userEvent.setup();
-    let view = render(<App />, { wrapper: wrapper(native.api) });
+    let view = renderApp(native.api);
     fireEvent.click(await screen.findByRole('button', { name: '设置' }));
     await screen.findByRole('dialog', { name: '设置' });
     fireEvent.click(screen.getByRole('tab', { name: '导航' }));
@@ -3616,7 +3422,7 @@ describe('user interaction regressions', () => {
     ).toHaveLength(1);
     view.unmount();
     vi.stubGlobal('innerWidth', 390);
-    view = render(<App />, { wrapper: wrapper(native.api) });
+    view = renderApp(native.api);
     await screen.findByRole('main', { name: '总览' });
     fireEvent.click(screen.getByRole('button', { name: '打开导航' }));
     const dialog = within(screen.getByRole('dialog', { name: translate('zh', 'workspaceNav') }));
@@ -3628,7 +3434,7 @@ describe('user interaction regressions', () => {
     view.unmount();
     vi.stubGlobal('innerWidth', 1024);
     window.history.replaceState(null, '', '#settings/navigation');
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     await screen.findByRole('dialog', { name: '设置' });
     const restoredPlayers = screen.getByRole('switch', {
       name: '在导航中显示 玩家查询',
@@ -3644,16 +3450,16 @@ describe('user interaction regressions', () => {
         .map((button) => button.textContent?.trim()),
     ).toEqual(['总览', '卡组工具', '玩家查询']);
     expect(native.backend.config.hiddenPanels).toEqual([]);
-    expect(
-      native.calls.filter((call) => call.method === 'config.update').map((call) => call.input),
-    ).toContainEqual({ hiddenPanels: ['players'] });
+    expect(native.callsFor('config.update').map((call) => call.input)).toContainEqual({
+      hiddenPanels: ['players'],
+    });
   });
 
   it('keeps settings available when all navigation pages are hidden', async () => {
     const bootstrap = bootstrapForApp();
     bootstrap.config.hiddenPanels = [...bootstrap.config.panelOrder];
     const native = nativeFixture(bootstrap);
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     fireEvent.click(await screen.findByRole('button', { name: '设置' }));
     await screen.findByRole('dialog', { name: '设置' });
     fireEvent.click(screen.getByRole('tab', { name: '导航' }));
@@ -3716,7 +3522,7 @@ describe('user interaction regressions', () => {
     initial.config.banCardVisible = true;
     const list = vi.fn(() => [bannedPlayer()]);
     const native = nativeFixture(initial, { 'bans.list': list });
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     await screen.findByRole('main', { name: '总览' });
     expect(screen.queryByRole('group', { name: '封禁追踪' })).toBeNull();
     expect(list).not.toHaveBeenCalled();
@@ -3739,7 +3545,7 @@ describe('user interaction regressions', () => {
       cancelled: false,
     }));
     const native = nativeFixture(bootstrap, { 'session.query': query });
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     await screen.findByRole('main', { name: '总览' });
     expect(screen.getByRole('button', { name: '刷新粗查' })).toBeTruthy();
     const overviewPrevious = screen.getByRole('button', { name: '上一局' });
@@ -3772,7 +3578,7 @@ describe('user interaction regressions', () => {
   it('opens radar directly from its URL', async () => {
     history.replaceState(null, '', '#radar');
     const native = nativeFixture(bootstrapForApp());
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     expect(await screen.findByRole('main', { name: '蛐雷达' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '刷新粗查' })).toBeTruthy();
   });
@@ -4182,9 +3988,7 @@ describe('user interaction regressions', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: '搜索' }));
     fireEvent.click(await screen.findByRole('button', { name: /^First Player/ }));
-    await waitFor(() =>
-      expect(native.calls.filter((call) => call.method === 'players.maggot')).toHaveLength(1),
-    );
+    await waitFor(() => expect(native.callsFor('players.maggot')).toHaveLength(1));
     expect(screen.queryByRole('button', { name: '查蛆指数' })).toBeNull();
     const firstCall = native.calls.find((call) => call.method === 'players.maggot')!;
     const firstInput = firstCall.input as RpcInputs['players.maggot'];
@@ -4200,7 +4004,7 @@ describe('user interaction regressions', () => {
     expect(
       within(screen.getByRole('region', { name: '蛐指数' })).getByRole('status').textContent,
     ).toContain('0/12');
-    expect(native.calls.filter((call) => call.method === 'players.maggot')).toHaveLength(1);
+    expect(native.callsFor('players.maggot')).toHaveLength(1);
     const complete = (id: string, rank: number) =>
       summarizeMaggot(
         id,
@@ -4216,9 +4020,7 @@ describe('user interaction regressions', () => {
         13,
       );
     await act(async () => first.resolve(complete(localPlayer.id, 1)));
-    await waitFor(() =>
-      expect(native.calls.filter((call) => call.method === 'players.maggot')).toHaveLength(2),
-    );
+    await waitFor(() => expect(native.callsFor('players.maggot')).toHaveLength(2));
     const secondCard = screen.getByRole('region', { name: '蛐指数' });
     expect(secondCard.querySelector('.maggot-score')).toBeNull();
     await act(async () => second.resolve(complete(secondPlayer.id, 5)));
@@ -4230,7 +4032,7 @@ describe('user interaction regressions', () => {
     expect(
       screen.getByRole('region', { name: '蛐指数' }).querySelector('.maggot-score')?.textContent,
     ).toBe('1');
-    expect(native.calls.filter((call) => call.method === 'players.maggot')).toHaveLength(2);
+    expect(native.callsFor('players.maggot')).toHaveLength(2);
   });
 
   it('uses the same recording shape for bootstrap and events and never revives stopped or foreign previews', async () => {
@@ -4942,9 +4744,7 @@ describe('profile refresh and report scopes', () => {
     });
     render(<ProfileDialog id={localPlayer.id} name="Player" />, { wrapper: wrapper(native.api) });
     await screen.findByText('1,001');
-    await waitFor(() =>
-      expect(native.calls.filter((call) => call.method === 'players.maggot')).toHaveLength(1),
-    );
+    await waitFor(() => expect(native.callsFor('players.maggot')).toHaveLength(1));
     expect(screen.getByText('最近一场 K/D')).toBeTruthy();
     expect(screen.getByText('最近一场 DMR')).toBeTruthy();
     expect(screen.queryByText('总场次')).toBeNull();
@@ -4967,9 +4767,7 @@ describe('profile refresh and report scopes', () => {
     expect(screen.getByRole('tab', { name: /^地图表现/ }).getAttribute('aria-selected')).toBe(
       'true',
     );
-    await waitFor(() =>
-      expect(native.calls.filter((call) => call.method === 'players.maggot')).toHaveLength(2),
-    );
+    await waitFor(() => expect(native.callsFor('players.maggot')).toHaveLength(2));
     expect(screen.queryByText('1,001')).toBeNull();
     expect(
       native.calls.some(
@@ -4994,7 +4792,7 @@ describe('UX failure recovery', () => {
         throw new Error('Preferences are read-only');
       },
     });
-    const { container } = render(<App />, { wrapper: wrapper(native.api) });
+    const { container } = renderApp(native.api);
     fireEvent.click(await screen.findByRole('button', { name: '折叠侧边栏' }));
     const alert = await within(container).findByRole('alert');
     expect(alert.textContent).toContain('Preferences are read-only');
@@ -5013,10 +4811,10 @@ describe('UX failure recovery', () => {
     fireEvent.click(prompt.getByRole('button', { name: '放弃未保存的更改' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '设置' })).toBeNull());
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe(initial.config.theme));
-    const writes = native.calls.filter((call) => call.method === 'config.update').length;
+    const writes = native.callsFor('config.update').length;
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
     await screen.findByRole('dialog', { name: '设置' });
-    expect(native.calls.filter((call) => call.method === 'config.update')).toHaveLength(writes);
+    expect(native.callsFor('config.update')).toHaveLength(writes);
     expect(within(container).queryByRole('alert')).toBeNull();
   });
 
@@ -5030,7 +4828,7 @@ describe('UX failure recovery', () => {
         return pending.promise;
       },
     });
-    const { container } = render(<App />, { wrapper: wrapper(native.api) });
+    const { container } = renderApp(native.api);
     const check = await screen.findByRole('button', { name: '检查连接' });
     fireEvent.click(check);
     await screen.findByText('Error: Connection timed out');
@@ -5048,7 +4846,7 @@ describe('UX failure recovery', () => {
     history.replaceState(null, '', '#settings/connection');
     const pending = deferred<RpcOutputs['api.health']>();
     const native = nativeFixture(bootstrapForApp(), { 'api.health': () => pending.promise });
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     const card = within(await screen.findByRole('region', { name: 'API 健康检查' }));
     fireEvent.click(card.getByRole('button', { name: '检查连接' }));
     act(() =>
@@ -5323,7 +5121,7 @@ describe('UX failure recovery', () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(5000);
       });
-      expect(native.calls.filter((call) => call.method === 'displays.thumbnail')).toHaveLength(1);
+      expect(native.callsFor('displays.thumbnail')).toHaveLength(1);
       await act(async () => pending.resolve('data:image/png;base64,preview'));
       expect(screen.getByAltText('显示器').getAttribute('src')).toBe(
         'data:image/png;base64,preview',
@@ -5331,7 +5129,7 @@ describe('UX failure recovery', () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(2000);
       });
-      expect(native.calls.filter((call) => call.method === 'displays.thumbnail')).toHaveLength(2);
+      expect(native.callsFor('displays.thumbnail')).toHaveLength(2);
     } finally {
       cleanup();
       vi.useRealTimers();
@@ -5369,7 +5167,7 @@ describe('application loading layouts', () => {
       const initial = bootstrapForApp();
       initial.config.lang = locale;
       const native = nativeFixture(initial, { 'accounts.list': () => pending.promise });
-      render(<App />, { wrapper: wrapper(native.api) });
+      renderApp(native.api);
       const panel = await screen.findByRole('tabpanel', { name: translate(locale, 'accounts') });
       await waitFor(() =>
         expect(panel.querySelector('.account-list [data-slot="skeleton"]')).toBeTruthy(),
@@ -5624,7 +5422,7 @@ describe('match archive row actions', () => {
       fireEvent.click(refresh);
       fireEvent.click(refresh);
       fireEvent.click(refresh.parentElement!);
-      expect(native.calls.filter((call) => call.method === 'matches.detail')).toEqual([
+      expect(native.callsFor('matches.detail')).toEqual([
         { method: 'matches.detail', input: { fid: match.fid, force: true } },
       ]);
       expect(refresh.hasAttribute('disabled')).toBe(true);
@@ -5639,7 +5437,7 @@ describe('match archive row actions', () => {
       const currentRefresh = within(row).getByRole('button', { name: /^(刷新|Refresh)/ });
       expect(currentRefresh.hasAttribute('disabled')).toBe(true);
       fireEvent.click(currentRefresh);
-      expect(native.calls.filter((call) => call.method === 'matches.detail')).toHaveLength(1);
+      expect(native.callsFor('matches.detail')).toHaveLength(1);
       expect(screen.queryByRole('menu')).toBeNull();
       expect(document.querySelector('.match-detail-page')).toBeNull();
       const user = userEvent.setup();
@@ -5678,12 +5476,12 @@ describe('match archive row actions', () => {
     await act(async () => pending.reject(new Error('Match refresh unavailable')));
     expect(await screen.findByText('Error: Match refresh unavailable')).toBeTruthy();
     expect(refresh.hasAttribute('disabled')).toBe(false);
-    expect(native.calls.filter((call) => call.method === 'matches.list')).toHaveLength(1);
+    expect(native.callsFor('matches.list')).toHaveLength(1);
     expect(screen.getByText(match.map).closest('tr')).toBe(row);
     fireEvent.click(refresh);
     await waitFor(() => expect(refresh.getAttribute('aria-busy')).toBe('false'));
     expect(attempts).toBe(2);
-    expect(native.calls.filter((call) => call.method === 'matches.list')).toHaveLength(2);
+    expect(native.callsFor('matches.list')).toHaveLength(2);
     expect(document.querySelector('.match-detail-page')).toBeNull();
   });
 
@@ -5722,7 +5520,7 @@ describe('match detail navigation and disclosure', () => {
     const remote = capturedMatches[0]!;
     history.replaceState(null, '', '#archive');
     const native = nativeFixture(bootstrapForApp(), { 'matches.list': () => [remote, local] });
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('switch', { name: '隐藏未知结果' }));
     const opener = await screen.findByRole('button', {
@@ -5760,7 +5558,7 @@ describe('match detail navigation and disclosure', () => {
       initial.config.lang = locale;
       const match = capturedLocalMatch;
       const native = nativeFixture(initial, { 'matches.list': () => [match] });
-      render(<App />, { wrapper: wrapper(native.api) });
+      renderApp(native.api);
       const user = userEvent.setup();
       await user.click(
         await screen.findByRole('switch', { name: translate(locale, 'hideUnknownResults') }),
@@ -5869,7 +5667,7 @@ describe('match detail navigation and disclosure', () => {
       'matches.list': () => rows,
       'matches.detail': ({ fid }) => rows.find((match) => match.fid === fid)!,
     });
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     await screen.findByText('First victory');
     fireEvent.click(screen.getByRole('button', { name: '列表视图' }));
     fireEvent.click(screen.getByRole('tab', { name: '胜利' }));
@@ -5894,7 +5692,7 @@ describe('match detail navigation and disclosure', () => {
     expect(screen.getByRole('tab', { name: '胜利' }).getAttribute('aria-selected')).toBe('true');
     expect(viewport.scrollTop).toBe(120);
     expect(document.activeElement).toBe(opener);
-    expect(native.calls.filter((call) => call.method === 'matches.list')).toHaveLength(1);
+    expect(native.callsFor('matches.list')).toHaveLength(1);
   });
 
   it('ignores selection and secondary controls but opens a noninteractive archive row', async () => {
@@ -5925,7 +5723,7 @@ describe('match detail navigation and disclosure', () => {
     expect(document.querySelector('.match-detail-page')).toBeNull();
     fireEvent.click(map);
     await screen.findByRole('heading', { name: match.map });
-    expect(native.calls.filter((call) => call.method === 'matches.detail')).toHaveLength(1);
+    expect(native.callsFor('matches.detail')).toHaveLength(1);
   });
 
   it.each(['zh', 'en'] as const)(
@@ -5937,7 +5735,7 @@ describe('match detail navigation and disclosure', () => {
       initial.config.lang = locale;
       initial.config.panelOrder = ['current', 'archive'];
       const native = nativeFixture(initial, { 'matches.list': () => [match] });
-      render(<App />, { wrapper: wrapper(native.api) });
+      renderApp(native.api);
       const heading = await screen.findByRole('heading', { name: match.map });
       expect(heading.closest('.match-detail-page')).toBeTruthy();
       const breadcrumb = within(
@@ -5994,7 +5792,7 @@ describe('match detail navigation and disclosure', () => {
       initial.config.panelOrder = ['current', 'players'];
       const native = nativeFixture(initial);
       const user = userEvent.setup();
-      render(<App />, { wrapper: wrapper(native.api) });
+      renderApp(native.api);
       await user.type(await screen.findByRole('searchbox'), localPlayer.id);
       await user.click(screen.getByRole('button', { name: translate(locale, 'search') }));
       const opener = await waitFor(() => {
@@ -6036,7 +5834,7 @@ describe('match detail navigation and disclosure', () => {
       'matches.detail': ({ fid }) => (fid === first.fid ? pending.promise : second),
     });
     history.replaceState(null, '', '#archive');
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     fireEvent.click(await screen.findByRole('button', { name: /查看 Pending match/ }));
     fireEvent.click(screen.getByRole('button', { name: '下一局' }));
     await screen.findByRole('heading', { name: 'Current match' });
@@ -6136,7 +5934,7 @@ describe('match detail navigation and disclosure', () => {
     history.replaceState(null, '', '#archive');
     const match = matchFixture();
     const native = nativeFixture(bootstrapForApp(), { 'matches.list': () => [match] });
-    render(<App />, { wrapper: wrapper(native.api) });
+    renderApp(native.api);
     await screen.findByText(match.map);
     expect(screen.getByRole('button', { name: '网格视图' }).getAttribute('aria-pressed')).toBe(
       'true',
