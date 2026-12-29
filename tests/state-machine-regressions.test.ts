@@ -12,7 +12,7 @@ import {
 } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { configSchema, type AppEvent, type RecordingState, type Session } from '@ba/contracts';
+import { configSchema, idleRecordingState, type AppEvent, type Session } from '@ba/contracts';
 import { emptyMatch } from '@ba/shared';
 import type { Platform } from '../apps/server/src/ports';
 
@@ -83,17 +83,7 @@ function database() {
   return db;
 }
 function platform() {
-  const recording: RecordingState = {
-    phase: 'idle',
-    sessionId: null,
-    fid: null,
-    map: '',
-    sourceId: '',
-    startedAt: null,
-    seconds: 0,
-    hasAudio: false,
-    error: null,
-  };
+  const recording = idleRecordingState();
   return {
     version: '4.5.9',
     http: { fetch: vi.fn() },

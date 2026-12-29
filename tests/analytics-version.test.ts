@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { idleRecordingState } from '@ba/contracts';
 import { Application } from '../apps/server/src/app';
 import { Database } from '../apps/server/src/storage/database';
 import type { Platform } from '../apps/server/src/ports';
@@ -18,30 +19,18 @@ async function launch(
   path: string,
   version: string,
   fetchImpl = vi.fn<typeof fetch>(async () => Response.json({})),
-  enabled = true,
-  offline = false,
 ) {
   const platform: Platform = {
-    analytics: { enabled, distribution: 'installed' },
+    analytics: { enabled: true, distribution: 'installed' },
     version,
-    http: { fetch: fetchImpl, offline },
+    http: { fetch: fetchImpl, offline: false },
     selectDirectory: async () => null,
     detectLogDirectory: async () => '',
     openPath: async () => {},
     openExternal: async () => {},
     notify: () => {},
     recordings: {
-      status: () => ({
-        phase: 'idle',
-        sessionId: null,
-        fid: null,
-        map: '',
-        sourceId: '',
-        startedAt: null,
-        seconds: 0,
-        hasAudio: false,
-        error: null,
-      }),
+      status: idleRecordingState,
       start: async () => {},
       stop: async () => {},
       abort: async () => {},
@@ -50,7 +39,7 @@ async function launch(
       playback: async () => '',
     },
   };
-  const app = new Application(path, platform, () => {}, !offline);
+  const app = new Application(path, platform, () => {}, true);
   applications.push(app);
   app.db.updateConfig({ banPollEnabled: false, matchSyncEnabled: false });
   vi.spyOn(app.client, 'get').mockResolvedValue({ value: {}, source: 'network', at: Date.now() });

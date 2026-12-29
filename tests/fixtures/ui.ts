@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import type { Bootstrap, Match, PlayerProfile, PlayerReport } from '@ba/contracts';
-import { configSchema, initialUpdateState } from '@ba/contracts';
+import { configSchema, idleRecordingState, initialUpdateState } from '@ba/contracts';
 import { loadRealData, seedRealData } from '../../apps/server/src/dev/real-data';
 import { BatraceClient } from '../../apps/server/src/network/client';
 import { Analyzer } from '../../apps/server/src/players/analyzer';
@@ -117,17 +117,7 @@ export const fixtureBootstrap: Bootstrap = {
     error: null,
     live: true,
   },
-  recording: {
-    phase: 'idle',
-    sessionId: null,
-    fid: null,
-    map: '',
-    sourceId: '',
-    startedAt: null,
-    seconds: 0,
-    hasAudio: false,
-    error: null,
-  },
+  recording: idleRecordingState(),
   health: { state: 'ok', at: data.capturedAt, checks: [] },
   version: { current: '4.0.0' },
   migration: { completed: true, imported: {}, warnings: [], backupDir: null },
