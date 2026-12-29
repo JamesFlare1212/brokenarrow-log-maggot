@@ -59,7 +59,7 @@ export function TimelineToolbar({
               disabled={!data}
               aria-label={t('timeline.view.' + key)}
               data-testid={data ? 'view-' + key : undefined}
-              className="h-8 min-w-0 gap-2 px-3 text-[13px] @max-[38rem]/replay:h-auto @max-[38rem]/replay:flex-col @max-[38rem]/replay:gap-1 @max-[38rem]/replay:px-0.5 @max-[38rem]/replay:py-1.5 @max-[38rem]/replay:text-xs"
+              className="h-8 min-w-0 gap-2 px-3 text-[13px] transition @max-[38rem]/replay:h-auto @max-[38rem]/replay:flex-col @max-[38rem]/replay:gap-1 @max-[38rem]/replay:px-0.5 @max-[38rem]/replay:py-1.5 @max-[38rem]/replay:text-xs"
             >
               <Icon className="size-4" aria-hidden />
               <span className="@max-[38rem]/replay:hidden">{t('timeline.view.' + key)}</span>
