@@ -43,7 +43,9 @@ The capture through 2026-12-25 has 730 results. Of these, 506 are successful, 22
 
 ## Refreshing the capture
 
-`pnpm data:capture:game` builds the decoder, reuses existing verified records and requests missing coverage. It contacts external services for missing entries. `--refresh-streams` refetches eligible public ZIPs for decoder changes. `--refresh` refetches the entire inventory. Only request a refresh when a new capture is intended. Requests are spaced out and interrupted captures can resume from `.test-data/game-api`. The separate `pnpm data:capture` command maintains the older BATrace corpus.
+`pnpm data:capture:game` builds the decoder, reuses verified archive entries and checks `.test-data/game-api` for progress from an interrupted capture. It spaces out requests to external services for missing entries. The separate `pnpm data:capture` command maintains the older BATrace corpus.
+
+Use `--refresh-streams` to refetch eligible public ZIPs after a decoder change. Use `--refresh` to refetch the entire inventory and the health snapshot. Each rerun bypasses checkpoints for the entries selected for refresh.
 
 To include a verified game download, pass `--replay` once per file. Only a compact projection and the source SHA-256 are retained. Reimporting without the option preserves a saved projection if the official ZIP is still missing.
 
