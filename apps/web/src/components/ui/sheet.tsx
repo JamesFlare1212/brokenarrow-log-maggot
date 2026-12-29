@@ -3,19 +3,8 @@ import { cn } from '@/lib/utils';
 import { glassOverlaySurfaceClasses } from '@/lib/surfaces';
 import * as SheetPrimitive from '@ui-sdk/react/dialog';
 
-import { Button } from '@/components/ui/button';
-import { XIcon } from 'lucide-react';
-
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Dialog>) {
   return <SheetPrimitive.Dialog persistentElements={['[data-development-layer]']} {...props} />;
-}
-
-function SheetTrigger({ ...props }: React.ComponentProps<typeof SheetPrimitive.DialogTrigger>) {
-  return <SheetPrimitive.DialogTrigger render={<button data-slot="sheet-trigger" />} {...props} />;
-}
-
-function SheetClose({ ...props }: React.ComponentProps<typeof SheetPrimitive.DialogClose>) {
-  return <SheetPrimitive.DialogClose render={<button data-slot="sheet-close" />} {...props} />;
 }
 
 function SheetOverlay({
@@ -39,13 +28,11 @@ function SheetContent({
   children,
   side = 'right',
   'data-slot': slot = 'sheet-content',
-  showCloseButton = true,
   ...props
 }: Omit<React.ComponentProps<typeof SheetPrimitive.DialogContent>, 'children'> & {
   children?: React.ReactNode;
   'data-slot'?: string;
   side?: 'top' | 'right' | 'bottom' | 'left';
-  showCloseButton?: boolean;
 }) {
   return (
     <>
@@ -61,21 +48,6 @@ function SheetContent({
         {...props}
       >
         {children}
-        {showCloseButton && (
-          <SheetPrimitive.DialogClose
-            render={
-              <Button
-                render={<button data-slot="sheet-close" />}
-                variant="ghost"
-                className="absolute top-3 right-3"
-                size="icon-sm"
-              />
-            }
-          >
-            <XIcon />
-            <span className="sr-only">Close</span>
-          </SheetPrimitive.DialogClose>
-        )}
       </SheetPrimitive.DialogContent>
     </>
   );
@@ -86,16 +58,6 @@ function SheetHeader({ className, ...props }: React.ComponentProps<'div'>) {
     <div
       data-slot="sheet-header"
       className={cn('flex flex-col gap-0.5 p-4', className)}
-      {...props}
-    />
-  );
-}
-
-function SheetFooter({ className, ...props }: React.ComponentProps<'div'>) {
-  return (
-    <div
-      data-slot="sheet-footer"
-      className={cn('mt-auto flex flex-col gap-2 p-4', className)}
       {...props}
     />
   );
@@ -127,13 +89,4 @@ function SheetDescription({
   );
 }
 
-export {
-  Sheet,
-  SheetTrigger,
-  SheetClose,
-  SheetContent,
-  SheetHeader,
-  SheetFooter,
-  SheetTitle,
-  SheetDescription,
-};
+export { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription };

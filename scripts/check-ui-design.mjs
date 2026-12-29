@@ -90,14 +90,12 @@ function joinedCorner(owner, token) {
     case 'tableViewportClasses':
       return token === 'has-[+.table-overflow-hint]:rounded-b-none';
     case 'InputGroupInput':
-    case 'InputGroupTextarea':
     case 'badgeVariants':
       return token === 'rounded-none';
     case 'TabsTrigger':
       return token === 'group-data-[variant=line]/tabs-list:rounded-none';
     case 'CardHeader':
       return token === 'rounded-t-(--card-inner-radius)';
-    case 'DialogFooter':
     case 'AlertDialogFooter':
       return token === 'rounded-b-[inherit]';
     case 'SheetContent':
@@ -142,7 +140,7 @@ function cornerViolation(token, continuous, owner, circular) {
   if (value === 'full') {
     if (
       circular ||
-      ['Switch', 'Slider', 'Avatar', 'AvatarBadge', 'toggleVariants'].includes(owner) ||
+      ['Switch', 'Slider', 'Avatar', 'toggleVariants'].includes(owner) ||
       (owner && token.includes('before:rounded-full'))
     )
       return;

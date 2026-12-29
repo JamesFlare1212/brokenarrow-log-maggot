@@ -13,13 +13,11 @@ import { toggleVariants } from '@/components/ui/toggle';
 const ToggleGroupContext = React.createContext<
   VariantProps<typeof toggleVariants> & {
     spacing?: number;
-    orientation?: 'horizontal' | 'vertical';
   }
 >({
   size: 'default',
   variant: 'default',
   spacing: 2,
-  orientation: 'horizontal',
 });
 
 function ToggleGroup({
@@ -50,7 +48,7 @@ function ToggleGroup({
       )}
       {...props}
     >
-      <ToggleGroupContext.Provider value={{ variant, size, spacing, orientation }}>
+      <ToggleGroupContext.Provider value={{ variant, size, spacing }}>
         {children}
       </ToggleGroupContext.Provider>
     </ToggleGroupPrimitive>

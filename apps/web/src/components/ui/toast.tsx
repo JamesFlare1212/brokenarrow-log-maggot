@@ -191,15 +191,4 @@ function Toaster({
   );
 }
 
-export {
-  Toaster,
-  Toast,
-  ToastAction,
-  ToastClose,
-  ToastContent,
-  ToastDescription,
-  ToastRegion,
-  ToastTitle,
-  createToaster,
-  toast,
-};
+export { Toaster, createToaster, toast };

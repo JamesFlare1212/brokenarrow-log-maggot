@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { cn } from '@/lib/utils';
-import { glassOverlaySurfaceClasses, iconFrameShapeClasses } from '@/lib/surfaces';
+import { glassOverlaySurfaceClasses } from '@/lib/surfaces';
 import * as AlertDialogPrimitive from '@ui-sdk/react/alert-dialog';
 
 import { Button } from '@/components/ui/button';
@@ -14,12 +14,6 @@ function AlertDialog({ ...props }: React.ComponentProps<typeof AlertDialogPrimit
       {...props}
     />
   );
-}
-
-function AlertDialogTrigger({
-  ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.AlertDialogTrigger>) {
-  return <AlertDialogPrimitive.AlertDialogTrigger data-slot="alert-dialog-trigger" {...props} />;
 }
 
 function AlertDialogOverlay({
@@ -68,7 +62,7 @@ function AlertDialogHeader({ className, ...props }: React.ComponentProps<'div'>)
     <div
       data-slot="alert-dialog-header"
       className={cn(
-        'grid grid-rows-[auto_1fr] place-items-center gap-1.5 text-center has-data-[slot=alert-dialog-media]:grid-rows-[auto_auto_1fr] has-data-[slot=alert-dialog-media]:gap-x-4 sm:group-data-[size=default]/alert-dialog-content:place-items-start sm:group-data-[size=default]/alert-dialog-content:text-left sm:group-data-[size=default]/alert-dialog-content:has-data-[slot=alert-dialog-media]:grid-rows-[auto_1fr]',
+        'grid grid-rows-[auto_1fr] place-items-center gap-1.5 text-center sm:group-data-[size=default]/alert-dialog-content:place-items-start sm:group-data-[size=default]/alert-dialog-content:text-left',
         className,
       )}
       {...props}
@@ -89,20 +83,6 @@ function AlertDialogFooter({ className, ...props }: React.ComponentProps<'div'>)
   );
 }
 
-function AlertDialogMedia({ className, ...props }: React.ComponentProps<'div'>) {
-  return (
-    <div
-      data-slot="alert-dialog-media"
-      className={cn(
-        iconFrameShapeClasses,
-        "mb-2 inline-flex [--icon-frame-size:--spacing(10)] size-(--icon-frame-size) items-center justify-center bg-muted sm:group-data-[size=default]/alert-dialog-content:row-span-2 *:[svg:not([class*='size-'])]:size-6",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
 function AlertDialogTitle({
   className,
   ...props
@@ -111,7 +91,7 @@ function AlertDialogTitle({
     <AlertDialogPrimitive.AlertDialogTitle
       data-slot="alert-dialog-title"
       className={cn(
-        'min-w-0 font-heading text-base font-medium [overflow-wrap:anywhere] sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2',
+        'min-w-0 font-heading text-base font-medium [overflow-wrap:anywhere]',
         className,
       )}
       {...props}
@@ -165,8 +145,5 @@ export {
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
-  AlertDialogMedia,
-  AlertDialogOverlay,
   AlertDialogTitle,
-  AlertDialogTrigger,
 };

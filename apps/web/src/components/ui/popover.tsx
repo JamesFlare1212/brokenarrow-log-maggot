@@ -14,7 +14,7 @@ export const popoverSurfaceClasses = cn(
   'z-50 flex w-72 flex-col gap-2.5 [--popover-inset:--spacing(2.5)] p-(--popover-inset) text-sm outline-hidden has-[>button:last-child]:rounded-[calc(var(--control-standard-radius)+var(--popover-inset))] has-[[data-slot=popover-header]:first-child>button:last-child]:rounded-[calc(var(--control-compact-radius)+var(--popover-inset))]',
 );
 
-export const popoverContentClasses = cn(
+const popoverContentClasses = cn(
   popoverSurfaceClasses,
   'origin-(--transform-origin) duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
 );

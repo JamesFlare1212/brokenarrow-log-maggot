@@ -82,4 +82,4 @@ function SplitButtonGroup({ className, ...props }: React.ComponentProps<'div'>) 
   );
 }
 
-export { Button, buttonVariants, SplitButtonGroup };
+export { Button, SplitButtonGroup };

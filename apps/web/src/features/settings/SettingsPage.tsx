@@ -114,7 +114,6 @@ export function SettingsPage() {
     >
       <DialogContent
         variant="workspace"
-        showCloseButton={false}
         initialFocus="content"
         aria-describedby={undefined}
         className="settings-page flex h-187.5 w-[calc(100%-3rem)] max-w-250 flex-col gap-0 overflow-hidden p-0 sm:max-w-250 viewport-max-767:w-[calc(100%-1.5rem)]"

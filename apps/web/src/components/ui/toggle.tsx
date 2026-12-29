@@ -1,10 +1,10 @@
 'use client';
 
 import { controlShapeClasses } from '@/lib/surfaces';
-import * as React from 'react';
-import { cva, type VariantProps } from 'class-variance-authority';
+
+import { cva } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
-import { Toggle as TogglePrimitive } from '@ui-sdk/react/toggle';
+
 import { cardSurfaceClasses } from '@/components/ui/card';
 
 const toggleVariants = cva(
@@ -43,19 +43,4 @@ const toggleVariants = cva(
   },
 );
 
-function Toggle({
-  className,
-  variant = 'default',
-  size = 'default',
-  ...props
-}: React.ComponentProps<typeof TogglePrimitive> & VariantProps<typeof toggleVariants>) {
-  return (
-    <TogglePrimitive
-      data-slot="toggle"
-      className={cn(toggleVariants({ variant, size, className }))}
-      {...props}
-    />
-  );
-}
-
-export { Toggle, toggleVariants };
+export { toggleVariants };
