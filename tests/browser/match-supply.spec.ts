@@ -22,12 +22,15 @@ test('logistics keeps official totals without inventing links, then retries just
   await expect(card.getByTestId('supply-totals')).toHaveCount(0);
   expect(requests).toBe(2);
 });
+
 for (const width of [1077, 390])
-  test(
-    'offline supply flows preserve attribution and team focus at ' + width,
-    async ({ page }, testInfo) => {
-      await page.emulateMedia({ colorScheme: width === 390 ? 'light' : 'dark' });
-      await page.setViewportSize({ width, height: width === 390 ? 844 : 970 });
+  test.describe(`offline supply flows at ${width}`, () => {
+    test.use({
+      colorScheme: width === 390 ? 'light' : 'dark',
+      viewport: { width, height: width === 390 ? 844 : 970 },
+    });
+
+    test('attribute captured supplies to both teams', async ({ page }, testInfo) => {
       for (const fid of ['10205642', '10267198']) {
         await page.goto('/#archive/match/' + fid);
         await page.getByRole('tab', { name: '交战关系' }).click();
@@ -92,6 +95,9 @@ for (const width of [1077, 390])
           );
         }
       }
+    });
+
+    test('preserve team focus and flow details', async ({ page }, testInfo) => {
       for (const fid of ['10285126', '10284444', '10267773', '10266722']) {
         await page.goto('/#archive/match/' + fid);
         await page.getByRole('tab', { name: '交战关系' }).click();
@@ -213,5 +219,5 @@ for (const width of [1077, 390])
         ).toHaveText(fid === '10285126' ? 'Alpha' : 'Bravo');
         expect(await card.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
       }
-    },
-  );
+    });
+  });
