@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { cn } from '@/lib/utils';
-import { glassOverlaySurfaceClasses } from '@/lib/surfaces';
+import { glassOverlaySurfaceClasses, overlayBackdropClasses } from '@/lib/surfaces';
 import * as AlertDialogPrimitive from '@ui-sdk/react/alert-dialog';
 
 import { Button } from '@/components/ui/button';
@@ -16,39 +16,23 @@ function AlertDialog({ ...props }: React.ComponentProps<typeof AlertDialogPrimit
   );
 }
 
-function AlertDialogOverlay({
-  className,
-  ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.AlertDialogBackdrop>) {
-  return (
-    <AlertDialogPrimitive.AlertDialogBackdrop
-      render={<div data-slot="alert-dialog-overlay" />}
-      className={cn(
-        'fixed inset-0 z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards',
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
 function AlertDialogContent({
   className,
-  size = 'default',
   ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.AlertDialogContent> & {
-  size?: 'default' | 'sm';
-}) {
+}: React.ComponentProps<typeof AlertDialogPrimitive.AlertDialogContent>) {
   return (
     <>
-      <AlertDialogOverlay />
+      <AlertDialogPrimitive.AlertDialogBackdrop
+        render={<div data-slot="alert-dialog-overlay" />}
+        className={cn('fixed inset-0', overlayBackdropClasses)}
+      />
       <AlertDialogPrimitive.AlertDialogContent
         data-slot="alert-dialog-content"
-        data-size={size}
+        data-size="default"
         className={cn(
           glassOverlaySurfaceClasses,
           '[--dialog-inset:--spacing(4)] rounded-(--radius-panel) has-data-[slot=alert-dialog-footer]:rounded-[calc(var(--control-standard-radius)+var(--dialog-inset))]',
-          'group/alert-dialog-content fixed top-[calc(50%+var(--window-controls-height)/2)] max-h-[calc(100svh-var(--window-controls-height)-3rem)] left-1/2 z-50 grid w-full -translate-x-1/2 -translate-y-1/2 gap-4 p-(--dialog-inset) duration-100 outline-none data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards data-closed:zoom-out-95',
+          'group/alert-dialog-content fixed top-[calc(50%+var(--window-controls-height)/2)] max-h-[calc(100svh-var(--window-controls-height)-3rem)] left-1/2 z-50 grid w-full -translate-x-1/2 -translate-y-1/2 gap-4 p-(--dialog-inset) duration-100 outline-none data-[size=default]:max-w-xs data-[size=default]:sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards data-closed:zoom-out-95',
           className,
         )}
         {...props}
@@ -75,7 +59,7 @@ function AlertDialogFooter({ className, ...props }: React.ComponentProps<'div'>)
     <div
       data-slot="alert-dialog-footer"
       className={cn(
-        '-mx-(--dialog-inset) -mb-(--dialog-inset) flex flex-col-reverse gap-2 rounded-b-[inherit] [corner-shape:inherit] border-t bg-muted/50 p-(--dialog-inset) group-data-[size=sm]/alert-dialog-content:grid group-data-[size=sm]/alert-dialog-content:grid-cols-2 sm:flex-row sm:justify-end',
+        '-mx-(--dialog-inset) -mb-(--dialog-inset) flex flex-col-reverse gap-2 rounded-b-[inherit] [corner-shape:inherit] border-t bg-muted/50 p-(--dialog-inset) sm:flex-row sm:justify-end',
         className,
       )}
       {...props}

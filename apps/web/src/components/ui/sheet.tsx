@@ -1,26 +1,10 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
-import { glassOverlaySurfaceClasses } from '@/lib/surfaces';
+import { glassOverlaySurfaceClasses, overlayBackdropClasses } from '@/lib/surfaces';
 import * as SheetPrimitive from '@ui-sdk/react/dialog';
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Dialog>) {
   return <SheetPrimitive.Dialog persistentElements={['[data-development-layer]']} {...props} />;
-}
-
-function SheetOverlay({
-  className,
-  ...props
-}: React.ComponentProps<typeof SheetPrimitive.DialogBackdrop>) {
-  return (
-    <SheetPrimitive.DialogBackdrop
-      render={<div data-slot="sheet-overlay" />}
-      className={cn(
-        'fixed inset-0 z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards',
-        className,
-      )}
-      {...props}
-    />
-  );
 }
 
 function SheetContent({
@@ -36,7 +20,10 @@ function SheetContent({
 }) {
   return (
     <>
-      <SheetOverlay />
+      <SheetPrimitive.DialogBackdrop
+        render={<div data-slot="sheet-overlay" />}
+        className={cn('fixed inset-0', overlayBackdropClasses)}
+      />
       <SheetPrimitive.DialogContent
         render={<div data-slot={slot} />}
         data-side={side}

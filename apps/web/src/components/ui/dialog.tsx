@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
-import { glassOverlaySurfaceClasses } from '@/lib/surfaces';
+import { glassOverlaySurfaceClasses, overlayBackdropClasses } from '@/lib/surfaces';
 import * as DialogPrimitive from '@ui-sdk/react/dialog';
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Dialog>) {
@@ -9,22 +9,6 @@ function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Dialog
 
 function DialogClose({ ...props }: React.ComponentProps<typeof DialogPrimitive.DialogClose>) {
   return <DialogPrimitive.DialogClose data-slot="dialog-close" {...props} />;
-}
-
-function DialogOverlay({
-  className,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.DialogBackdrop>) {
-  return (
-    <DialogPrimitive.DialogBackdrop
-      render={<div data-slot="dialog-overlay" />}
-      className={cn(
-        'fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards',
-        className,
-      )}
-      {...props}
-    />
-  );
 }
 
 function DialogContent({
@@ -38,8 +22,13 @@ function DialogContent({
 }) {
   return (
     <>
-      <DialogOverlay
-        className={variant === 'workspace' ? 'bg-black/30 dark:bg-black/55' : undefined}
+      <DialogPrimitive.DialogBackdrop
+        render={<div data-slot="dialog-overlay" />}
+        className={cn(
+          'fixed inset-0 isolate',
+          overlayBackdropClasses,
+          variant === 'workspace' ? 'bg-black/30 dark:bg-black/55' : undefined,
+        )}
       />
       <DialogPrimitive.DialogContent
         data-slot="dialog-content"

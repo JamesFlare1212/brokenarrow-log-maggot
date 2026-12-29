@@ -21,6 +21,9 @@ export const actionFrameClasses =
 export const glassMaterialClasses =
   'shadow-(--glass-shadow) backdrop-blur-(--glass-blur) backdrop-saturate-(--glass-saturation)';
 
+export const overlayBackdropClasses =
+  'z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards';
+
 const overlayMaterialClasses = cn(
   glassMaterialClasses,
   'bg-popover text-popover-foreground ring-1 ring-(--glass-border)',
