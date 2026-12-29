@@ -98,7 +98,7 @@ export function AppearanceSettings({
         >
           {t('appearanceColorScheme')}
         </h3>
-        <div className="appearance-theme-grid grid grid-cols-3 gap-(--content-gap) @max-[38rem]/appearance:grid-cols-2 @max-[19rem]/appearance:grid-cols-1">
+        <div className="appearance-theme-grid grid transform-gpu grid-cols-3 gap-(--content-gap) @max-[38rem]/appearance:grid-cols-2 @max-[19rem]/appearance:grid-cols-1">
           {COLOR_SCHEMES.map((color) => {
             const label = t('theme.' + color);
             const activeModes = (['light', 'dark'] as const).filter(
