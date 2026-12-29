@@ -1,6 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test';
 import type { MaggotReport, PlayerProfile, PlayerReport } from '../../packages/contracts/src/index';
 import { translate } from '../../apps/web/src/hooks/useI18n';
+import { watchResizeErrors } from './resize-errors';
 
 const player = { id: '8863', name: 'Scale Player', level: 35, rating: 1728 };
 const report: PlayerReport = {
@@ -78,7 +79,7 @@ for (const [locale, mode, width, height, glassOpacity] of [
   }) => {
     await page.setViewportSize({ width, height });
     let index = 7.5;
-    const errors: string[] = [];
+    const errors = await watchResizeErrors(page);
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('console', (message) => {
       if (message.type() === 'warning' && /\[ui-sdk\] tooltip#.*asked to open/.test(message.text()))

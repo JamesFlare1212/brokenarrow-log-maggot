@@ -45,16 +45,19 @@ function useBalancedColumns() {
     const measure = () => balanceColumns(node);
     measure();
     let width = node.clientWidth;
+    let frame = 0;
     const resize = new ResizeObserver(() => {
       if (node.clientWidth === width) return;
       width = node.clientWidth;
-      measure();
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
     });
     const content = new MutationObserver(measure);
     resize.observe(node);
     content.observe(node, { childList: true, characterData: true, subtree: true });
     document.fonts?.addEventListener('loadingdone', measure);
     return () => {
+      cancelAnimationFrame(frame);
       resize.disconnect();
       content.disconnect();
       document.fonts?.removeEventListener('loadingdone', measure);

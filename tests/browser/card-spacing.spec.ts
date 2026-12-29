@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { recordingsRetired } from './recording-lifecycle';
+import { watchResizeErrors } from './resize-errors';
 import type { PlayerReport } from '../../packages/contracts/src/index';
 import { translate } from '../../apps/web/src/hooks/useI18n';
 
@@ -47,6 +48,7 @@ for (const [width, lang] of [
   [390, 'en'],
 ] as const) {
   test(`card layouts retain 16px gaps at ${width}px in ${lang}`, async ({ page }, testInfo) => {
+    const resizeErrors = await watchResizeErrors(page);
     await page.setViewportSize({ width, height: 900 });
     await page.route('**/__fixtures/rpc', async (route) => {
       const { method } = route.request().postDataJSON();
@@ -184,5 +186,6 @@ for (const [width, lang] of [
     await page.screenshot({ path: testInfo.outputPath('profile.png') });
     await page.getByRole('button', { name: label('close'), exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(resizeErrors).toEqual([]);
   });
 }

@@ -72,7 +72,7 @@ export function ProfileDialog({ id, name }: { id: string; name: string }) {
       dialog.style.setProperty('--profile-overview-height', `${height}px`);
     };
     const observer = new ResizeObserver(measure);
-    for (const element of [header, overview, card, body]) observer.observe(element);
+    for (const element of [header, overview, card]) observer.observe(element);
     measure();
     return () => observer.disconnect();
   }, [id, reportPending, profilePending]);

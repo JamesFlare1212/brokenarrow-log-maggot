@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { setFixtureConfig } from './fixture-config';
+import { watchResizeErrors } from './resize-errors';
 
 async function prepare(page: Page, locale: 'zh' | 'en' = 'zh') {
   await setFixtureConfig(page, {
@@ -258,6 +259,7 @@ for (const width of [1440, 1024, 390]) {
 test('the kill ledger shares a centered divider and lends space to long unit names', async ({
   page,
 }) => {
+  const resizeErrors = await watchResizeErrors(page);
   const root = await openReplay(page, 1077);
   const ledger = root.getByTestId('death-records').getByTestId('kill-ledger');
   const check = async (table: Locator, equal: boolean) => {
@@ -309,6 +311,7 @@ test('the kill ledger shares a centered divider and lends space to long unit nam
   await expect(ledger.getByTestId('ledger-columns')).toBeHidden();
   await page.setViewportSize({ width: 1077, height: 900 });
   await check(ledger, true);
+  expect(resizeErrors).toEqual([]);
 });
 
 test('kill ledger groups an attacker, reverses to chronological order and seeks to a loss', async ({
