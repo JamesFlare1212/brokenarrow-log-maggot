@@ -111,6 +111,28 @@ async function openReplay(page: Page, width = 1450, locale: 'zh' | 'en' = 'zh', 
   return root;
 }
 
+test('back and forward follow the timeline link within the same match', async ({ page }) => {
+  await prepare(page);
+  const match = '/#archive/match/10205642';
+  await page.goto(match);
+  const views = page.getByTestId('match-detail-views');
+  const comparison = views.getByRole('tab', { name: '双方对照' });
+  const timeline = views.getByRole('tab', { name: '时间线' });
+  await expect(comparison).toHaveAttribute('aria-selected', 'true');
+  await page.goto(match + '/timeline');
+  await expect(timeline).toHaveAttribute('aria-selected', 'true');
+  await page.getByTestId('view-scatter').click();
+  await expect(page.getByTestId('scatter-chart')).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(match);
+  await expect(comparison).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('scatter-chart')).toBeHidden();
+  await page.goForward();
+  await expect(page).toHaveURL(match + '/timeline');
+  await expect(timeline).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('replay-analysis')).toBeVisible();
+});
+
 test.describe('team filter', () => {
   test.use({ deviceScaleFactor: 1.5 });
   for (const [fid, friendly, width, scheme] of [

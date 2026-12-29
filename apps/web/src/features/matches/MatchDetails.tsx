@@ -93,8 +93,11 @@ export function MatchDetails({
 
   useEffect(() => {
     if (renderDialog) return;
-    const navigate = () => {
-      if (location.hash === archiveMatchHash(matchId, true)) setView('timeline');
+    const timeline = archiveMatchHash(matchId, true);
+    const navigate = (event: HashChangeEvent) => {
+      if (location.hash === timeline) setView('timeline');
+      else if (location.hash === archiveMatchHash(matchId) && event.oldURL.endsWith(timeline))
+        setView('comparison');
     };
     window.addEventListener('hashchange', navigate);
     return () => window.removeEventListener('hashchange', navigate);
