@@ -145,7 +145,6 @@ export function SidebarItem({
   label,
   selected = false,
   className,
-  title,
   ...props
 }: ComponentPropsWithoutRef<'button'> & { icon: ReactNode; label: string; selected?: boolean }) {
   const { isMobile, setOpenMobile } = useSidebar();
@@ -160,7 +159,7 @@ export function SidebarItem({
         }}
         className={className}
         isActive={selected}
-        tooltip={title || label}
+        tooltip={label}
       >
         {icon}
         <span>{label}</span>

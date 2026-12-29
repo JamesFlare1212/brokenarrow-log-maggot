@@ -24,7 +24,7 @@ import { createDevelopmentVideo } from './media';
 import { previewCacheStats, previewEvent, previewResponse } from './cache-preview';
 
 export type DevelopmentMode = 'captured' | 'empty' | 'demo';
-export type DevelopmentRecording = 'idle' | 'recording' | 'error';
+type DevelopmentRecording = 'idle' | 'recording' | 'error';
 export const developmentLobbyPlayerCounts = [1, 2, 3, 4, 5] as const;
 export type DevelopmentLobbyPlayerCount = (typeof developmentLobbyPlayerCounts)[number];
 export interface DevelopmentSnapshot {

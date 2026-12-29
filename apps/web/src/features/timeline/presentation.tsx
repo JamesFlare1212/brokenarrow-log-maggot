@@ -477,19 +477,17 @@ export function PlayerMenu({
 export function ReplayFilters({
   children,
   compactAction,
-  search = true,
   count,
-  extra = [],
+  extra,
   onClear,
 }: {
-  children?: ReactNode;
+  children: ReactNode;
   compactAction?: ReactNode;
-  search?: boolean;
-  count?: number;
-  extra?: (string | false)[];
-  onClear?: () => void;
+  count: number;
+  extra: (string | false)[];
+  onClear: () => void;
 }) {
-  const { filter, setFilter, data, t, units } = useTimeline();
+  const { filter, setFilter, data, t } = useTimeline();
   const [expanded, setExpanded] = useState(false);
   const filters =
     Number(!!filter.player) +
@@ -498,7 +496,7 @@ export function ReplayFilters({
     extra.filter(Boolean).length;
   const reset = () => {
     setFilter(noFilter);
-    onClear?.();
+    onClear();
   };
   const options: [string, string][] = [
     ['both', t('timeline.both')],
@@ -508,7 +506,7 @@ export function ReplayFilters({
   const players = data.players.filter(
     (player) => filter.side === 'both' || String(player.team) === filter.side,
   );
-  const resultLabel = t('timeline.units', { count: fmt(count ?? units.length) });
+  const resultLabel = t('timeline.units', { count: fmt(count) });
   return (
     <div className="grid min-w-0 gap-2">
       <div className="flex flex-wrap items-center gap-2 @[43rem]/replay:hidden">
@@ -576,26 +574,24 @@ export function ReplayFilters({
           players={players}
           onChange={(player) => setFilter({ ...filter, player: player === 'all' ? '' : player })}
         />
-        {search && (
-          <InputGroup className="w-48 min-w-36 flex-[1_1_10rem] max-w-68">
-            <InputGroupAddon>
-              <Search />
-            </InputGroupAddon>
-            <InputGroupInput
-              type="search"
-              placeholder={t('timeline.search')}
-              aria-label={t('timeline.search')}
-              value={filter.search}
-              onChange={(e) => setFilter({ ...filter, search: e.target.value })}
+        <InputGroup className="w-48 min-w-36 flex-[1_1_10rem] max-w-68">
+          <InputGroupAddon>
+            <Search />
+          </InputGroupAddon>
+          <InputGroupInput
+            type="search"
+            placeholder={t('timeline.search')}
+            aria-label={t('timeline.search')}
+            value={filter.search}
+            onChange={(e) => setFilter({ ...filter, search: e.target.value })}
+          />
+          {filter.search && (
+            <InputGroupClear
+              label={t('clearSearch')}
+              onClear={() => setFilter({ ...filter, search: '' })}
             />
-            {filter.search && (
-              <InputGroupClear
-                label={t('clearSearch')}
-                onClear={() => setFilter({ ...filter, search: '' })}
-              />
-            )}
-          </InputGroup>
-        )}
+          )}
+        </InputGroup>
         {children}
         {filters > 0 && (
           <Button variant="ghost" size="sm" onClick={reset}>

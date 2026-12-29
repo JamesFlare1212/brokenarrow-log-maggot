@@ -9,7 +9,7 @@ import type { Grid } from './density';
 import { MapPreview } from './ReplayMap';
 import { useTimeline } from './presentation';
 
-export const downloadDirectory = String.raw`%USERPROFILE%\AppData\LocalLow\SteelBalalaikaStudio\BrokenArrow\Downloads\Replays`;
+const downloadDirectory = String.raw`%USERPROFILE%\AppData\LocalLow\SteelBalalaikaStudio\BrokenArrow\Downloads\Replays`;
 
 function Source({ grid }: { grid: Grid }) {
   const { data, t } = useTimeline();

@@ -38,13 +38,13 @@ export type ModalRoute =
   | { type: 'replay'; id: string; title: string }
   | { type: 'banAlert'; players: import('@ba/contracts').Ban[] }
   | null;
-export interface RosterResult {
+interface RosterResult {
   player: Player;
   info: MiniInfo | null;
   error: string | null;
   cacheMiss?: true;
 }
-export interface AppState extends Bootstrap {
+interface AppState extends Bootstrap {
   rosters: {
     current: { requestId: string; rows: Record<string, RosterResult> };
     previous: { requestId: string; rows: Record<string, RosterResult> };
@@ -63,7 +63,7 @@ export interface AppState extends Bootstrap {
   } | null;
 }
 type Action = { type: 'bootstrap'; bootstrap: Bootstrap } | { type: 'event'; event: AppEvent };
-export function reduce(state: AppState | null, action: Action): AppState | null {
+function reduce(state: AppState | null, action: Action): AppState | null {
   if (action.type === 'bootstrap')
     return {
       ...action.bootstrap,
@@ -141,7 +141,7 @@ export function reduce(state: AppState | null, action: Action): AppState | null 
       return next;
   }
 }
-export interface PageBreadcrumbDetail {
+interface PageBreadcrumbDetail {
   label: string;
   compactLabel?: string;
   onBack: () => void;

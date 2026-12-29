@@ -8,7 +8,7 @@ import {
   type PointerEvent,
 } from 'react';
 
-export interface ToolPosition {
+interface ToolPosition {
   x: number;
   y: number;
 }

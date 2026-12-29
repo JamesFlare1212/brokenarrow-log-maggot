@@ -53,6 +53,7 @@ import { cn } from '@/lib/utils';
 import { panelLabelKey } from '@/lib/navigation';
 import { SidebarInset } from '@/components/ui/sidebar';
 import { WorkspaceBreadcrumb } from '../components/WorkspaceBreadcrumb';
+import { LoadingStatus } from '../components/LoadingState';
 import { Separator } from '@/components/ui/separator';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { ProfileDialog } from '../features/players/ProfileDialog';
@@ -93,8 +94,8 @@ function Brand() {
   );
 }
 
-function Navigation({ onNavigate }: { onNavigate?: () => void }) {
-  const { state, page, setPage, settings, recordingRetired } = useApp(),
+function Navigation() {
+  const { state, page, setPage, recordingRetired } = useApp(),
     { t } = useI18n();
   return (
     <SidebarNavigation aria-label={t('workspaceNav')} heading={t('workspaceNav')}>
@@ -111,17 +112,9 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
             icon={icons[panel]}
             label={t(panelLabelKey(panel))}
             selected={page === panel}
-            onClick={() => {
-              setPage(panel);
-              onNavigate?.();
-            }}
+            onClick={() => setPage(panel)}
             aria-current={page === panel ? 'page' : undefined}
             aria-label={t(panelLabelKey(panel))}
-            title={
-              (settings.draft?.sidebarCollapsed ?? state.config.sidebarCollapsed)
-                ? t(panelLabelKey(panel))
-                : undefined
-            }
           />
         ))}
     </SidebarNavigation>
@@ -233,7 +226,6 @@ export function App() {
             icon={<Icon icon={faGear} size={18} />}
             label={t('settings')}
             aria-label={t('settings')}
-            title={t('settings')}
             onClick={() => openSettings()}
           />
           <UpdateButton />
@@ -342,13 +334,7 @@ export function App() {
           <SettingsPage />
         </Suspense>
       )}
-      <Suspense
-        fallback={
-          <span className="sr-only" role="status">
-            {t('loading')}
-          </span>
-        }
-      >
+      <Suspense fallback={<LoadingStatus />}>
         {hasAnalyticsChoice(state.config) && <ModalRouter />}
       </Suspense>
       <AnalyticsConsentDialog />
@@ -357,7 +343,7 @@ export function App() {
           <Notice error>
             <strong>{t('settingsSaveFailed')}</strong>
             <p>{settings.error}</p>
-            <div className="actions flex items-center gap-2 flex-wrap [.add-match-form_&]:justify-end [.dialog-body>&:last-child]:justify-end viewport-max-767:[.profile-toolbar>&]:gap-1.5">
+            <div className="actions flex items-center gap-2 flex-wrap">
               <Button onClick={() => void settings.flush()}>{t('settingsRetry')}</Button>
               <Button onClick={() => void settings.discard()}>{t('settingsDiscard')}</Button>
             </div>

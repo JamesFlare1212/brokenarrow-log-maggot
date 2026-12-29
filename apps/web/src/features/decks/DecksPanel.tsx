@@ -62,7 +62,6 @@ function DeckFiles({
   const { t } = useI18n();
   const { access } = useApp();
   const selectedCount = files.filter((file) => selected.includes(file.name)).length;
-  const allSelected = files.length > 0 && selectedCount === files.length;
   const rows = pending ? files.map(() => null) : files;
   return (
     <Card>
@@ -101,11 +100,17 @@ function DeckFiles({
             <PrimitiveField orientation="horizontal" className="deck-selection border-b pb-2">
               <Checkbox
                 id={`${id}-all`}
-                checked={allSelected ? true : selectedCount > 0 ? 'indeterminate' : false}
+                checked={
+                  selectedCount === files.length
+                    ? true
+                    : selectedCount > 0
+                      ? 'indeterminate'
+                      : false
+                }
                 onCheckedChange={(checked) =>
                   onChange(checked === true ? files.map((file) => file.name) : [])
                 }
-                disabled={pending || !files.length}
+                disabled={pending}
               />
               <FieldLabel htmlFor={`${id}-all`}>{t('selectAll')}</FieldLabel>
               <small className="muted text-muted-foreground">
@@ -296,7 +301,7 @@ function DeckDirectory() {
       {state.deckAlert && (
         <Notice>
           <span>{t('deckSwitch', { name: state.deckAlert.from })}</span>
-          <div className="actions flex items-center gap-2 flex-wrap [.add-match-form_&]:justify-end [.dialog-body>&:last-child]:justify-end viewport-max-767:[.profile-toolbar>&]:gap-1.5">
+          <div className="actions flex items-center gap-2 flex-wrap">
             {(['restore', 'ignore', 'dismiss'] as const).map((action) => (
               <Button
                 key={action}

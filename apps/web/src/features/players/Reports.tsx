@@ -112,7 +112,7 @@ export function ReportView({
             </span>
           </CardDescription>
         </div>
-        <CardAction className="actions flex items-center gap-2 flex-wrap [.add-match-form_&]:justify-end [.dialog-body>&:last-child]:justify-end viewport-max-767:[.profile-toolbar>&]:gap-1.5">
+        <CardAction className="actions flex items-center gap-2 flex-wrap">
           <Button
             disabled={!report}
             onClick={() =>

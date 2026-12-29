@@ -29,6 +29,7 @@ export function ReplayDialog({ id, title }: { id: string; title: string }) {
       video.current?.load();
     };
   }, [api, id]);
+  const loading = request.pending || (!request.data && !request.error);
   return (
     <Dialog
       open
@@ -42,25 +43,23 @@ export function ReplayDialog({ id, title }: { id: string; title: string }) {
           contentShapeClasses,
           'replay-stage relative w-full aspect-video min-h-48 max-h-[65svh] shrink-0 overflow-hidden bg-muted',
         )}
-        aria-busy={request.pending || (!request.data && !request.error)}
+        aria-busy={loading}
       >
         {request.data && (
-          <>
-            <video
-              key={attempt}
-              className="replay-video absolute inset-0 block size-full object-contain"
-              ref={video}
-              src={request.data.url}
-              controls
-              autoPlay
-              onError={() => setError(t('error'))}
-              onLoadedMetadata={() => {
-                if (video.current) video.current.playbackRate = speed;
-              }}
-            />
-          </>
+          <video
+            key={attempt}
+            className="replay-video absolute inset-0 block size-full object-contain"
+            ref={video}
+            src={request.data.url}
+            controls
+            autoPlay
+            onError={() => setError(t('error'))}
+            onLoadedMetadata={() => {
+              if (video.current) video.current.playbackRate = speed;
+            }}
+          />
         )}
-        {(request.pending || (!request.data && !request.error)) && (
+        {loading && (
           <>
             {!request.data && (
               <Skeleton

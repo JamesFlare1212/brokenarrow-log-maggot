@@ -1,7 +1,6 @@
 import { cn } from '@/lib/utils';
 import { useI18n } from '../hooks/useI18n';
 import { Skeleton } from './ui/skeleton';
-import { Item, ItemActions, ItemContent, ItemGroup } from './ui/item';
 import { TableCell, TableRow } from './ui/table';
 
 export function LoadingStatus() {
@@ -84,30 +83,4 @@ export function TableSkeletonRows({
       ))}
     </TableRow>
   ));
-}
-
-export function ListSkeletonRows({
-  rows = 3,
-  className,
-  rowClassName,
-}: {
-  rows?: number;
-  className?: string;
-  rowClassName?: string;
-}) {
-  return (
-    <ItemGroup className={className} aria-hidden="true">
-      {Array.from({ length: rows }, (_, index) => (
-        <Item size="xs" className={rowClassName} key={index}>
-          <ItemContent>
-            <Skeleton className="h-5 w-32 max-w-full" />
-            <Skeleton className="h-4 w-40 max-w-full" />
-          </ItemContent>
-          <ItemActions>
-            <Skeleton className="h-6 w-12" />
-          </ItemActions>
-        </Item>
-      ))}
-    </ItemGroup>
-  );
 }

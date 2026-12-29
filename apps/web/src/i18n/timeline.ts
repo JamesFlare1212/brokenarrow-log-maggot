@@ -326,7 +326,6 @@ export const timelineMessages: Record<string, readonly [string, string]> = {
   'timeline.kills': ['击毁', 'Kills'],
   'timeline.roi': ['回报倍数', 'Return'],
   'timeline.hasKills': ['仅看有击毁', 'With kills'],
-  'timeline.allUnits': ['全部单位', 'All units'],
   'timeline.ranking': ['单位战果', 'Unit results'],
   'timeline.unitDetail': ['单位战果详情', 'Unit report'],
   'timeline.damage': ['造成伤害', 'Damage dealt'],
@@ -405,7 +404,6 @@ export const timelineMessages: Record<string, readonly [string, string]> = {
   ],
   'timeline.heatOff': ['隐藏热度', 'Heat off'],
   'timeline.heatLayer': ['热度', 'Heat'],
-  'timeline.noMap': ['暂无可用的战损坐标', 'Loss positions unavailable'],
   'timeline.stream.unavailable': [
     '官方回放包暂不可用，当前战损来自官方回放元数据。',
     'The full replay is unavailable. These losses come from official replay metadata.',
@@ -429,7 +427,6 @@ export const timelineMessages: Record<string, readonly [string, string]> = {
   'timeline.mapTitle': ['单位价值损失分布', 'Value lost across the map'],
   'timeline.coverage': ['已定位 {n} / {total}', '{n} / {total} located'],
   'timeline.noLocated': ['此范围没有可定位的单位损失', 'No located losses for this selection'],
-  'timeline.density': ['损失价值密度', 'Loss density'],
   'timeline.low': ['低', 'Low'],
   'timeline.high': ['高', 'High'],
   'timeline.hotspots': ['高损失区域', 'Loss hotspots'],

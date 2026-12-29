@@ -267,7 +267,7 @@ export function PlayersPanel() {
                             </Button>
                           </ItemContent>
                           <ItemActions>
-                            <PlayerActions player={{ ...player, teamId: null }} />
+                            <PlayerActions player={player} />
                           </ItemActions>
                         </Item>
                       ))

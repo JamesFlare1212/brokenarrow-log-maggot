@@ -264,7 +264,7 @@ export function ReplaysPanel() {
             ) : (
               <Badge>{list.length}</Badge>
             )}
-            <div className="actions flex items-center gap-2 flex-wrap [.add-match-form_&]:justify-end [.dialog-body>&:last-child]:justify-end viewport-max-767:[.profile-toolbar>&]:gap-1.5">
+            <div className="actions flex items-center gap-2 flex-wrap">
               <Button size="lg" disabled={!access.method('replays.open')} onClick={openDirectory}>
                 <Icon icon={faFolderOpen} size={16} aria-hidden="true" />
                 {t('folder')}

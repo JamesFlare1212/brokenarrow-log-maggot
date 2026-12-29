@@ -5,7 +5,7 @@ export type ReplayTarget = number | { unitId: string; view: View };
 export type TimeRange = { start: number; end: number; openStart?: boolean };
 export type Unit = TimelineSortie;
 export type Death = TimelineDeath & { victim: Unit; killer: Unit | null };
-export type Side = 'both' | '0' | '1';
+type Side = 'both' | '0' | '1';
 export type UnitFilter = { side: Side; player: string; search: string };
 export const noFilter: UnitFilter = { side: 'both', player: '', search: '' };
 export const teamName = (team: number) => (team === 0 ? 'Alpha' : 'Bravo');

@@ -352,12 +352,6 @@ export function SessionPanel({ standalone = false }: { standalone?: boolean }) {
                             <span className="player-id muted text-muted-foreground">#{p.id}</span>
                             <span className="player-analysis muted text-muted-foreground">
                               <span
-                                className="player-analysis-placeholder hidden"
-                                aria-hidden="true"
-                              >
-                                {t('recentWinRate')} 100% · {t('latestKd')} 999.99
-                              </span>
-                              <span
                                 className={
                                   row?.error ? 'player-analysis-error text-destructive' : undefined
                                 }

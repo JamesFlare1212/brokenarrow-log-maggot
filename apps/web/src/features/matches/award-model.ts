@@ -12,7 +12,7 @@ export interface MatchAward {
   rules: string[];
 }
 
-export interface MatchAwardGroup {
+interface MatchAwardGroup {
   source: 'title' | 'score';
   name: string;
   awards: MatchAward[];

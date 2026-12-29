@@ -7,7 +7,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TeamDot as SideDot } from '../timeline/presentation';
 import { MatchAwards } from './MatchAwards';
 
-export type ReviewData = {
+type ReviewData = {
   match: Match;
   titles: Record<string, MatchTitle[]>;
   onPlayer: (id: string) => void;
@@ -19,7 +19,7 @@ export type PlayerReviewData = ReviewData & {
 };
 export const signClass = (n: number | null) =>
   n == null || n === 0 ? '' : n > 0 ? 'text-success' : 'text-destructive';
-export function TeamDot({ team }: { team: TeamId }) {
+function TeamDot({ team }: { team: TeamId }) {
   return team == null || team === 100 ? null : <SideDot team={team} />;
 }
 export function Name({ player, match }: { player: MatchPlayer; match: Match }) {

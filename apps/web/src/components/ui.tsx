@@ -1,7 +1,6 @@
 import {
   Children,
   Fragment,
-  cloneElement,
   isValidElement,
   useId,
   useLayoutEffect,
@@ -10,7 +9,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
-import { ArrowLeft, ChevronDown, ChevronUp, Ellipsis, Info, TriangleAlert, X } from 'lucide-react';
+import { ArrowLeft, Ellipsis, Info, TriangleAlert, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useI18n } from '../hooks/useI18n';
 import { TooltipAutoFocusContext, TooltipButton } from './Tooltip';
@@ -20,7 +19,6 @@ import {
   CardAction,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from './ui/card';
@@ -40,13 +38,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from './ui/empty';
-import {
-  Field as PrimitiveField,
-  FieldContent,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from './ui/field';
+import { Field as PrimitiveField, FieldContent, FieldGroup, FieldLabel } from './ui/field';
 import { Badge as PrimitiveBadge } from './ui/badge';
 import { Alert, AlertDescription } from './ui/alert';
 import { Switch } from './ui/switch';
@@ -70,34 +62,27 @@ export function Card({
   icon,
   actions,
   children,
-  collapsed = false,
-  onToggle,
   className,
   showHeader = true,
   description,
-  footer,
   contentClassName,
 }: {
   title: string;
   icon?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
-  collapsed?: boolean;
-  onToggle?: () => void;
   className?: string;
   showHeader?: boolean;
   description?: ReactNode;
-  footer?: ReactNode;
   contentClassName?: string;
 }) {
-  const { t } = useI18n();
   const contentId = useId();
   return (
     <PrimitiveCard
       className={cn("panel-card [&_[data-slot='collapsible-content']]:min-w-0", className)}
       aria-label={title}
     >
-      <Collapsible open={!collapsed} className="flex flex-col gap-4">
+      <Collapsible open className="flex flex-col gap-4">
         {showHeader && (
           <CardHeader className="panel-card-header flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
@@ -107,21 +92,9 @@ export function Card({
               </CardTitle>
               {description && <CardDescription className="mt-1">{description}</CardDescription>}
             </div>
-            {(actions || onToggle) && (
+            {actions && (
               <CardAction className="panel-card-actions flex flex-wrap items-center self-center gap-2 ml-auto viewport-max-479:ml-0">
                 {actions}
-                {onToggle && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={onToggle}
-                    aria-label={title + ' ' + t(collapsed ? 'expand' : 'collapse')}
-                    aria-expanded={!collapsed}
-                    aria-controls={contentId}
-                  >
-                    {collapsed ? <ChevronDown /> : <ChevronUp />}
-                  </Button>
-                )}
               </CardAction>
             )}
           </CardHeader>
@@ -130,7 +103,6 @@ export function Card({
           <CardContent className={cn('flex min-w-0 flex-col gap-4', contentClassName)}>
             {children}
           </CardContent>
-          {footer && <CardFooter>{footer}</CardFooter>}
         </CollapsibleContent>
       </Collapsible>
     </PrimitiveCard>
@@ -164,9 +136,7 @@ export function Dialog({
   title,
   children,
   className,
-  showHeader = true,
   compact = false,
-  banner,
   onBack,
   headerActions,
   initialFocus,
@@ -177,9 +147,7 @@ export function Dialog({
   title: string;
   children: ReactNode;
   className?: string;
-  showHeader?: boolean;
   compact?: boolean;
-  banner?: ReactNode;
   onBack?: () => void;
   headerActions?: ReactNode;
   initialFocus?: ComponentProps<typeof DialogContent>['initialFocus'];
@@ -249,9 +217,7 @@ export function Dialog({
                 <ArrowLeft />
               </Button>
             )}
-            <DialogTitle className={cn('min-w-0 flex-1', !showHeader && 'sr-only')}>
-              {title}
-            </DialogTitle>
+            <DialogTitle className="min-w-0 flex-1">{title}</DialogTitle>
             {headerActions && (
               <div
                 className={cn(
@@ -279,7 +245,6 @@ export function Dialog({
             )}
           </DialogHeader>
           <Separator />
-          {banner}
           <div className="dialog-body overscroll-contain [.profile-dialog>&]:gap-4 [.profile-dialog>&]:[scrollbar-gutter:stable] [.profile-dialog>&]:[padding-inline-end:max(0px,calc(var(--panel-dialog-inset)-var(--profile-scrollbar-gutter,0px)))] [.profile-dialog_&>*]:shrink-0 [.match-dialog>&]:[scrollbar-gutter:stable] flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-y-auto p-(--panel-dialog-inset)">
             {children}
           </div>
@@ -362,18 +327,13 @@ export function Badge({
 
 export function Stats({
   items,
-  className,
 }: {
   items: Array<{ label: string; value: ReactNode; pending?: boolean }>;
-  className?: string;
 }) {
   const { t } = useI18n();
   return (
     <dl
-      className={cn(
-        "stats grid grid-cols-4 gap-(--content-gap) [&[data-count='1']]:grid-cols-1 [&[data-count='2']]:grid-cols-2 [&[data-count='3']]:grid-cols-3 [&[data-count='6']]:grid-cols-3 [&[data-count='5']]:grid-cols-5 [&_[data-slot='card-content']]:mt-auto viewport-max-1099:[&[data-count='5']]:grid-cols-3 viewport-max-767:grid-cols-2 viewport-max-767:[&[data-count='3']]:grid-cols-2 viewport-max-767:[&[data-count='5']]:grid-cols-2 viewport-max-767:[&[data-count='6']]:grid-cols-2 viewport-max-767:[&[data-count='1']]:grid-cols-1",
-        className,
-      )}
+      className="stats grid grid-cols-4 gap-(--content-gap) [&[data-count='1']]:grid-cols-1 [&[data-count='2']]:grid-cols-2 [&[data-count='3']]:grid-cols-3 [&[data-count='6']]:grid-cols-3 [&[data-count='5']]:grid-cols-5 [&_[data-slot='card-content']]:mt-auto viewport-max-1099:[&[data-count='5']]:grid-cols-3 viewport-max-767:grid-cols-2 viewport-max-767:[&[data-count='3']]:grid-cols-2 viewport-max-767:[&[data-count='5']]:grid-cols-2 viewport-max-767:[&[data-count='6']]:grid-cols-2 viewport-max-767:[&[data-count='1']]:grid-cols-1"
       data-count={items.length}
     >
       {items.map((item, index) => (
@@ -410,38 +370,20 @@ export function Field({
   id,
   label,
   children,
-  hint,
   labelHidden = false,
-  orientation = 'vertical',
 }: {
   id: string;
   label: string;
   children: ReactNode;
-  hint?: string;
   labelHidden?: boolean;
-  orientation?: 'horizontal' | 'vertical';
 }) {
-  const hintId = `${id}-hint`;
-  const describe = (nodes: ReactNode): ReactNode =>
-    Children.map(nodes, (node) => {
-      if (!isValidElement<{ id?: string; children?: ReactNode; 'aria-describedby'?: string }>(node))
-        return node;
-      if (node.props.id === id)
-        return cloneElement(node, {
-          'aria-describedby': [node.props['aria-describedby'], hintId].filter(Boolean).join(' '),
-        });
-      return node.props.children
-        ? cloneElement(node, { children: describe(node.props.children) })
-        : node;
-    });
   return (
     <FieldGroup>
-      <PrimitiveField orientation={orientation}>
+      <PrimitiveField>
         <FieldLabel htmlFor={id} className={cn(labelHidden && 'sr-only')}>
           {label}
         </FieldLabel>
-        {hint ? describe(children) : children}
-        {hint && <FieldDescription id={hintId}>{hint}</FieldDescription>}
+        {children}
       </PrimitiveField>
     </FieldGroup>
   );
@@ -450,28 +392,24 @@ export function Field({
 export function Toggle({
   id,
   label,
-  'aria-label': ariaLabel,
   'aria-describedby': describedBy,
   checked,
   disabled,
   labelClickable = true,
-  labelHidden = false,
   onChange,
 }: {
   id: string;
   label: string;
-  'aria-label'?: string;
   'aria-describedby'?: string;
   checked: boolean;
   disabled?: boolean;
   labelClickable?: boolean;
-  labelHidden?: boolean;
   onChange: (value: boolean) => void;
 }) {
   return (
     <FieldGroup>
       <PrimitiveField orientation="horizontal" data-disabled={disabled || undefined}>
-        <FieldContent className={cn('min-w-0', labelHidden && 'sr-only')}>
+        <FieldContent className="min-w-0">
           {labelClickable ? (
             <FieldLabel id={`${id}-label`} htmlFor={id}>
               {label}
@@ -485,8 +423,7 @@ export function Toggle({
           checked={checked}
           disabled={disabled}
           onCheckedChange={onChange}
-          aria-label={ariaLabel}
-          aria-labelledby={ariaLabel ? undefined : `${id}-label`}
+          aria-labelledby={`${id}-label`}
           aria-describedby={describedBy}
         />
       </PrimitiveField>

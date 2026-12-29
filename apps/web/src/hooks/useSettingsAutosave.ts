@@ -2,14 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Bridge, PublicConfig } from '@ba/contracts';
 import { errorMessage } from '@ba/shared';
 
-export type SettingsSaveStatus = 'saved' | 'pending' | 'saving' | 'error';
+type SettingsSaveStatus = 'saved' | 'pending' | 'saving' | 'error';
 type PrepareSettings = (patch: Partial<PublicConfig>) => Promise<void>;
 
-export function useSettingsAutosave(
-  api: Bridge,
-  config: PublicConfig | undefined,
-  beforeSave?: PrepareSettings,
-) {
+export function useSettingsAutosave(api: Bridge, config: PublicConfig | undefined) {
   const [draft, setDraft] = useState(config);
   const [status, setStatus] = useState<SettingsSaveStatus>('saved');
   const [error, setError] = useState<string | null>(null);
@@ -24,8 +20,6 @@ export function useSettingsAutosave(
   const preparations = useRef<Partial<Record<keyof PublicConfig, PrepareSettings | undefined>>>({});
   const running = useRef<Promise<boolean> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const prepareSave = useRef(beforeSave);
-  prepareSave.current = beforeSave;
   if (config && !latest.current) {
     latest.current = confirmed.current = observed.current = config;
   }
@@ -61,7 +55,6 @@ export function useSettingsAutosave(
         setStatus('saving');
         setError(null);
         try {
-          if (prepareSave.current) await prepareSave.current(patch);
           for (const run of new Set(Object.values(prepare))) if (run) await run(patch);
           const sentVersions = { ...versions.current };
           const result = await api.invoke('config.update', patch);

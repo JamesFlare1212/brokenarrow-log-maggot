@@ -5048,6 +5048,21 @@ describe('UX failure recovery', () => {
     ).toBeTruthy();
   });
 
+  it('copies only the name and ID from a player search result with a rating', async () => {
+    const user = userEvent.setup();
+    const copy = vi.spyOn(navigator.clipboard, 'writeText');
+    const player = { id: '8863', name: 'Zola', level: 12, rating: 1900 };
+    const native = nativeFixture(bootstrapForApp(), {
+      'players.search': () => ({ source: 'network', players: [player] }),
+    });
+    render(<PlayersPanel />, { wrapper: wrapper(native.api) });
+    await user.type(await screen.findByRole('searchbox'), player.name);
+    await user.click(screen.getByRole('button', { name: '搜索' }));
+    await user.click(await screen.findByRole('button', { name: '操作: Zola' }));
+    await user.click(await screen.findByRole('menuitem', { name: '复制' }));
+    expect(copy).toHaveBeenCalledExactlyOnceWith('Zola 8863');
+  });
+
   it('returns from a search report without clearing the query or results', async () => {
     const native = nativeFixture(bootstrapForApp(), {
       'players.search': () => ({ source: 'local', players: [localPlayer] }),

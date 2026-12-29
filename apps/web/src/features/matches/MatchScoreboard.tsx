@@ -162,7 +162,7 @@ export function MatchScoreboard({
   titles,
   group,
   loading,
-  waiting = false,
+  waiting,
   expanded,
   onTogglePlayer,
 }: {
@@ -170,7 +170,7 @@ export function MatchScoreboard({
   titles: Record<string, MatchTitle[]>;
   group: MatchMetricGroup;
   loading: boolean;
-  waiting?: boolean;
+  waiting: boolean;
   expanded: ReadonlySet<string>;
   onTogglePlayer: (id: string) => void;
 }) {
@@ -425,7 +425,7 @@ export function MatchScoreboard({
                             );
                           })}
                         </TableRow>
-                        {isOpen && match && (
+                        {isOpen && (
                           <TableRow className="match-player-expanded [&>td]:p-0 [&>td]:whitespace-normal">
                             <TableCell colSpan={columns.length + 1}>
                               <div id={id}>

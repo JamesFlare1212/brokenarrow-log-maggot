@@ -63,7 +63,7 @@ function useBalancedColumns() {
   return grid;
 }
 
-export function groupDeaths(events: Death[], byUnit: boolean) {
+function groupDeaths(events: Death[], byUnit: boolean) {
   const groups = new Map<string, Death[]>();
   for (const event of events) {
     const group = byUnit && event.killerId ? event.killerId : 'victim:' + event.victimId;
