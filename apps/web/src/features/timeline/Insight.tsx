@@ -1,29 +1,39 @@
 import { useTeamColors } from '@/lib/team-colors';
 import { cn } from '@/lib/utils';
-import { contributorClass } from './OverviewLayout';
+import { contributorClass, FlowGrid } from './OverviewLayout';
 import { ArrowUpRight, ChevronRight, Focus, X, ChevronLeft } from 'lucide-react';
 import type { TimelineMoment } from '@ba/contracts';
 import { Button } from '@/components/ui/button';
 import { TeamDot, TeamLabel, useTimeline, RangeText } from './presentation';
-import { fmt, roi, teamName, within, signed, valueFlow, type Unit } from './model';
+import {
+  fmt,
+  roi,
+  teamName,
+  within,
+  signed,
+  type valueFlow,
+  type TimeRange,
+  type Unit,
+} from './model';
+
+type MomentProps = {
+  moment: TimelineMoment;
+  flow: ReturnType<typeof valueFlow> | null;
+};
 
 export function Insight({
   moment,
+  flow,
   onZoom,
   onClear,
   onStep,
-}: {
-  moment: TimelineMoment;
+}: MomentProps & {
   onZoom: () => void;
   onClear: () => void;
   onStep: (step: number) => void;
 }) {
   const { teamText } = useTeamColors();
-  const { t, data, locale } = useTimeline();
-  const flow =
-    moment.kind === 'turn'
-      ? valueFlow(data.sorties, { ...moment, openStart: true }, moment.team)
-      : null;
+  const { t, locale } = useTimeline();
   const side = teamName(moment.team);
   const title =
     moment.kind === 'turn'
@@ -132,10 +142,13 @@ export function Insight({
   );
 }
 
-export function Contributions({ moment }: { moment: TimelineMoment }) {
-  const { data, index, t, openUnit } = useTimeline();
-  const interval = { start: moment.start, end: moment.end, openStart: moment.kind === 'turn' };
-  const hasGaps = data.sorties.some((u) => u.refunded && u.returnedAt === null);
+export function Contributions({
+  moment,
+  flow,
+  interval,
+  hasGaps,
+}: MomentProps & { interval: TimeRange; hasGaps: boolean }) {
+  const { index, t, openUnit } = useTimeline();
   const matches = (unit: Unit) =>
     moment.kind === 'turn'
       ? unit.team === moment.team
@@ -150,18 +163,11 @@ export function Contributions({ moment }: { moment: TimelineMoment }) {
       values.set(e.killer, (values.get(e.killer) ?? 0) + e.victim.cost);
   }
   const top = [...values].sort((a, b) => b[1] - a[1])[0];
-  const { rows } = valueFlow(data.sorties, interval, moment.team);
   return (
     <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border pt-3 text-xs">
-      {moment.kind === 'turn' && (
-        <div className="grid min-w-0 flex-[1_1_16rem] grid-cols-[auto_repeat(3,1fr)] items-center gap-x-3 gap-y-1.5 text-right tabular-nums">
-          <span className="text-left font-medium">{t('timeline.flows')}</span>
-          {['deployed', 'loss', 'returned'].map((k) => (
-            <span key={k} className="text-muted-foreground">
-              {t('timeline.' + k)}
-            </span>
-          ))}
-          {rows.map((row) => (
+      {flow && (
+        <FlowGrid>
+          {flow.rows.map((row) => (
             <div key={row.team} className="contents" data-testid="flow">
               <TeamLabel team={row.team} />
               <span>{signed(row.deploy)}</span>
@@ -169,7 +175,7 @@ export function Contributions({ moment }: { moment: TimelineMoment }) {
               <span>{row.refund ? '−' + fmt(row.refund) : hasGaps ? '—' : '0'}</span>
             </div>
           ))}
-        </div>
+        </FlowGrid>
       )}
       {top && (
         <button

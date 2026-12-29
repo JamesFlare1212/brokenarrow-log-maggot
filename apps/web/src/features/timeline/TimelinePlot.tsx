@@ -2,17 +2,9 @@ import { useTeamColors } from '@/lib/team-colors';
 import { controlShapeClasses } from '@/lib/surfaces';
 import { useId, useMemo, useRef, useState, type RefObject } from 'react';
 import type { TimelineMoment, TimelinePoint } from '@ba/contracts';
-import {
-  RotateCcw,
-  ZoomIn,
-  Table2,
-  ArrowLeftRight,
-  Crosshair,
-  ShieldOff,
-  Star,
-} from 'lucide-react';
+import { RotateCcw, Table2, ArrowLeftRight, Crosshair, ShieldOff, Star } from 'lucide-react';
 import { lossStep, plotLayout } from './plot-layout';
-import { overviewGridClass, PlotCard, PlotTotals } from './OverviewLayout';
+import { overviewGridClass, PlotCard, PlotHint, PlotTotals } from './OverviewLayout';
 import { Insight, Contributions } from './Insight';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui';
@@ -27,10 +19,11 @@ import {
   signed,
   teamName,
   timeTicks,
+  valueFlow,
   within,
   type TimeRange,
 } from './model';
-import { EventMarkers, inWindow } from './EventMarkers';
+import { EventMarkers } from './EventMarkers';
 import { useBrush } from './PlotSelection';
 import { TimelineDeaths } from './TimelineDeaths';
 
@@ -462,13 +455,18 @@ export function TimelinePlot({ missing }: { missing: number }) {
     });
   const [hover, setHover] = useState<number | null>(null);
   const [metric, setMetric] = useTimeline().prefs.metric;
-  const moments = useMemo(() => data.moments.filter((m) => inWindow(m, range)), [data, range]);
-  const visible = moments.filter(
-    (m) =>
-      (eventFilter.kind === 'all' || eventFilter.kind === m.kind) &&
-      (eventFilter.player === 'all' ||
-        m.playerId === eventFilter.player ||
-        m.sorties.some((u) => u.playerId === eventFilter.player)),
+  const visible = useMemo(
+    () =>
+      data.moments.filter(
+        (m) =>
+          within(range, m.start) &&
+          within(range, m.end) &&
+          (eventFilter.kind === 'all' || eventFilter.kind === m.kind) &&
+          (eventFilter.player === 'all' ||
+            m.playerId === eventFilter.player ||
+            m.sorties.some((u) => u.playerId === eventFilter.player)),
+      ),
+    [data, range, eventFilter],
   );
   const best = [...visible].sort(
     (a, b) => Number(b.kind === 'turn') - Number(a.kind === 'turn') || b.weight - a.weight,
@@ -481,10 +479,6 @@ export function TimelinePlot({ missing }: { missing: number }) {
     setTime(s);
     setPicked('');
   };
-  const zoom = (r: TimeRange) => {
-    setPicked('');
-    setRange(r);
-  };
   const choose = (moment: TimelineMoment) => {
     setPicked(moment.id);
     setTime(clamp(moment.end, range.start, range.end));
@@ -492,6 +486,7 @@ export function TimelinePlot({ missing }: { missing: number }) {
   const detail = active
     ? { start: active.start, end: active.end, openStart: active.kind === 'turn' }
     : range;
+  const flow = active?.kind === 'turn' ? valueFlow(data.sorties, detail, active.team) : null;
   return (
     <div className="grid min-w-0 gap-3.5">
       <div className={overviewGridClass}>
@@ -500,6 +495,7 @@ export function TimelinePlot({ missing }: { missing: number }) {
             active && (
               <Insight
                 moment={active}
+                flow={flow}
                 onClear={() => seek(second)}
                 onStep={(step) => {
                   const i = visible.indexOf(active);
@@ -561,14 +557,9 @@ export function TimelinePlot({ missing }: { missing: number }) {
             active={active}
             second={second}
             seek={seek}
-            zoom={zoom}
+            zoom={setRange}
           />
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1 text-xs text-muted-foreground @max-[34rem]/replay:flex-col @max-[34rem]/replay:items-start">
-            <span className="inline-flex items-center gap-1.5">
-              <ZoomIn className="size-3.5" />
-              <span className="@max-[34rem]/replay:hidden">{t('timeline.hint')}</span>
-              <span className="hidden @max-[34rem]/replay:inline">{t('timeline.tap')}</span>
-            </span>
+          <PlotHint>
             {missing > 0 ? (
               <span>{t('timeline.refundsMissing', { count: missing })}</span>
             ) : (
@@ -584,16 +575,18 @@ export function TimelinePlot({ missing }: { missing: number }) {
               <Button
                 size="sm"
                 variant="ghost"
-                onClick={() => zoom({ start: 0, end: data.duration })}
+                onClick={() => setRange({ start: 0, end: data.duration })}
               >
                 <RotateCcw />
                 {t('timeline.resetTime')}
               </Button>
             )}
-          </div>
-          {active && <Contributions moment={active} />}
+          </PlotHint>
+          {active && (
+            <Contributions moment={active} flow={flow} interval={detail} hasGaps={missing > 0} />
+          )}
         </PlotCard>
-        <EventMarkers moments={moments} active={active} onSelect={choose} />
+        <EventMarkers visible={visible} active={active} onSelect={choose} />
       </div>
       <TimelineDeaths
         key={active?.id ?? 'range'}

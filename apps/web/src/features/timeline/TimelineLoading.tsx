@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils';
-import { ChevronLeft, ChevronRight, ChevronDown, Focus, Table2, X, ZoomIn } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronDown, Focus, Table2, X } from 'lucide-react';
 import { Tabs } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -7,9 +7,11 @@ import { LoadingStatus } from '@/components/LoadingState';
 import { lossStep, plotLayout } from './plot-layout';
 import {
   contributorClass,
+  FlowGrid,
   MomentRow,
   overviewGridClass,
   PlotCard,
+  PlotHint,
   MomentsCard,
   momentListClass,
   momentRowClass,
@@ -163,24 +165,13 @@ function PlotLoading({ duration }: { duration?: number | null }) {
       </div>
       <PlotTotals />
       <WaitingAxes duration={duration} />
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1 text-xs text-muted-foreground @max-[34rem]/replay:flex-col @max-[34rem]/replay:items-start">
-        <span className="inline-flex items-center gap-1.5">
-          <ZoomIn className="size-3.5" />
-          <span className="@max-[34rem]/replay:hidden">{t('timeline.hint')}</span>
-          <span className="hidden @max-[34rem]/replay:inline">{t('timeline.tap')}</span>
-        </span>
+      <PlotHint>
         <div className="flex h-4 items-center">
           <Skeleton className="h-2.5 w-40" />
         </div>
-      </div>
+      </PlotHint>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border pt-3 text-xs">
-        <div className="grid min-w-0 flex-[1_1_16rem] grid-cols-[auto_repeat(3,1fr)] items-center gap-x-3 gap-y-1.5 text-right tabular-nums">
-          <span className="text-left font-medium">{t('timeline.flows')}</span>
-          {['deployed', 'loss', 'returned'].map((k) => (
-            <span key={k} className="text-muted-foreground">
-              {t('timeline.' + k)}
-            </span>
-          ))}
+        <FlowGrid>
           {[0, 1].map((i) => (
             <div className="contents" key={i}>
               <TeamLabel team={i} />
@@ -189,7 +180,7 @@ function PlotLoading({ duration }: { duration?: number | null }) {
               ))}
             </div>
           ))}
-        </div>
+        </FlowGrid>
         <div className={cn(contributorClass, 'grid gap-1')}>
           <span className="text-xs text-muted-foreground">{t('timeline.highest')}</span>
           <div className="flex h-5 items-center justify-between">

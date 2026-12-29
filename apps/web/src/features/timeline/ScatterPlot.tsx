@@ -71,20 +71,22 @@ function PointLabel({ point }: { point: TradePoint }) {
 }
 
 export function Scatter({
-  points,
+  groups,
+  front,
+  zeros,
   current,
   select,
-  only,
   onNearby,
   onTouchZero,
   onGroup,
 }: {
   onGroup: () => void;
   onTouchZero: (p: TradePoint) => void;
-  points: TradePoint[];
+  groups: TradePoint[];
+  front: TradePoint[];
+  zeros: TradePoint[];
   current: TradePoint;
   select: (p: TradePoint) => void;
-  only: boolean;
   onNearby: (keys: string[]) => void;
 }) {
   const { ink } = useTeamColors();
@@ -102,9 +104,6 @@ export function Scatter({
   };
   const uid = useId().replaceAll(':', '');
   const net = prefs.tradeMetric[0] === 'net';
-  const front = points.filter((p) => p.frontier);
-  const groups = only ? front : points;
-  const zeros = groups.filter((p) => p.value === 0);
   const rail = zeros.length > 0;
   const bandHeight = 42;
   const top = 32;

@@ -34,6 +34,31 @@ describe('production replay UI', () => {
       screen.getByRole('tab', { name: locale === 'zh' ? '投入与战果' : 'Efficiency' }),
     ).toBeTruthy();
   });
+  it('navigates only moments matching both the player and the event type', async () => {
+    const user = userEvent.setup();
+    render(<TimelineView data={data} />);
+    const header = within(screen.getByTestId('moment-header'));
+    await user.click(header.getByRole('button', { name: /筛选玩家/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: /LWOLFACE/ }));
+    await user.click(header.getByRole('button', { name: '损失' }));
+    expect(screen.getAllByTestId('moment')).toHaveLength(1);
+    const chart = screen.getByTestId('force-chart');
+    expect(chart.getAttribute('aria-valuenow')).toBe('1217');
+    await user.click(header.getByRole('button', { name: '高光' }));
+    expect(screen.getAllByTestId('moment')).toHaveLength(2);
+    fireEvent.keyDown(chart, { key: 'Home' });
+    expect(screen.queryByTestId('selected-moment')).toBeNull();
+    await user.click(header.getByRole('button', { name: '上一个关键时刻' }));
+    expect(chart.getAttribute('aria-valuenow')).toBe('1680');
+    await user.click(header.getByRole('button', { name: '下一个关键时刻' }));
+    expect(chart.getAttribute('aria-valuenow')).toBe('545');
+    await user.click(header.getByRole('button', { name: '转折' }));
+    expect(screen.queryByTestId('moment')).toBeNull();
+    expect(header.getByRole('button', { name: '下一个关键时刻' }).hasAttribute('disabled')).toBe(
+      true,
+    );
+  });
+
   it('walks an event into the contributing unit with the same interval by default', async () => {
     const user = userEvent.setup();
     render(<TimelineView data={data} />);

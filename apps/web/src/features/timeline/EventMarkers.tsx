@@ -10,7 +10,7 @@ import {
 import type { TimelineMoment } from '@ba/contracts';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { clock, fmt, roi, teamName, within, type TimeRange } from './model';
+import { clock, fmt, roi, teamName } from './model';
 import { PlayerMenu, TeamDot, useTimeline } from './presentation';
 import { MomentsCard, MomentRow, momentListClass, momentRowClass } from './OverviewLayout';
 
@@ -65,15 +65,12 @@ function MomentLabel({ text, metric }: { text: string; metric?: string }) {
   );
 }
 
-export function inWindow(moment: TimelineMoment, range: TimeRange) {
-  return within(range, moment.start) && within(range, moment.end);
-}
 export function EventMarkers({
-  moments,
+  visible,
   active,
   onSelect,
 }: {
-  moments: TimelineMoment[];
+  visible: TimelineMoment[];
   active: TimelineMoment | undefined;
   onSelect: (value: TimelineMoment) => void;
 }) {
@@ -88,11 +85,6 @@ export function EventMarkers({
   const setPlayer = (player: string) => setEventFilter((v) => ({ ...v, player }));
   const setKind = (kind: string) => setEventFilter((v) => ({ ...v, kind }));
   const list = useRef<HTMLDivElement>(null);
-  const visible = moments.filter(
-    (m) =>
-      (kind === 'all' || m.kind === kind) &&
-      (player === 'all' || m.playerId === player || m.sorties.some((u) => u.playerId === player)),
-  );
   const offset = visible.findIndex((m) => m.id === active?.id);
   useLayoutEffect(() => {
     const container = list.current;

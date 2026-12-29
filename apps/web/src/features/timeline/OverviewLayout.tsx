@@ -2,6 +2,7 @@ import { useTeamColors } from '@/lib/team-colors';
 import { cn } from '@/lib/utils';
 import { contentShapeClasses } from '@/lib/surfaces';
 import type { ReactNode } from 'react';
+import { ZoomIn } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -159,6 +160,35 @@ export function PlotTotals({ values, difference }: { values?: string[]; differen
           {difference ?? <Skeleton className="inline-block h-[.77em] w-[5.5ch]" />}
         </strong>
       </span>
+    </div>
+  );
+}
+
+export function PlotHint({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1 text-xs text-muted-foreground @max-[34rem]/replay:flex-col @max-[34rem]/replay:items-start">
+      <span className="inline-flex items-center gap-1.5">
+        <ZoomIn className="size-3.5" />
+        <span className="@max-[34rem]/replay:hidden">{t('timeline.hint')}</span>
+        <span className="hidden @max-[34rem]/replay:inline">{t('timeline.tap')}</span>
+      </span>
+      {children}
+    </div>
+  );
+}
+
+export function FlowGrid({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
+  return (
+    <div className="grid min-w-0 flex-[1_1_16rem] grid-cols-[auto_repeat(3,1fr)] items-center gap-x-3 gap-y-1.5 text-right tabular-nums">
+      <span className="text-left font-medium">{t('timeline.flows')}</span>
+      {['deployed', 'loss', 'returned'].map((k) => (
+        <span key={k} className="text-muted-foreground">
+          {t('timeline.' + k)}
+        </span>
+      ))}
+      {children}
     </div>
   );
 }

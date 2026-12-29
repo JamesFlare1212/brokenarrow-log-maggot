@@ -84,8 +84,7 @@ export function matchesFilter(unit: Unit, filter: UnitFilter) {
   );
 }
 
-export function intervalUnit(unit: Unit, range: TimeRange, kills: Death[]) {
-  const active = kills.filter((e) => within(range, e.second));
+function withIntervalKills(unit: Unit, active: Death[]) {
   const hostile = active.filter((e) => !e.friendly);
   return {
     ...unit,
@@ -93,6 +92,13 @@ export function intervalUnit(unit: Unit, range: TimeRange, kills: Death[]) {
     killValue: hostile.reduce((sum, e) => sum + e.victim.cost, 0),
     friendlyKills: active.length - hostile.length,
   };
+}
+
+export function intervalUnit(unit: Unit, range: TimeRange, kills: Death[]) {
+  return withIntervalKills(
+    unit,
+    kills.filter((e) => within(range, e.second)),
+  );
 }
 
 export function scopedUnits(
@@ -118,7 +124,7 @@ export function scopedUnits(
         (range.openStart && (end ?? unit.spawn) === range.start))
     )
       continue;
-    units.push(intervalUnit(unit, range, events));
+    units.push(withIntervalKills(unit, events));
   }
   return units;
 }

@@ -43,18 +43,18 @@ export function Efficiency() {
     [universe, zoom, bounds],
   );
   const front = points.filter((p) => p.frontier);
+  const visible = only ? front : points;
   const current =
-    points.find((p) => (!only || p.frontier) && p.units.some((u) => u.id === selected)) ??
-    points.find((p) => (!only || p.frontier) && p.key === picked) ??
+    visible.find((p) => p.units.some((u) => u.id === selected)) ??
+    visible.find((p) => p.key === picked) ??
     [...front].sort(
       (a, b) => (b.cost ? b.value / b.cost : 0) - (a.cost ? a.value / a.cost : 0),
     )[0] ??
-    (!only ? points[0] : undefined);
+    visible[0];
   const bestValue = [...front].sort((a, b) => b.value - a.value)[0];
-  const bestReturn = [...front]
+  const bestReturn = front
     .filter((p) => p.cost > 0)
     .sort((a, b) => b.value / b.cost - a.value / a.cost)[0];
-  const visible = only ? front : points;
   const zeroPoints = visible.filter((p) => p.value === 0);
   const zeroCount = zeroPoints.reduce((sum, p) => sum + p.units.length, 0);
   const negative = visible.filter((p) => p.value < 0).reduce((n, p) => n + p.units.length, 0);
@@ -277,9 +277,10 @@ export function Efficiency() {
             <Scatter
               onGroup={() => setDetails(true)}
               onNearby={setNeighbors}
-              points={points}
+              groups={visible}
+              front={front}
+              zeros={zeroPoints}
               current={current}
-              only={only}
               select={select}
               onTouchZero={(point) => setZeroGroup(point.key)}
             />
