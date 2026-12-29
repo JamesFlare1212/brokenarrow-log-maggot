@@ -36,6 +36,18 @@ function database(file = ':memory:'): Database {
   databases.push(db);
   return db;
 }
+function parseLogMatches(path: string, content: string) {
+  const matches = new Map<string, Match>();
+  const parser = new LogParser((event) => {
+    if (event.type === 'ended' || event.type === 'metadata')
+      matches.set(event.match.sessionId, event.match);
+  });
+  parser.reset(path);
+  parser.feed(content.split('\n'), true);
+  const current = parser.snapshot().current;
+  if (current) matches.set(current.sessionId, current);
+  return matches;
+}
 beforeAll(async () => {
   ({ data, manifest } = await loadRealData(fixtures));
 });
@@ -68,15 +80,7 @@ describe('captured local real data', () => {
     });
     const originalFiles = manifest.files.map((file, index) => {
       const { content } = originalLogs[index]!;
-      const matches = new Map<string, Match>();
-      const parser = new LogParser((event) => {
-        if (event.type === 'ended' || event.type === 'metadata')
-          matches.set(event.match.sessionId, event.match);
-      });
-      parser.reset(file.path);
-      parser.feed(content.split('\n'), true);
-      const current = parser.snapshot().current;
-      if (current) matches.set(current.sessionId, current);
+      const matches = parseLogMatches(file.path, content);
       return {
         ...file,
         eventSha256: hash(content),
@@ -142,15 +146,7 @@ describe('captured local real data', () => {
 
   it('preserves the latest small rosters, game without points, and estimated duration as recorded', () => {
     const log = data.logs.find((log) => log.path === 'Gamelog__2026_10_30__21_15.log')!;
-    const matches = new Map<string, Match>();
-    const parser = new LogParser((event) => {
-      if (event.type === 'ended' || event.type === 'metadata')
-        matches.set(event.match.sessionId, event.match);
-    });
-    parser.reset(log.path);
-    parser.feed(log.content.split('\n'), true);
-    const current = parser.snapshot().current;
-    if (current) matches.set(current.sessionId, current);
+    const matches = parseLogMatches(log.path, log.content);
     const pve = [...matches.values()].filter((match) => match.mode === 'pve');
     expect(pve.map((match) => match.fid)).toEqual(['9483280', '9483782', '9484215', '9484264']);
     for (const match of pve)
@@ -240,15 +236,7 @@ describe('captured local real data', () => {
       const metadata = manifest.files[index]!;
       expect(log.path).toBe(metadata.path);
       expect(hash(log.content)).toBe(metadata.eventSha256);
-      const matches = new Map<string, Match>();
-      const parser = new LogParser((event) => {
-        if (event.type === 'ended' || event.type === 'metadata')
-          matches.set(event.match.sessionId, event.match);
-      });
-      parser.reset(log.path);
-      parser.feed(log.content.split('\n'), true);
-      const current = parser.snapshot().current;
-      if (current) matches.set(current.sessionId, current);
+      const matches = parseLogMatches(log.path, log.content);
       expect(hash(realMatchFacts(matches.values())), log.path).toBe(metadata.matchFactsSha256);
       sessions += matches.size;
       for (const match of matches.values()) {

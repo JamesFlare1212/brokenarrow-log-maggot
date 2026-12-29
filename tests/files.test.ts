@@ -1,19 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import {
-  mkdtemp,
   mkdir,
   readFile,
   writeFile,
   readdir,
-  realpath,
-  rm,
   symlink,
   lstat,
   link,
   copyFile,
   unlink,
 } from 'node:fs/promises';
-import { isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
+import { join, parse, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { filename } from '@ba/shared';
 import { Database } from '../apps/server/src/storage/database';
@@ -22,33 +19,16 @@ import { atomicWrite, childPath } from '../apps/server/src/files/paths';
 import { DeckService } from '../apps/server/src/decks/service';
 import { LogParser } from '../apps/server/src/logs/parser';
 import { zipCreate, zipExtract } from '../apps/server/src/decks/zip';
+import { recordingDirectories } from './fixtures/recording-directories';
 
 vi.mock('node:fs/promises', async (original) => {
   const actual = await original<typeof import('node:fs/promises')>();
   return { ...actual, link: vi.fn(actual.link), copyFile: vi.fn(actual.copyFile) };
 });
 
-const workspace = resolve(process.cwd());
-const testRoot = resolve(workspace, '.test-data', 'recordings');
-const temporary: Array<{ path: string; root: string; workspace: string }> = [];
+const { testRoot, temp, cleanup } = recordingDirectories('files-');
 const databases: Database[] = [];
 
-function assertChild(root: string, target: string): void {
-  const child = relative(resolve(root), resolve(target));
-  if (!child || child === '..' || child.startsWith('..' + sep) || isAbsolute(child)) {
-    throw new Error('Refusing to clean a directory outside the test root');
-  }
-}
-async function temp(): Promise<string> {
-  await mkdir(testRoot, { recursive: true });
-  const root = await realpath(testRoot),
-    realWorkspace = await realpath(workspace);
-  assertChild(realWorkspace, root);
-  const path = await mkdtemp(join(root, 'files-'));
-  assertChild(root, path);
-  temporary.push({ path, root, workspace: realWorkspace });
-  return path;
-}
 function database(): Database {
   const db = new Database(':memory:');
   databases.push(db);
@@ -61,12 +41,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   for (const db of databases.splice(0)) db.close();
-  for (const entry of temporary.splice(0)) {
-    const target = await realpath(resolve(entry.path));
-    assertChild(entry.workspace, target);
-    assertChild(entry.root, target);
-    await rm(target, { recursive: true, force: true });
-  }
+  await cleanup();
 });
 
 function centralOffset(zip: Buffer): number {

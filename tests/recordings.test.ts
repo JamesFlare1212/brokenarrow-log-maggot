@@ -1,5 +1,5 @@
-import { mkdtemp, mkdir, readFile, writeFile, readdir, realpath, rm } from 'node:fs/promises';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { readFile, writeFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configSchema, type Match } from '@ba/contracts';
 import { emptyMatch, emptyPlayer } from '@ba/shared';
@@ -64,6 +64,7 @@ import { RecordingController } from '../apps/desktop/src/recordings/controller';
 import { ReplayProtocol } from '../apps/desktop/src/recordings/protocol';
 import { Application } from '../apps/server/src/app';
 import { deferred } from './fixtures/deferred';
+import { recordingDirectories } from './fixtures/recording-directories';
 
 const source = {
   id: 'screen:1:0',
@@ -71,27 +72,9 @@ const source = {
   name: 'Primary',
   thumbnail: { toDataURL: () => 'data:image/png;base64,AA==' },
 };
-const workspace = resolve(process.cwd());
-const testRoot = resolve(workspace, '.test-data', 'recordings');
-const temporary: Array<{ path: string; root: string; workspace: string }> = [];
+const { temp, cleanup } = recordingDirectories('recorder-');
 const controllers: RecordingController[] = [];
 const protocols: ReplayProtocol[] = [];
-function assertChild(root: string, target: string): void {
-  const child = relative(resolve(root), resolve(target));
-  if (!child || child === '..' || child.startsWith('..' + sep) || isAbsolute(child)) {
-    throw new Error('Refusing to clean a directory outside the test root');
-  }
-}
-async function temp(): Promise<string> {
-  await mkdir(testRoot, { recursive: true });
-  const root = await realpath(testRoot),
-    realWorkspace = await realpath(workspace);
-  assertChild(realWorkspace, root);
-  const path = await mkdtemp(join(root, 'recorder-'));
-  assertChild(root, path);
-  temporary.push({ path, root, workspace: realWorkspace });
-  return path;
-}
 function match(fid: string | null = '123'): Match {
   const result = emptyMatch(fid || 'local:fixture');
   result.sessionId = 'match-session-' + (fid || 'late-fid');
@@ -178,12 +161,7 @@ beforeEach(() => {
 afterEach(async () => {
   for (const value of controllers.splice(0)) await value.abort();
   for (const value of protocols.splice(0)) value.close();
-  for (const entry of temporary.splice(0)) {
-    const target = await realpath(resolve(entry.path));
-    assertChild(entry.workspace, target);
-    assertChild(entry.root, target);
-    await rm(target, { recursive: true, force: true });
-  }
+  await cleanup();
 });
 
 describe('recording display discovery', () => {

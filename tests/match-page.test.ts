@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { emptyMatch, normalizeMatch } from '@ba/shared';
-import { Database } from '../apps/server/src/storage/database';
-import { BatraceClient, type HttpPort } from '../apps/server/src/network/client';
+import { batracePageHtml, setupBatracePage } from './fixtures/batrace-page';
 import { parseMatchPage } from '../apps/server/src/network/match-page';
 import { TrackerService } from '../apps/server/src/players/tracker';
 import { Analyzer } from '../apps/server/src/players/analyzer';
@@ -17,39 +16,9 @@ const capturedHtml = readFileSync(
 const capturedData = parseMatchPage(capturedHtml, id);
 function page(data: unknown, matchId = id, split = false) {
   const payload = `21:${JSON.stringify(['$', '$L2c', null, { matchId, initialMatchData: data }])}\n`;
-  const chunks = split ? [payload.slice(0, 80), payload.slice(80)] : [payload];
-  return `<html>${chunks.map((chunk) => `<script>self.__next_f.push(${JSON.stringify([1, chunk]).replaceAll('<', '\\u003c')})</script>`).join('')}</html>`;
+  return batracePageHtml(payload, split ? 80 : undefined);
 }
-const resources: Array<{ db: Database; client: BatraceClient }> = [];
-function setup(http: HttpPort) {
-  const db = new Database(':memory:');
-  let now = Date.now();
-  const times: number[] = [];
-  const client = new BatraceClient(
-    db,
-    {
-      ...http,
-      fetch: (url, init) => {
-        times.push(now);
-        return http.fetch(url, init);
-      },
-    },
-    '4.0.0',
-    () => now,
-    async (ms) => {
-      now += ms;
-    },
-    () => 0,
-  );
-  resources.push({ db, client });
-  return { db, client, times, now };
-}
-afterEach(async () => {
-  for (const { db, client } of resources.splice(0)) {
-    await client.close();
-    db.close();
-  }
-});
+const setup = setupBatracePage();
 
 describe('BATrace match page parsing', () => {
   it('preserves the captured roster, ratings and result without substituting values', () => {

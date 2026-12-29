@@ -12,6 +12,12 @@ vi.mock('node:fs/promises', async (original) => {
   return { ...fs, readdir: vi.fn(fs.readdir), open: vi.fn(fs.open) };
 });
 
+function parserWithEvents() {
+  const events: LogEvent[] = [];
+  const parser = new LogParser((event) => events.push(event));
+  return { parser, events };
+}
+
 describe('log format and session regressions', () => {
   it.each([
     ['Log: BrokenArrow v.1.0.6.p', '1.0.6.p'],
@@ -36,8 +42,7 @@ describe('log format and session regressions', () => {
     ['- Coast_network', 'unknown'],
     ['- PvEvergreen', 'unknown'],
   ])('classifies scenario %s as %s without inventing an outcome', (scenario, mode) => {
-    const events: LogEvent[] = [];
-    const parser = new LogParser((event) => events.push(event));
+    const { parser, events } = parserWithEvents();
     parser.feed([`Log: Start loading battle... map: Coast, scenario: ${scenario}`]);
     expect(events.find((event) => event.type === 'started')).toMatchObject({
       match: { mode, scenario, outcome: 'unknown', winnerTeamId: null },
@@ -62,8 +67,7 @@ describe('log format and session regressions', () => {
   });
 
   it('recognizes tagged lobby events, clears old members, and coalesces duplicate exits', () => {
-    const events: LogEvent[] = [];
-    const parser = new LogParser((event) => events.push(event));
+    const { parser, events } = parserWithEvents();
     parser.feed([
       'Log: [LOBBY] Enter to lobby (id: 1776). Status Pending',
       'Log: Incoming client Friend:2 to lobby (id: 1776)',
@@ -103,8 +107,7 @@ describe('log format and session regressions', () => {
     expect(parser.snapshot().current?.players[0]?.teamId).toBe(1);
   });
   it('uses real timestamps during recovery while keeping historical effects suppressed', () => {
-    const events: LogEvent[] = [];
-    const parser = new LogParser((event) => events.push(event));
+    const { parser, events } = parserWithEvents();
     parser.feed(
       ['[2026-10-13 23:05:30.118]', 'Log: Start loading battle... map: Dam, scenario: Test'],
       true,
@@ -155,8 +158,7 @@ describe('log format and session regressions', () => {
     }
   });
   it('merges a fallback room entry with later map metadata and preserves its fight ID', () => {
-    const events: LogEvent[] = [];
-    const parser = new LogParser((event) => events.push(event));
+    const { parser, events } = parserWithEvents();
     parser.feed(['Log: [NET_ROOM] GameRoom entered, fight id: 123']);
     const sessionId = parser.snapshot().current?.sessionId;
     parser.feed(['Log: Start loading battle... map: Dam, scenario: Test']);
@@ -165,16 +167,14 @@ describe('log format and session regressions', () => {
     expect(events.filter((e) => e.type === 'ended')).toHaveLength(0);
   });
   it('ends old-format matches on a return to the hangar and on game exit', () => {
-    const events: LogEvent[] = [];
-    const parser = new LogParser((event) => events.push(event));
+    const { parser, events } = parserWithEvents();
     parser.feed(['Log: Room entered - GameRoom', 'Log: LoadSceneAsync: Hangar_Scene ']);
     expect(parser.snapshot().current).toBeNull();
     parser.feed(['Log: Room entered - GameRoom', 'Log: Exit button pressed, exiting the game...']);
     expect(events.filter((e) => e.type === 'ended')).toHaveLength(2);
   });
   it('assigns unlabelled late duration to the pending ended match instead of the new match', () => {
-    const events: LogEvent[] = [];
-    const parser = new LogParser((event) => events.push(event));
+    const { parser, events } = parserWithEvents();
     parser.feed(
       [
         'Log: Start loading battle... map: Dam, scenario: First',
@@ -192,8 +192,7 @@ describe('log format and session regressions', () => {
     });
   });
   it('uses connection identity when two matches have pending network durations', () => {
-    const events: LogEvent[] = [];
-    const parser = new LogParser((event) => events.push(event));
+    const { parser, events } = parserWithEvents();
     parser.feed(
       [
         'Log: [NET_ROOM] Network lifecycle | Stage=Game | Action=Entered | ServerIp=127.0.0.1 | ServerPort=1 | FightId=1',
@@ -213,8 +212,7 @@ describe('log format and session regressions', () => {
     });
   });
   it('matches proxy connection addresses rather than the logical game server', () => {
-    const events: LogEvent[] = [];
-    const parser = new LogParser((event) => events.push(event));
+    const { parser, events } = parserWithEvents();
     parser.feed(
       [
         'Log: [NET_ROOM] Network lifecycle | Stage=Game | Action=Entered | ServerIp=127.0.0.1 | ServerPort=1 | ConnectionIp=127.0.0.2 | ConnectionPort=2 | FightId=1',
