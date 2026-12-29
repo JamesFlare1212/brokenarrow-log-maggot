@@ -68,6 +68,18 @@ function setup(handler?: (path: string) => Response | undefined) {
 }
 
 describe('official game service priority and fallbacks', () => {
+  it('keeps official IDs positive and limited to 32 digits before any request', async () => {
+    const { api, fetch } = setup();
+    const longest = '9'.repeat(32);
+    expect(routes.fight(longest).key).toBe('official:fight:' + longest);
+    for (const invalid of ['0', '01', longest + '9']) {
+      expect(() => routes.batch([id, invalid])).toThrow('Invalid game identifier');
+      expect(() => api.user(invalid)).toThrow('Invalid game identifier');
+      expect(await api.lookup(invalid)).toBeNull();
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('groups real traffic by endpoint without IDs and separates missing replays from outages', async () => {
     let broken = false;
     const { db, client, api } = setup((path) =>

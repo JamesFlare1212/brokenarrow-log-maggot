@@ -17,6 +17,7 @@ import type {
 import { configSchema, legacyThemeMode, PANELS } from '@ba/contracts';
 import {
   array,
+  boolean,
   object,
   text,
   number,
@@ -37,6 +38,16 @@ export function readEncounterStatus(row: Record<string, unknown>, previouslyMet:
   return {
     encountered: previouslyMet || observed || row.legacy_player_id != null,
     lastEncounterAt,
+  };
+}
+
+export function normalizeStoredSettings(raw: Record<string, unknown>) {
+  return {
+    ...raw,
+    lang: raw.lang === 'ja' || raw.lang === 'ru' ? 'zh' : raw.lang,
+    replayQuality: normalizeQuality(raw.replayQuality),
+    replayFps: normalizeFps(raw.replayFps),
+    replayQualityScore: normalizeRecordingQualityScore(raw.replayQualityScore),
   };
 }
 
@@ -182,11 +193,7 @@ export class Database {
     const stored = row ? JSON.parse(String(row.value)) : {};
     const config = configSchema.parse({
       themeMode: legacyThemeMode(stored.theme),
-      ...stored,
-      lang: stored.lang === 'ja' || stored.lang === 'ru' ? 'zh' : stored.lang,
-      replayQuality: normalizeQuality(stored.replayQuality),
-      replayFps: normalizeFps(stored.replayFps),
-      replayQualityScore: normalizeRecordingQualityScore(stored.replayQualityScore),
+      ...normalizeStoredSettings(stored),
     });
     config.panelOrder = includeRadar(config.panelOrder);
     return config;
@@ -599,7 +606,7 @@ export class Database {
                 ? 'same'
                 : 'opponent'
               : 'unknown',
-        won: typeof p.won === 'boolean' ? p.won : null,
+        won: boolean(p.won),
         custom: p.custom === true,
       });
     }

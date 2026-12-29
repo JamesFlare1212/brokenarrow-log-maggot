@@ -967,6 +967,21 @@ describe('recording retirement', () => {
 });
 
 describe('configuration updates', () => {
+  it('checks the log directory before decks and rejects the whole patch on either failure', async () => {
+    const events: AppEvent[] = [];
+    const app = application(platform(vi.fn<typeof fetch>()), events);
+    const before = app.snapshot().config;
+    const patch = { logDir: 'package.json', decksDir: 'package.json', lang: 'en' };
+    await expect(app.invoke('config.update', patch)).rejects.toThrow(
+      'GameLogs directory does not exist',
+    );
+    await expect(app.invoke('config.update', { ...patch, logDir: '.' })).rejects.toThrow(
+      'Decks directory does not exist',
+    );
+    expect(app.snapshot().config).toEqual(before);
+    expect(events).toEqual([]);
+  });
+
   it('does not reset other settings or stop recording and input when changing language', async () => {
     const p = platform(vi.fn<typeof fetch>());
     const events: AppEvent[] = [];

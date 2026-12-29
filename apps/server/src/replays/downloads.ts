@@ -2,6 +2,7 @@ import { open, readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { isGameId } from '../network/game-routes';
 import { decodeReplayArchive } from './archive';
 
 export function gameReplayDirectory(home = homedir()) {
@@ -25,7 +26,7 @@ export class DownloadedReplays {
   private last?: { key: string; hit: Hit };
   constructor(private readonly directory?: string) {}
   async read(fid: string, meta: unknown, includeSupply = false): Promise<Hit | null> {
-    if (!this.directory || !/^[1-9]\d{0,31}$/.test(fid)) return null;
+    if (!this.directory || !isGameId(fid)) return null;
     const key =
       fid +
       ':' +

@@ -1,6 +1,7 @@
 import type { MaggotReport, MaggotRow, MiniInfo, PlayerReport } from '@ba/contracts';
 import {
   array,
+  boolean,
   object,
   number,
   text,
@@ -107,7 +108,7 @@ export class Analyzer {
           .reverse()
           .map((p) => ({
             matchId: text(p.matchId),
-            won: typeof p.won === 'boolean' ? p.won : null,
+            won: boolean(p.won),
             eloDelta:
               number(p.ratingAfter) !== null && number(p.ratingBefore) !== null
                 ? Number(p.ratingAfter) - Number(p.ratingBefore)
@@ -324,7 +325,7 @@ export class Analyzer {
           };
           rows.push({
             matchId,
-            won: typeof p.won === 'boolean' ? p.won : null,
+            won: boolean(p.won),
             mvpRank: rank,
             killRank: rankMetric('kill'),
             lossRank: rankMetric('loss'),

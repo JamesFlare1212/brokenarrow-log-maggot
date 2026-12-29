@@ -1,5 +1,4 @@
 import { join, resolve } from 'node:path';
-import { stat } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import type {
   AppEvent,
@@ -39,6 +38,7 @@ import { LogParser, type LogEvent } from './logs/parser';
 import { LogWatcher } from './logs/watcher';
 import { LogArchive } from './logs/archive';
 import { DeckService } from './decks/service';
+import { isDirectory } from './files/paths';
 import { ReplayFiles } from './replays/files';
 import { projectConfig } from './config';
 import type { Platform } from './ports';
@@ -193,19 +193,9 @@ export class Application {
       'cache.stats': () => this.db.cacheStats(),
       'cache.clear': ({ mode }) => this.db.clearCache(mode),
       'config.update': async (patch) => {
-        if (
-          patch.logDir &&
-          !(await stat(patch.logDir)
-            .then((s) => s.isDirectory())
-            .catch(() => false))
-        )
+        if (patch.logDir && !(await isDirectory(patch.logDir)))
           throw new Error('GameLogs directory does not exist');
-        if (
-          patch.decksDir &&
-          !(await stat(patch.decksDir)
-            .then((s) => s.isDirectory())
-            .catch(() => false))
-        )
+        if (patch.decksDir && !(await isDirectory(patch.decksDir)))
           throw new Error('Decks directory does not exist');
         const recordings = this.recordings;
         if (!recordings) {

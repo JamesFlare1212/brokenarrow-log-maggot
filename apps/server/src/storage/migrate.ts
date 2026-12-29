@@ -5,19 +5,17 @@ import { configSchema, legacyThemeMode, PANELS } from '@ba/contracts';
 import type { Ban, MigrationStatus, MiniInfo, PublicConfig } from '@ba/contracts';
 import {
   array,
+  errorMessage,
   object,
   number,
   text,
   normalizeMatch,
-  normalizeQuality,
-  normalizeFps,
-  normalizeRecordingQualityScore,
   emptyMatch,
   emptyPlayer,
   mergeMatch,
   team,
 } from '@ba/shared';
-import { Database } from './database';
+import { normalizeStoredSettings, type Database } from './database';
 import { projectConfig } from '../config';
 
 const FILES = [
@@ -159,12 +157,8 @@ function importSettings(db: Database, raw: Record<string, unknown>, warnings: st
     ban: 'bans',
   };
   const candidate = {
-    ...raw,
-    lang: raw.lang === 'ja' || raw.lang === 'ru' ? 'zh' : raw.lang,
+    ...normalizeStoredSettings(raw),
     themeMode: raw.themeMode ?? legacyThemeMode(raw.theme),
-    replayQuality: normalizeQuality(raw.replayQuality),
-    replayFps: normalizeFps(raw.replayFps),
-    replayQualityScore: normalizeRecordingQualityScore(raw.replayQualityScore),
     panelOrder: array(raw.panelOrder)
       .map((p) => aliases[text(p)] || text(p))
       .filter((p) => PANELS.some((k) => k === p)),
@@ -375,7 +369,7 @@ export async function migrateLegacy(db: Database, dir: string): Promise<Migratio
       bytes = await readFile(join(dir, file));
     } catch (error) {
       if (object(error).code !== 'ENOENT') {
-        warnings.push(`${file}: ${error instanceof Error ? error.message : String(error)}`);
+        warnings.push(`${file}: ${errorMessage(error)}`);
         blocked = true;
       }
       continue;
@@ -388,7 +382,7 @@ export async function migrateLegacy(db: Database, dir: string): Promise<Migratio
       validateSource(file, source.value);
       pending.push(source);
     } catch (error) {
-      warnings.push(`${file}: ${error instanceof Error ? error.message : String(error)}`);
+      warnings.push(`${file}: ${errorMessage(error)}`);
       blocked = true;
     }
   }

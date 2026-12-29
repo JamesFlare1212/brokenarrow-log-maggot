@@ -1,8 +1,15 @@
 import { dirname, resolve, join } from 'node:path';
 import { constants } from 'node:fs';
-import { writeFile, rename, unlink, mkdir, link, copyFile } from 'node:fs/promises';
+import { writeFile, rename, unlink, mkdir, link, copyFile, stat } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { filename, object } from '@ba/shared';
+
+export function isDirectory(path: string): Promise<boolean> {
+  return stat(path)
+    .then((info) => info.isDirectory())
+    .catch(() => false);
+}
+
 export function childPath(root: string, name: string, extension?: string): string {
   const base = resolve(root);
   const full = resolve(base, filename(name, extension));

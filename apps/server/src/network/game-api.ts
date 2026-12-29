@@ -2,10 +2,10 @@ import type { SearchPlayer } from '@ba/contracts';
 import { array, number, object, text, validReplayPayload } from '@ba/shared';
 import { projectConfig } from '../config';
 import type { BatraceClient, DataResult } from './client';
-import { gameRoutes as routes, type GameRoute } from './game-routes';
+import { gameRoutes as routes, isGameId, type GameRoute } from './game-routes';
 
 const ttl = projectConfig.cache.ttlMs;
-const validId = (value: unknown) => /^[1-9]\d{0,31}$/.test(text(value));
+const validId = (value: unknown) => isGameId(text(value));
 const hasRoster = (value: unknown) =>
   Object.entries(object(object(value).Data)).some(
     ([key, p]) =>
@@ -110,7 +110,7 @@ export class GameApi {
     return batches.flat();
   }
   async lookup(query: string) {
-    const explicit = /^(steam|market|id)[:：]\s*([1-9]\d{0,31})$/i.exec(query);
+    const explicit = /^(steam|market|id)[:：]\s*(\d+)$/i.exec(query);
     const value = explicit?.[2] ?? query;
     if (!validId(value)) return null;
     const type = explicit?.[1]?.toLowerCase();

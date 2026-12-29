@@ -15,8 +15,12 @@ export interface GameRoute {
   endpoint: HealthEndpoint;
 }
 
+export function isGameId(value: string): boolean {
+  return /^[1-9]\d{0,31}$/.test(value);
+}
+
 function id(value: string) {
-  if (!/^[1-9]\d{0,31}$/.test(value)) throw new Error('Invalid game identifier');
+  if (!isGameId(value)) throw new Error('Invalid game identifier');
   return value;
 }
 function route(

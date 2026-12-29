@@ -3,7 +3,7 @@ import { object, text } from '@ba/shared';
 import { canDownloadReplay } from '../replays/archive';
 import { gameChecks as valid } from './game-api';
 import { statisticChecks as stats } from './statistics';
-import { gameRoutes as routes, type GameRoute } from './game-routes';
+import { gameRoutes as routes, isGameId, type GameRoute } from './game-routes';
 import { parsePlayerPage } from './player-page';
 import { parseMatchPage, validateMatchInfo } from './match-page';
 
@@ -86,7 +86,7 @@ export function extendedProbes(user: unknown, summary: unknown, now: number): Pr
   ];
   for (const type of ['market', 'steam'] as const) {
     const id = text(object(user)[type + 'Id']);
-    if (!/^[1-9]\d{0,31}$/.test(id)) continue;
+    if (!isGameId(id)) continue;
     if (type === 'market') probes.push(game(routes.personal(id), valid.personal));
     probes.push(game(routes.alternate(type, id), valid.alternate(type, id)));
   }

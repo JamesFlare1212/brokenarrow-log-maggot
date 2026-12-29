@@ -2,6 +2,7 @@ import type { Match, MatchTimelineResult, PlayerProfile } from '@ba/contracts';
 import {
   array,
   awaitingMatchReport,
+  errorMessage,
   object,
   text,
   normalizeMatch,
@@ -20,7 +21,8 @@ import type { Database } from '../storage/database';
 import type { BatraceClient } from '../network/client';
 import { TraceService } from './traces';
 import { GameApi } from '../network/game-api';
-import { gameRoutes } from '../network/game-routes';
+import { gameRoutes, isGameId } from '../network/game-routes';
+import { hasMatchRoster } from '../network/match-page';
 import { ReplayTimelineService } from '../replays/timeline';
 import type { Analyzer } from './analyzer';
 export class TrackerService {
@@ -91,7 +93,7 @@ export class TrackerService {
     return this.withReplaySupply(this.withCachedVersion(match), this.supplySource(match)?.value);
   }
   private withCachedVersion(match: Match): Match {
-    if (!match.fid || !/^[1-9]\d{0,31}$/.test(match.fid)) return match;
+    if (!match.fid || !isGameId(match.fid)) return match;
     const version = replayVersion(
       this.db.cache(gameRoutes.replay(match.fid).key, true)?.value,
       match.fid,
@@ -101,7 +103,7 @@ export class TrackerService {
   private supplySource(match: Match) {
     if (
       !match.fid ||
-      !/^[1-9]\d{0,31}$/.test(match.fid) ||
+      !isGameId(match.fid) ||
       !match.players.some((p) => p.supplyProvided == null || p.supplyFromAllies == null)
     )
       return undefined;
@@ -153,7 +155,7 @@ export class TrackerService {
       if (!force && previous)
         return {
           ...this.withAwards(this.withCachedSupply(previous)),
-          warning: error instanceof Error ? error.message : String(error),
+          warning: errorMessage(error),
         };
       throw error;
     }
@@ -161,12 +163,7 @@ export class TrackerService {
       data = object(raw.matchInfo);
     if (!raw.matchInfo || data.Data == null)
       throw new Error('Match not found or incomplete match response');
-    if (
-      typeof data.Data === 'string'
-        ? !/\d+\s*=/.test(data.Data)
-        : Object.keys(object(data.Data)).length === 0
-    )
-      throw new Error('Match has no valid roster');
+    if (!hasMatchRoster(data.Data)) throw new Error('Match has no valid roster');
     const active = this.db.state<string | null>('activeAccountId', null);
     const owner =
       previous?.localPlayerId ??
@@ -289,9 +286,7 @@ export class TrackerService {
         profile.recentMatches.find((m) => m.mode === 'ranked' && m.eloAfter !== null)?.eloAfter ??
         null;
       if (results[0].value.stale) profile.recentError = 'Recent matches are cached';
-    } else
-      profile.recentError =
-        results[0].reason instanceof Error ? results[0].reason.message : String(results[0].reason);
+    } else profile.recentError = errorMessage(results[0].reason);
     if (results[1].status === 'fulfilled') {
       profile.info = this.analyzer.mini(results[1].value);
       if (results[1].value.official && profile.info.elo !== null)
