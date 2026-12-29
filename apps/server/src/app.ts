@@ -7,6 +7,7 @@ import type {
   DeckSwitchAlert,
   Match,
   MigrationStatus,
+  PublicConfig,
   RpcMethod,
   RpcInputs,
   RpcOutputs,
@@ -21,7 +22,7 @@ import {
   UPDATE_RELEASES_URL,
   hasAnalyticsChoice,
 } from '@ba/contracts';
-import { array, object, text, number, errorMessage, MAP_NAMES } from '@ba/shared';
+import { array, object, text, number, emptyMatch, errorMessage, MAP_NAMES } from '@ba/shared';
 import { Database } from './storage/database';
 import { migrateLegacy } from './storage/migrate';
 import { BatraceClient, OfflineCacheMiss } from './network/client';
@@ -74,8 +75,7 @@ export class Application {
   private banPending: Promise<Ban[]> | null = null;
   private autoKey = '';
   private restoredSession = '';
-  private disposed = false;
-  private closing = false;
+  private phase: 'active' | 'closing' | 'closed' = 'active';
   private stopTask: Promise<void> | null = null;
   private tasks = new Set<Promise<unknown>>();
   private lifetime = new AbortController();
@@ -86,7 +86,7 @@ export class Application {
     warnings: [],
     backupDir: null,
   };
-  private handlers: Handlers;
+  private readonly handlers: Handlers;
   private analytics: AnalyticsService;
   private analyticsRecordingActive = false;
   private replayMove: Promise<RpcOutputs['replays.move']> | null = null;
@@ -107,7 +107,7 @@ export class Application {
       pendingUpdates: {
         load: () => this.db.state('analytics:pendingUpdate', null),
         save: (value) => {
-          if (!this.disposed) this.db.setState('analytics:pendingUpdate', value);
+          if (this.phase !== 'closed') this.db.setState('analytics:pendingUpdate', value);
         },
       },
       sampleRuntime: platform.analytics?.sampleRuntime,
@@ -215,8 +215,7 @@ export class Application {
               }
             : {}),
         });
-        this.analytics.configure(next.analyticsEnabled && hasAnalyticsChoice(next), next.lang);
-        if (platform.updates) this.analytics.observeUpdate(platform.updates.status());
+        this.configureAnalytics(next);
         this.event({ type: 'config', config: next });
         if (next.matchSyncEnabled !== before.matchSyncEnabled) this.pendingReports?.refresh();
         if (before.logDir !== next.logDir) {
@@ -370,6 +369,13 @@ export class Application {
       },
     };
   }
+  private configureAnalytics(config: PublicConfig): void {
+    this.analytics.configure(config.analyticsEnabled && hasAnalyticsChoice(config), config.lang);
+    if (this.platform.updates) this.analytics.observeUpdate(this.platform.updates.status());
+  }
+  private readonly backgroundError = (cause: unknown) => {
+    this.event({ type: 'error', message: errorMessage(cause) }, cause);
+  };
   private get recordings() {
     return isRecordingRetired(this.platform.version) ? undefined : this.platform.recordings;
   }
@@ -427,58 +433,38 @@ export class Application {
   }
   private startRecording(match: Match, test = false) {
     return this.changeRecording(async (recorder) => {
-      if (!this.closing) await recorder.start(match, this.db.config(), test);
+      if (this.phase === 'active') await recorder.start(match, this.db.config(), test);
     });
   }
   private blankTestMatch(): Match {
     return {
-      id: 'test:' + randomUUID(),
-      fid: null,
+      ...emptyMatch('test:' + randomUUID()),
       sessionId: randomUUID(),
-      mapId: null,
       map: 'Recording test',
-      scenario: '',
       startedAt: Date.now(),
-      endedAt: null,
-      durationSec: null,
-      durationSource: null,
-      localDeck: '',
-      points: null,
-      players: [],
-      mode: 'unknown',
-      winnerTeamId: null,
-      localPlayerId: null,
-      localPersona: '',
-      outcome: 'unknown',
-      eloBefore: null,
-      eloAfter: null,
-      restarted: false,
-      source: 'log',
       updatedAt: Date.now(),
     };
   }
   event(event: EventInput, cause?: unknown): void {
-    if (!this.disposed && !this.closing) {
-      if (event.type === 'matches') this.pendingReports?.refresh();
-      if (event.type === 'recording') {
-        const active = event.recording.phase === 'recording';
-        if (active !== this.analyticsRecordingActive)
-          this.analytics.feature('replays', active ? 'start' : 'stop');
-        this.analyticsRecordingActive = active;
-      }
-      if (event.type === 'updates') this.analytics.observeUpdate(event.updates);
-      if (event.type === 'error') this.analytics.error('background', cause ?? new Error());
-      if (event.type === 'watcher' && event.watcher.error)
-        this.analytics.error('watcher', new Error());
-      if (event.type === 'recording' && event.recording.error)
-        this.analytics.error('recording', new Error());
+    if (this.phase !== 'active') return;
+    if (event.type === 'matches') this.pendingReports?.refresh();
+    if (event.type === 'recording') {
+      const active = event.recording.phase === 'recording';
+      if (active !== this.analyticsRecordingActive)
+        this.analytics.feature('replays', active ? 'start' : 'stop');
+      this.analyticsRecordingActive = active;
+      if (event.recording.error) this.analytics.error('recording', new Error());
     }
-    if (!this.disposed && !this.closing)
+    if (event.type === 'updates') this.analytics.observeUpdate(event.updates);
+    if (event.type === 'error') this.analytics.error('background', cause ?? new Error());
+    if (event.type === 'watcher' && event.watcher.error)
+      this.analytics.error('watcher', new Error());
+    if (this.phase === 'active')
       this.broadcast({ ...event, revision: ++this.revision } as AppEvent);
   }
   reportError(source: ErrorSource, error: unknown): void {
     try {
-      if (source === 'startup' && !this.disposed && !this.closing) {
+      if (source === 'startup' && this.phase === 'active') {
         const config = this.db.config();
         this.analytics.configure(
           config.analyticsEnabled && hasAnalyticsChoice(config),
@@ -493,10 +479,8 @@ export class Application {
   }
   private fire(task: Promise<unknown>): void {
     this.tasks.add(task);
-    void task.then(
-      () => this.tasks.delete(task),
-      () => this.tasks.delete(task),
-    );
+    const remove = () => this.tasks.delete(task);
+    void task.then(remove, remove);
   }
   snapshot(): Bootstrap {
     const session = this.parser.snapshot();
@@ -519,11 +503,9 @@ export class Application {
     };
   }
   async invoke<K extends RpcMethod>(method: K, input: unknown): Promise<RpcOutputs[K]> {
-    if (this.disposed || this.closing) throw new Error('Application closed');
-    const parsed = rpcSchemas[method].parse(input) as RpcInputs[K],
-      handler = this.handlers[method] as (
-        input: RpcInputs[K],
-      ) => RpcOutputs[K] | Promise<RpcOutputs[K]>;
+    if (this.phase !== 'active') throw new Error('Application closed');
+    const parsed = rpcSchemas[method].parse(input) as RpcInputs[K];
+    const handler = this.handlers[method];
     const completed = this.analytics.beginOperation(method);
     const task = Promise.resolve().then(() => handler(parsed));
     this.tasks.add(task);
@@ -566,15 +548,14 @@ export class Application {
               };
         this.db.setState('analytics:appVersion', observed);
         this.analytics.observeAppVersion(observed, () => {
-          if (!this.disposed)
+          if (this.phase !== 'closed')
             this.db.setState('analytics:appVersion', { ...observed, reported: true });
         });
       } catch {}
     }
     const config = this.db.config();
     if (config.replayEnabled && !this.recordings) this.db.updateConfig({ replayEnabled: false });
-    this.analytics.configure(config.analyticsEnabled && hasAnalyticsChoice(config), config.lang);
-    if (this.platform.updates) this.analytics.observeUpdate(this.platform.updates.status());
+    this.configureAnalytics(config);
     for (const row of this.db.sql.prepare('SELECT id,name FROM map_names').all())
       MAP_NAMES[Number(row.id)] ??= String(row.name);
     this.watcher.start(this.db.config().logDir);
@@ -611,14 +592,10 @@ export class Application {
     this.analytics.performance('service_startup', performance.now() - startedAt);
   }
   private scanArchive(dir: string): void {
-    this.fire(
-      this.archive
-        .scan(dir)
-        .catch((error) => this.event({ type: 'error', message: errorMessage(error) }, error)),
-    );
+    this.fire(this.archive.scan(dir).catch(this.backgroundError));
   }
   private onLog(event: LogEvent): void {
-    if (this.disposed || this.closing) return;
+    if (this.phase !== 'active') return;
     if (event.type === 'started' || event.type === 'ended') {
       this.queryIds.delete('current');
       this.autoKey = '';
@@ -642,9 +619,7 @@ export class Application {
       }
       const recordings = this.recordings;
       if (recordings && recordings.status().phase !== 'stopping')
-        void this.changeRecording((r) => r.abort()).catch((e) =>
-          this.event({ type: 'error', message: errorMessage(e) }, e),
-        );
+        void this.changeRecording((r) => r.abort()).catch(this.backgroundError);
     }
     if (event.type === 'started' && !event.recovering) {
       this.analytics.matchStarted(event.match.sessionId);
@@ -655,34 +630,28 @@ export class Application {
           .then((revision) => {
             if (
               !revision ||
-              this.disposed ||
-              this.closing ||
+              this.phase !== 'active' ||
               this.decks.currentPackageRevision() !== revision
             )
               return;
             if (this.deckAlert?.packageRevision !== revision) this.deckAlert = null;
             this.event({ type: 'decks', alert: this.deckAlert });
           })
-          .catch((e) => this.event({ type: 'error', message: errorMessage(e) }, e)),
+          .catch(this.backgroundError),
       );
-      if (config.replayEnabled)
-        void this.startRecording(event.match).catch((e) =>
-          this.event({ type: 'error', message: errorMessage(e) }, e),
-        );
+      if (config.replayEnabled) void this.startRecording(event.match).catch(this.backgroundError);
     }
     if (event.type === 'ended' || event.type === 'metadata') {
       if (event.recovering) this.db.observe(event.match.players, 0);
       this.db.saveMatch(event.match, !event.recovering);
       this.event({ type: 'matches' });
       if (event.type === 'ended' && !event.recovering) {
-        void this.changeRecording((r) => r.stop(event.match)).catch((e) =>
-          this.event({ type: 'error', message: errorMessage(e) }, e),
-        );
+        void this.changeRecording((r) => r.stop(event.match)).catch(this.backgroundError);
       }
     }
   }
   private flushSession(session: Session): void {
-    if (this.disposed || this.closing) return;
+    if (this.phase !== 'active') return;
     const players = session.current?.players ?? session.lobbyPlayers;
     const live = !!this.watcher.status().live;
     this.db.observe(players, live ? Date.now() : 0);
@@ -705,12 +674,10 @@ export class Application {
       this.restoredSession = session.current.sessionId;
       const recordings = this.recordings;
       if (this.db.config().replayEnabled && recordings?.status().phase === 'idle')
-        void this.startRecording(session.current).catch((e) =>
-          this.event({ type: 'error', message: errorMessage(e) }, e),
-        );
+        void this.startRecording(session.current).catch(this.backgroundError);
     }
     const isCurrentSession = () => {
-      if (this.disposed || this.closing) return false;
+      if (this.phase !== 'active') return false;
       const current = this.parser.snapshot();
       return (
         current.generation === session.generation &&
@@ -731,7 +698,7 @@ export class Application {
             this.event({ type: 'decks', alert });
           }
         })
-        .catch((e) => this.event({ type: 'error', message: errorMessage(e) }, e)),
+        .catch(this.backgroundError),
     );
     const key =
       session.generation +
@@ -750,9 +717,7 @@ export class Application {
       key !== this.autoKey
     ) {
       this.autoKey = key;
-      void this.query({ context: 'current', requestId: randomUUID() }).catch((e) =>
-        this.event({ type: 'error', message: errorMessage(e) }, e),
-      );
+      void this.query({ context: 'current', requestId: randomUUID() }).catch(this.backgroundError);
     }
   }
   private async query(input: RpcInputs['session.query']): Promise<RpcOutputs['session.query']> {
@@ -861,7 +826,7 @@ export class Application {
     return this.banPending;
   }
   private async syncBackground(): Promise<void> {
-    if (this.syncPending || this.disposed || this.closing) return;
+    if (this.syncPending || this.phase !== 'active') return;
     this.syncPending = true;
     try {
       if (this.db.config().banPollEnabled) {
@@ -870,7 +835,7 @@ export class Application {
         } catch (error) {
           this.event({ type: 'error', message: `Ban sync: ${errorMessage(error)}` }, error);
         }
-        if (!this.closing) {
+        if (this.phase === 'active') {
           try {
             await this.tracker.traces.query({ sync: true });
           } catch (error) {
@@ -878,7 +843,7 @@ export class Application {
           }
         }
       }
-      if (!this.closing && this.db.config().matchSyncEnabled) {
+      if (this.phase === 'active' && this.db.config().matchSyncEnabled) {
         try {
           await this.tracker.sync();
           this.event({ type: 'matches' });
@@ -896,13 +861,10 @@ export class Application {
     return health;
   }
   async stop(): Promise<void> {
-    if (this.stopTask) return this.stopTask;
-    this.stopTask = this.stopInternal();
-    return this.stopTask;
+    return (this.stopTask ??= this.stopInternal());
   }
   private async stopInternal(): Promise<void> {
-    if (this.disposed) return;
-    this.closing = true;
+    this.phase = 'closing';
     this.pendingReports?.stop();
     const failures: unknown[] = [];
     if (this.playback) await this.playback.close().catch((error) => failures.push(error));
@@ -928,7 +890,7 @@ export class Application {
     ]);
     for (const result of results.slice(0, 2))
       if (result.status === 'rejected') failures.push(result.reason);
-    this.disposed = true;
+    this.phase = 'closed';
     try {
       this.db.close();
     } catch (error) {
