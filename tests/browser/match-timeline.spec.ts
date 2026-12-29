@@ -1,17 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { setFixtureConfig } from './fixture-config';
 
 async function prepare(page: Page, locale: 'zh' | 'en' = 'zh') {
-  await page.route('**/__fixtures/rpc', async (route) => {
-    if (route.request().postDataJSON().method !== 'app.bootstrap') return route.continue();
-    const response = await route.fetch();
-    const body = await response.json();
-    Object.assign(body.value.config, {
-      lang: locale,
-      sidebarCollapsed: true,
-      analyticsEnabled: false,
-      analyticsChoiceSaved: true,
-    });
-    await route.fulfill({ response, json: body });
+  await setFixtureConfig(page, {
+    lang: locale,
+    sidebarCollapsed: true,
+    analyticsEnabled: false,
+    analyticsChoiceSaved: true,
   });
 }
 

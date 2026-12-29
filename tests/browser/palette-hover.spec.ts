@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { setFixtureConfig } from './fixture-config';
 
 type Region = { x: number; y: number; width: number; height: number };
 type PaintWindow = Window & { palettePointerEntry?: number; palettePointerExit?: number };
@@ -93,18 +94,12 @@ for (const dpr of [1, 1.5]) {
           const rendererErrors: string[] = [];
           page.on('pageerror', (error) => rendererErrors.push(error.message));
           await page.clock.install();
-          await page.route('**/__fixtures/rpc', async (route) => {
-            if (route.request().postDataJSON().method !== 'app.bootstrap') return route.continue();
-            const response = await route.fetch();
-            const body = await response.json();
-            Object.assign(body.value.config, {
-              lang: 'en',
-              themeMode: mode,
-              lightTheme: 'dark',
-              darkTheme: 'dark',
-              glassOpacity: opacity,
-            });
-            await route.fulfill({ response, json: body });
+          await setFixtureConfig(page, {
+            lang: 'en',
+            themeMode: mode,
+            lightTheme: 'dark',
+            darkTheme: 'dark',
+            glassOpacity: opacity,
           });
           await page.goto('/#settings/appearance');
           const grid = page.locator('.appearance-theme-grid');

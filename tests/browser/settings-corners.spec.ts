@@ -1,14 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectSettingsContentEdge, expectSettingsFrame } from './corner-geometry';
+import { setFixtureConfig } from './fixture-config';
 
 async function checkNavigationFrame(page: Page) {
-  await page.route('**/__fixtures/rpc', async (route) => {
-    if (route.request().postDataJSON().method !== 'app.bootstrap') return route.continue();
-    const response = await route.fetch();
-    const json = await response.json();
-    json.value.config.lang = 'zh';
-    await route.fulfill({ response, json });
-  });
+  await setFixtureConfig(page, { lang: 'zh' });
   await page.goto('/#settings/navigation');
   const dialog = page.locator('.settings-page');
   await expectSettingsFrame(dialog, 768);

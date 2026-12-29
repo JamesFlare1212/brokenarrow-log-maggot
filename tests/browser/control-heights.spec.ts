@@ -1,21 +1,16 @@
 import { expect, test } from '@playwright/test';
 import { expectCorners } from './corner-geometry';
 import { recordingsRetired } from './recording-lifecycle';
+import { setFixtureConfig } from './fixture-config';
 
 for (const touch of [false, true]) {
   test.describe(touch ? 'touch control scale' : 'desktop control scale', () => {
     test.use({ hasTouch: touch, viewport: { width: touch ? 390 : 1280, height: 850 } });
     test('page actions, view options and field frames use the same height', async ({ page }) => {
-      await page.route('**/__fixtures/rpc', async (route) => {
-        if (route.request().postDataJSON().method !== 'app.bootstrap') return route.continue();
-        const response = await route.fetch();
-        const body = await response.json();
-        Object.assign(body.value.config, {
-          lang: touch ? 'en' : 'zh',
-          analyticsChoiceSaved: true,
-          sidebarCollapsed: true,
-        });
-        await route.fulfill({ response, json: body });
+      await setFixtureConfig(page, {
+        lang: touch ? 'en' : 'zh',
+        analyticsChoiceSaved: true,
+        sidebarCollapsed: true,
       });
       const actions = touch ? 44 : 36;
       const cases: Array<[string, string, number]> = [

@@ -1,20 +1,15 @@
 import { expect, test } from '@playwright/test';
 import { expectCorners, expectSettingsContentEdge } from './corner-geometry';
 import { recordingsRetired } from './recording-lifecycle';
+import { setFixtureConfig } from './fixture-config';
 
 for (const width of [1024, 390]) {
   test(`content panels share a continuous contour at ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 850 });
-    await page.route('**/__fixtures/rpc', async (route) => {
-      if (route.request().postDataJSON().method !== 'app.bootstrap') return route.continue();
-      const response = await route.fetch();
-      const body = await response.json();
-      Object.assign(body.value.config, {
-        lang: 'zh',
-        themeMode: 'dark',
-        analyticsChoiceSaved: true,
-      });
-      await route.fulfill({ response, json: body });
+    await setFixtureConfig(page, {
+      lang: 'zh',
+      themeMode: 'dark',
+      analyticsChoiceSaved: true,
     });
     for (const [name, route, selector, count] of [
       ['recording', 'settings/recording', '.recording-settings > section > [data-slot=card]', 4],

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { setFixtureConfig } from './fixture-config';
 
 test('the chosen interval, peak and selected player survive a narrow viewport and keyboard movement', async ({
   page,
@@ -382,13 +383,7 @@ test.describe('touch interaction and sticky time labels', () => {
   test('clips only complete tick labels and shows exactly one selected heat cell', async ({
     page,
   }) => {
-    await page.route('**/__fixtures/rpc', async (route) => {
-      if (route.request().postDataJSON().method !== 'app.bootstrap') return route.continue();
-      const response = await route.fetch();
-      const json = await response.json();
-      Object.assign(json.value.config, { lang: 'en', themeMode: 'dark' });
-      await route.fulfill({ response, json });
-    });
+    await setFixtureConfig(page, { lang: 'en', themeMode: 'dark' });
     await page.goto('/#archive/match/10006836/timeline');
     await page.getByTestId('view-map').tap();
     const grid = page.getByTestId('time-grid');

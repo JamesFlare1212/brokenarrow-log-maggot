@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { setFixtureConfig } from './fixture-config';
 
 test('the player disclosure fills its cell without capturing awards or stats', async ({ page }) => {
   await page.goto('/#archive/match/9484902');
@@ -111,13 +112,7 @@ for (const themeMode of ['light', 'dark'] as const) {
   test(`the hovered player cell uses the same row fill as its stats (${themeMode})`, async ({
     page,
   }) => {
-    await page.route('**/__fixtures/rpc', async (route) => {
-      if (route.request().postDataJSON().method !== 'app.bootstrap') return route.continue();
-      const response = await route.fetch();
-      const body = await response.json();
-      Object.assign(body.value.config, { themeMode, analyticsChoiceSaved: true });
-      await route.fulfill({ response, json: body });
-    });
+    await setFixtureConfig(page, { themeMode, analyticsChoiceSaved: true });
     await page.goto('/#archive/match/9484902');
     await expect(page.locator('html')).toHaveAttribute('data-mode', themeMode);
     for (const name of ['bennet', 'JamesFlare']) {

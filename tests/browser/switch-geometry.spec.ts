@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
+import { setFixtureConfig } from './fixture-config';
 
 const fixturePath = fileURLToPath(new URL('./switch-fixture.tsx', import.meta.url)).replaceAll(
   '\\',
@@ -43,18 +44,12 @@ for (const scale of [1, 1.25, 1.5, 2]) {
       });
       const page = await browser.newPage({ viewport: null, baseURL });
       try {
-        await page.route('**/__fixtures/rpc', async (route) => {
-          if (route.request().postDataJSON().method !== 'app.bootstrap') return route.continue();
-          const response = await route.fetch();
-          const body = await response.json();
-          Object.assign(body.value.config, {
-            themeMode: mode,
-            lightTheme: 'dark',
-            darkTheme: 'dark',
-            analyticsEnabled: false,
-            analyticsChoiceSaved: true,
-          });
-          await route.fulfill({ response, json: body });
+        await setFixtureConfig(page, {
+          themeMode: mode,
+          lightTheme: 'dark',
+          darkTheme: 'dark',
+          analyticsEnabled: false,
+          analyticsChoiceSaved: true,
         });
         await page.goto('/');
         await expect(page.locator('[data-ready=true]')).toBeVisible();

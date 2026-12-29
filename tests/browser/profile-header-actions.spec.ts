@@ -1,6 +1,7 @@
 import { expect, test, type Route } from '@playwright/test';
 import { BATRACE_ORIGIN } from '@ba/contracts';
 import { openRecordedProfile } from './recorded-matches';
+import { setFixtureConfig } from './fixture-config';
 
 for (const [lang, width] of [
   ['zh', 1200],
@@ -11,16 +12,10 @@ for (const [lang, width] of [
     context,
   }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    await page.route('**/__fixtures/rpc', async (route) => {
-      if (route.request().postDataJSON().method !== 'app.bootstrap') return route.continue();
-      const response = await route.fetch();
-      const body = await response.json();
-      Object.assign(body.value.config, {
-        lang,
-        analyticsChoiceSaved: true,
-        sidebarCollapsed: true,
-      });
-      await route.fulfill({ response, json: body });
+    await setFixtureConfig(page, {
+      lang,
+      analyticsChoiceSaved: true,
+      sidebarCollapsed: true,
     });
     let pausePlot!: (route: Route) => void;
     const blockedPlot = new Promise<Route>((resolve) => (pausePlot = resolve));

@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
+import { setFixtureConfig } from './fixture-config';
 
 const fixturePath = fileURLToPath(new URL('./submenu-fixture.tsx', import.meta.url)).replaceAll(
   '\\',
@@ -21,18 +22,12 @@ async function expectPaintedItem(item: Locator) {
 }
 
 async function mount(page: Page, mode: 'light' | 'dark', opacity: number) {
-  await page.route('**/__fixtures/rpc', async (route) => {
-    if (route.request().postDataJSON().method !== 'app.bootstrap') return route.continue();
-    const response = await route.fetch();
-    const body = await response.json();
-    Object.assign(body.value.config, {
-      lang: 'en',
-      themeMode: mode,
-      lightTheme: 'dark',
-      darkTheme: 'dark',
-      glassOpacity: opacity,
-    });
-    await route.fulfill({ response, json: body });
+  await setFixtureConfig(page, {
+    lang: 'en',
+    themeMode: mode,
+    lightTheme: 'dark',
+    darkTheme: 'dark',
+    glassOpacity: opacity,
   });
   await page.goto('/');
   await expect(page.locator('[data-ready=true]')).toBeVisible();
