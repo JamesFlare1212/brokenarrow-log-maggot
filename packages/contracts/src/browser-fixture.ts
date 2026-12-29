@@ -1,4 +1,4 @@
-import type { PublicConfig } from './models';
+import type { PublicConfig } from './config';
 import { rpcSchemas, type RpcMethod } from './rpc';
 
 const methods = new Set<RpcMethod>([

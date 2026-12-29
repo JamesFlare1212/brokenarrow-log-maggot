@@ -1,4 +1,4 @@
-import type { RecordingQuality } from './recording';
+import type { PublicConfig } from './config';
 
 export type Id = string;
 export type Metric = number | null;
@@ -6,10 +6,6 @@ export type TeamId = 0 | 1 | 100 | null;
 export type Outcome = 'win' | 'loss' | 'spectator' | 'unknown';
 export type Mode = 'ranked' | 'custom' | 'pve' | 'unknown';
 export type Locale = 'zh' | 'en';
-export type Theme = 'dark' | 'light' | 'cyan' | 'orange' | 'violet' | 'forest' | 'ocean';
-export type ThemeMode = 'system' | 'light' | 'dark';
-export type ColorScheme = Exclude<Theme, 'light'>;
-export type Panel = 'current' | 'radar' | 'players' | 'archive' | 'replays' | 'decks' | 'bans';
 export interface Player {
   id: Id;
   name: string;
@@ -316,38 +312,6 @@ export interface MigrationStatus {
   imported: Record<string, number>;
   warnings: string[];
   backupDir: string | null;
-}
-export interface PublicConfig {
-  analyticsEnabled: boolean;
-  analyticsChoiceSaved: boolean;
-  logDir: string;
-  decksDir: string;
-  autoQueryCurrentMatch: boolean;
-  banPollEnabled: boolean;
-  matchSyncEnabled: boolean;
-  banCardVisible: boolean;
-  multiAccountBond: boolean;
-  theme: Theme;
-  themeMode: ThemeMode;
-  lightTheme?: ColorScheme;
-  darkTheme?: ColorScheme;
-  eloColorScheme: 'green-up' | 'red-up';
-  teamColorScheme: 'relative' | 'fixed';
-  glassOpacity: number;
-  sidebarCollapsed: boolean;
-  sidebarWidth: number;
-  lang: Locale;
-  panelOrder: Panel[];
-  hiddenPanels: Panel[];
-  collapsedPanels: Panel[];
-  replayEnabled: boolean;
-  replayDisplayId: string;
-  replayQuality: RecordingQuality;
-  replayFps: number;
-  replayQualityScore: number;
-  replayAudio: 'default' | 'off';
-  replayMicrophone: boolean;
-  replaySaveDir: string;
 }
 export interface Bootstrap {
   updates: import('./updates').UpdateState;
