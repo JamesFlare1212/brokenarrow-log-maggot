@@ -89,7 +89,6 @@ export function UpdateButton({ inline = false }: { inline?: boolean }) {
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
-        size="workspace"
         variant={available ? 'notification' : 'default'}
         tooltip={`${detail} · v${update.currentVersion}`}
         aria-label={label}
@@ -100,10 +99,10 @@ export function UpdateButton({ inline = false }: { inline?: boolean }) {
         {icon}
         <span>{label}</span>
       </SidebarMenuButton>
-      {available && <SidebarMenuBadge variant="dot" aria-hidden="true" />}
+      {available && <SidebarMenuBadge aria-hidden="true" />}
       {update.status === 'downloading' && (
         <Progress
-          className="mt-2 group-data-[collapsible=icon]:hidden"
+          className="mt-2"
           value={update.downloadPercent}
           aria-label={t('updateProgress')}
         />

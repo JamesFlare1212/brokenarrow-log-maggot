@@ -232,7 +232,6 @@ export function App() {
         </SidebarFooter>
       </Sidebar>
       <SidebarInset
-        flush
         className="workspace flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden @container/workspace"
         aria-label={title}
       >

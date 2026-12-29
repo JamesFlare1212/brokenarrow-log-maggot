@@ -24,7 +24,6 @@ type Drag = {
   startX: number;
   startWidth: number;
   width: number;
-  direction: number;
   element: HTMLElement;
 };
 
@@ -56,7 +55,7 @@ export function SidebarProvider({
   const [storedWidth, setStoredWidth] = useState<number>(SIDEBAR_WIDTH_LIMITS.default);
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
   const [preview, setPreview] = useState<number | null>(null);
-  const [resizing, setResizing] = useState(false);
+  const resizing = preview !== null;
   const preferredWidth = widthProp ?? storedWidth;
   const maximum = maximumSidebarWidth(viewportWidth);
   const width = clampSidebarWidth(preview ?? preferredWidth, maximum);
@@ -68,14 +67,11 @@ export function SidebarProvider({
     const active = drag.current;
     if (!active) return;
     const next = clampSidebarWidth(
-      clientX === undefined
-        ? active.width
-        : active.startWidth + (clientX - active.startX) * active.direction,
+      clientX === undefined ? active.width : active.startWidth + (clientX - active.startX),
       latest.current.maximum,
     );
     drag.current = null;
     setPreview(null);
-    setResizing(false);
     if (active.element.hasPointerCapture?.(active.pointerId))
       active.element.releasePointerCapture(active.pointerId);
     if (commit && next !== active.startWidth) {
@@ -97,18 +93,16 @@ export function SidebarProvider({
       startX: event.clientX,
       startWidth: initial,
       width: initial,
-      direction: element.closest('[data-side]')?.getAttribute('data-side') === 'right' ? -1 : 1,
       element,
     };
     setPreview(initial);
-    setResizing(true);
   }, []);
 
   const move = useCallback((event: PointerEvent<HTMLElement>) => {
     const active = drag.current;
     if (!active || active.pointerId !== event.pointerId) return;
     const next = clampSidebarWidth(
-      active.startWidth + (event.clientX - active.startX) * active.direction,
+      active.startWidth + (event.clientX - active.startX),
       latest.current.maximum,
     );
     active.width = next;
@@ -222,12 +216,10 @@ export function SidebarResizeHandle({ controls }: { controls?: string }) {
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey || resize.resizing) return;
-    const direction =
-      event.currentTarget.closest('[data-side]')?.getAttribute('data-side') === 'right' ? -1 : 1;
     const step = event.shiftKey ? 64 : 16;
     const next = {
-      ArrowLeft: resize.width - step * direction,
-      ArrowRight: resize.width + step * direction,
+      ArrowLeft: resize.width - step,
+      ArrowRight: resize.width + step,
       Home: SIDEBAR_WIDTH_LIMITS.min,
       End: resize.maximum,
       Enter: SIDEBAR_WIDTH_LIMITS.default,
@@ -253,8 +245,7 @@ export function SidebarResizeHandle({ controls }: { controls?: string }) {
         <TooltipTrigger
           render={
             <SidebarRail
-              render={<div ref={rail} role="separator" data-slot="sidebar-rail" />}
-              title={undefined}
+              ref={rail}
               tabIndex={0}
               aria-label={t('resizeSidebar')}
               aria-describedby={hint}
@@ -293,7 +284,7 @@ export function SidebarResizeHandle({ controls }: { controls?: string }) {
                 setTooltip(false);
                 resize.setWidth(SIDEBAR_WIDTH_LIMITS.default);
               }}
-              className="touch-none select-none outline-none [-webkit-app-region:no-drag] in-data-[side=left]:cursor-col-resize in-data-[side=right]:cursor-col-resize after:w-px after:bg-sidebar-border/60 hover:after:bg-sidebar-border focus-visible:after:w-0.5 focus-visible:after:bg-sidebar-ring data-[resizing=true]:after:w-0.5 data-[resizing=true]:after:bg-sidebar-foreground/25"
+              className="touch-none select-none outline-none [-webkit-app-region:no-drag] in-data-[side=left]:cursor-col-resize after:w-px after:bg-sidebar-border/60 hover:after:bg-sidebar-border focus-visible:after:w-0.5 focus-visible:after:bg-sidebar-ring data-[resizing=true]:after:w-0.5 data-[resizing=true]:after:bg-sidebar-foreground/25"
             />
           }
         />
