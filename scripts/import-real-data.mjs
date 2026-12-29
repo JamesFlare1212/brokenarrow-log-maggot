@@ -188,6 +188,30 @@ if (
   (!Number.isInteger(archivedLogs) || archivedLogs < 0 || archivedLogs > preserved.logs.length)
 )
   throw new Error('Cannot identify the original offline archive log prefix');
+
+function matchCollector(name) {
+  const matches = new Map();
+  const parser = new LogParser((event) => {
+    if (event.type === 'ended' || event.type === 'metadata')
+      matches.set(event.match.sessionId, event.match);
+  });
+  parser.reset(name);
+  return {
+    feed: (lines) => parser.feed(lines, true),
+    finish() {
+      const { current } = parser.snapshot();
+      if (current) matches.set(current.sessionId, current);
+      return matches;
+    },
+  };
+}
+
+function comparableMatches(matches) {
+  return JSON.stringify(
+    [...matches.values()].map(({ id: _id, sessionId: _session, ...match }) => sanitize(match)),
+  );
+}
+
 const filesMetadata = [];
 const fids = new Set();
 const newFids = new Set();
@@ -200,19 +224,13 @@ for (const path of await files(logDirectory)) {
   const sourceHash = createHash('sha256');
   const decoder = new StringDecoder('utf8');
   const events = [];
-  const originalMatches = new Map();
-  const collect = (matches) => (event) => {
-    if (event.type === 'ended' || event.type === 'metadata')
-      matches.set(event.match.sessionId, event.match);
-  };
-  const parser = new LogParser(collect(originalMatches));
-  parser.reset(name);
+  const original = matchCollector(name);
   let pending = '';
   let timestamp = '';
   let emittedTimestamp = '';
   let lines = 0;
   const consume = (batch) => {
-    parser.feed(batch, true);
+    original.feed(batch);
     for (const raw of batch) {
       lines++;
       const line = raw.replace(/^\uFEFF/, '').replace(/\r$/, '');
@@ -238,17 +256,11 @@ for (const path of await files(logDirectory)) {
   }
   pending += decoder.end();
   if (pending) consume([pending]);
-  if (parser.snapshot().current)
-    originalMatches.set(parser.snapshot().current.sessionId, parser.snapshot().current);
-  const compactMatches = new Map();
-  const compact = new LogParser(collect(compactMatches));
-  compact.reset(name);
-  compact.feed(events, true);
-  if (compact.snapshot().current)
-    compactMatches.set(compact.snapshot().current.sessionId, compact.snapshot().current);
-  const semantic = (matches) =>
-    [...matches.values()].map(({ id: _id, sessionId: _session, ...match }) => sanitize(match));
-  if (JSON.stringify(semantic(originalMatches)) !== JSON.stringify(semantic(compactMatches)))
+  const originalMatches = original.finish();
+  const compact = matchCollector(name);
+  compact.feed(events);
+  const compactMatches = compact.finish();
+  if (comparableMatches(originalMatches) !== comparableMatches(compactMatches))
     throw new Error(`Event extraction changed parsed match facts in ${name}`);
   const content = events.length ? events.join('\n') + '\n' : '';
   data.logs.push({ path: name, content, modifiedAt: info.mtimeMs });
@@ -262,8 +274,8 @@ for (const path of await files(logDirectory)) {
     matchFactsSha256: hash(realMatchFacts(compactMatches.values())),
   });
   sessions += originalMatches.size;
+  const incremental = append && filesMetadata.length > archivedLogs;
   for (const match of originalMatches.values()) {
-    const incremental = append && filesMetadata.length > archivedLogs;
     if (incremental)
       for (const player of match.players)
         if (
