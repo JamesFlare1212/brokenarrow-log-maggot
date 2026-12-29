@@ -8,6 +8,7 @@ import type {
 } from '@ba/contracts';
 import { array, number, object, text } from '../values';
 import { normalizeMatch } from '../matches';
+import { awardCounts, type AwardCount } from './counts';
 import { TITLES } from './engine';
 import { summarizeTitleHistory, type TitleHistoryFixture } from './history';
 
@@ -135,6 +136,15 @@ export function matchScoreLabels(
   );
 }
 
+const evidenceKeys: Record<MatchScoreLabelId, Array<keyof MatchScoreLabelEvidence>> = {
+  destruction: ['destructionValue', 'killed'],
+  damage: ['damageDealt', 'damageReceived'],
+  dlRatio: ['destructionValue', 'lossValue', 'dlRatio'],
+  efficiency: ['investment', 'refunded', 'destructionValue', 'roi'],
+  objectives: ['objectivesCaptured'],
+  supply: ['supplyProvided'],
+};
+
 export function withScoreLabelEvidence(
   match: Match,
   labels: Record<string, MatchScoreLabel[]>,
@@ -183,20 +193,12 @@ export function withScoreLabelEvidence(
         objectivesCaptured: rawMetric('ObjectivesCaptured') ?? player?.objectivesCaptured ?? null,
         supplyProvided: rawMetric('SupplyPointsConsumedByAllies'),
       };
-      const keys: Record<MatchScoreLabelId, Array<keyof MatchScoreLabelEvidence>> = {
-        destruction: ['destructionValue', 'killed'],
-        damage: ['damageDealt', 'damageReceived'],
-        dlRatio: ['destructionValue', 'lossValue', 'dlRatio'],
-        efficiency: ['investment', 'refunded', 'destructionValue', 'roi'],
-        objectives: ['objectivesCaptured'],
-        supply: ['supplyProvided'],
-      };
       return [
         id,
         awards.map((award) => ({
           ...award,
           evidence: Object.fromEntries(
-            keys[award.id].map((key) => [key, facts[key] ?? award.evidence?.[key] ?? null]),
+            evidenceKeys[award.id].map((key) => [key, facts[key] ?? award.evidence?.[key] ?? null]),
           ),
         })),
       ];
@@ -204,31 +206,17 @@ export function withScoreLabelEvidence(
   );
 }
 
-const emptyCount = () => ({
-  candidates: 0,
-  awarded: 0,
-  matches: 0,
-  localCandidates: 0,
-  localAwarded: 0,
-});
-
 export function compareTitleMedals(history: TitleHistoryFixture, analyses: MedalHistoryFixture) {
   const titleReport = summarizeTitleHistory(history);
   const responseMap = new Map(analyses.responses.map((response) => [response.id, response.value]));
   if (responseMap.size !== analyses.responses.length)
     throw new Error('Medal history contains duplicate FIDs');
-  const medalCounts = Object.fromEntries(MEDAL_IDS.map((id) => [id, emptyCount()])) as Record<
-    ComparisonMedalId,
-    ReturnType<typeof emptyCount>
-  >;
-  const scoreLabelCounts = Object.fromEntries(
-    MEDAL_IDS.map((id) => [id, emptyCount()]),
-  ) as typeof medalCounts;
+  const historyEntries = new Map(history.matches.map((entry) => [entry.id, entry]));
+  const historyResponses = new Map(history.responses.map((response) => [response.id, response]));
+  const medalCounts = awardCounts(MEDAL_IDS);
+  const scoreLabelCounts = awardCounts(MEDAL_IDS);
   const titleIds = Object.keys(TITLES) as MatchTitleId[];
-  const titleCounts = Object.fromEntries(titleIds.map((id) => [id, emptyCount()])) as Record<
-    MatchTitleId,
-    ReturnType<typeof emptyCount>
-  >;
+  const titleCounts = awardCounts(titleIds);
   const overlaps = Object.fromEntries(
     titleIds.map((id) => [
       id,
@@ -253,9 +241,9 @@ export function compareTitleMedals(history: TitleHistoryFixture, analyses: Medal
         Object.keys(awards).some((id) => !medals[id])
       )
         return { id: match.id, status: 'incomplete' as const };
-      const entry = history.matches.find((entry) => entry.id === match.id)!;
+      const entry = historyEntries.get(match.id)!;
       const application = scoreLabelAwards(value, 1, MAX_SCORE_LABELS, 'match')!;
-      const rawMatch = history.responses.find((response) => response.id === match.id)!;
+      const rawMatch = historyResponses.get(match.id)!;
       const applicationMatch = normalizeMatch(rawMatch.value, {
         id: match.id,
         localId: entry.localPlayerId,
@@ -271,7 +259,7 @@ export function compareTitleMedals(history: TitleHistoryFixture, analyses: Medal
         if (medal.medals.length) medalPlayers++;
         if (labels.medals.length) scoreLabelPlayers++;
         const local = playerId === entry.localPlayerId;
-        for (const id of award.candidates as MatchTitleId[]) {
+        for (const id of award.candidates) {
           titleCounts[id].candidates++;
           if (local) titleCounts[id].localCandidates++;
           for (const tag of medal.candidates) overlaps[id][tag.id].candidates++;
@@ -282,23 +270,19 @@ export function compareTitleMedals(history: TitleHistoryFixture, analyses: Medal
           seenTitles.add(title.id);
           for (const tag of medal.medals) overlaps[title.id][tag.id].awarded++;
         }
-        for (const tag of medal.candidates) {
-          medalCounts[tag.id].candidates++;
-          if (local) medalCounts[tag.id].localCandidates++;
-        }
-        for (const tag of medal.medals) {
-          medalCounts[tag.id].awarded++;
-          if (local) medalCounts[tag.id].localAwarded++;
-          seenMedals.add(tag.id);
-        }
-        for (const label of labels.candidates) {
-          scoreLabelCounts[label.id].candidates++;
-          if (local) scoreLabelCounts[label.id].localCandidates++;
-        }
-        for (const label of labels.medals) {
-          scoreLabelCounts[label.id].awarded++;
-          if (local) scoreLabelCounts[label.id].localAwarded++;
-          seenScoreLabels.add(label.id);
+        for (const [group, counts, seen] of [
+          [medal, medalCounts, seenMedals],
+          [labels, scoreLabelCounts, seenScoreLabels],
+        ] as const) {
+          for (const { id } of group.candidates) {
+            counts[id].candidates++;
+            if (local) counts[id].localCandidates++;
+          }
+          for (const { id } of group.medals) {
+            counts[id].awarded++;
+            if (local) counts[id].localAwarded++;
+            seen.add(id);
+          }
         }
       }
       for (const id of seenTitles) titleCounts[id].matches++;
@@ -311,7 +295,7 @@ export function compareTitleMedals(history: TitleHistoryFixture, analyses: Medal
         scoreLabels: matchScoreLabels(applicationMatch, value, rawMatch.value),
       };
     });
-  const totals = (counts: Record<string, ReturnType<typeof emptyCount>>) => ({
+  const totals = (counts: Record<string, AwardCount>) => ({
     triggeredKinds: Object.values(counts).filter((c) => c.candidates > 0).length,
     candidates: Object.values(counts).reduce((sum, c) => sum + c.candidates, 0),
     awarded: Object.values(counts).reduce((sum, c) => sum + c.awarded, 0),

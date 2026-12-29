@@ -423,13 +423,10 @@ const isGone = (m: TitleMetrics): boolean =>
 const absenceOf = (m: TitleMetrics): number =>
   m.silent ? 1 : m.lastSpawnFrac != null ? 1 - m.lastSpawnFrac : 1;
 
-const livePool = (ms: TitleMetrics[]): TitleMetrics[] =>
-  ms.filter((x) => !x.gone && x.minutes >= 8);
-const poolFor = (ms: TitleMetrics[], s: Spec): TitleMetrics[] =>
-  (s.pool === 'all' ? ms : livePool(ms)).filter((x) => !s.filter || s.filter(x));
 function bestOf(pool: TitleMetrics[], s: Spec): TitleMetrics | null {
   let best: TitleMetrics | null = null;
   for (const m of pool) {
+    if (s.filter && !s.filter(m)) continue;
     const v = s.key(m);
     if (v == null || !Number.isFinite(v)) continue;
     if (!best || s.dir * (v - (s.key(best) as number)) > 0) best = m;
@@ -439,7 +436,7 @@ function bestOf(pool: TitleMetrics[], s: Spec): TitleMetrics | null {
 
 export interface TitleAward {
   titles: MatchTitle[];
-  candidates: string[];
+  candidates: MatchTitle['id'][];
   mvp: boolean;
   blame: boolean;
   gone: boolean;
@@ -487,7 +484,6 @@ export function awardTitles(
     net: Math.round(m.impact || 0),
   });
   const byImpact = [...ms].sort((a, b) => (b.impact || 0) - (a.impact || 0));
-  const rankOf = (m: TitleMetrics): number => byImpact.indexOf(m) + 1;
 
   for (const m of ms) {
     if (m.gone) {
@@ -502,7 +498,7 @@ export function awardTitles(
   if (W === 0 || W === 1) {
     const win = ms.filter((m) => m.team === W && !m.gone);
     const lose = ms.filter((m) => m.team !== W);
-    const best = [...win].sort((a, b) => (b.impact || 0) - (a.impact || 0))[0];
+    const best = byImpact.find((m) => m.team === W && !m.gone);
     if (best) {
       best.mvp = true;
       give(best, 'carry', freqOf('carry'), netParams(best));
@@ -512,20 +508,18 @@ export function awardTitles(
     if (loseGone.length) {
       for (const m of loseGone) m.blame = true;
     } else {
-      const worst = [...lose].sort((a, b) => (a.impact || 0) - (b.impact || 0))[0];
+      const worst = lose.sort((a, b) => (a.impact || 0) - (b.impact || 0))[0];
       if (worst) {
         worst.blame = true;
         give(worst, 'blame', freqOf('blame'), netParams(worst));
       }
     }
 
-    const loseBest = [...lose.filter((m) => !m.gone)].sort(
-      (a, b) => (b.impact || 0) - (a.impact || 0),
-    )[0];
-    if (loseBest && rankOf(loseBest) === 1)
-      give(loseBest, 'tryhard', freqOf('tryhard'), netParams(loseBest));
+    const leader = byImpact[0]!;
+    if (leader.team !== W && !leader.gone)
+      give(leader, 'tryhard', freqOf('tryhard'), netParams(leader));
 
-    const winWorst = [...win].sort((a, b) => (a.impact || 0) - (b.impact || 0))[0];
+    const winWorst = win.sort((a, b) => (a.impact || 0) - (b.impact || 0))[0];
     const lastLive = byImpact.filter((m) => !m.gone).pop();
     if (winWorst && winWorst !== best && (winWorst.impact || 0) < 0 && winWorst === lastLive) {
       give(winWorst, 'passenger', freqOf('passenger'), netParams(winWorst));
@@ -533,18 +527,18 @@ export function awardTitles(
   }
 
   for (const team of [0, 1]) {
-    const mates = ms.filter((m) => m.team === team);
-    const goneN = mates.filter((m) => m.gone).length;
+    const goneN = ms.filter((m) => m.team === team && m.gone).length;
     if (!goneN) continue;
-    const top = mates.filter((m) => !m.gone).sort((a, b) => (b.impact || 0) - (a.impact || 0))[0];
-    if (top && rankOf(top) <= 3) give(top, 'lonewolf', freqOf('lonewolf'), { n: goneN });
+    const top = byImpact.find((m, index) => index < 3 && m.team === team && !m.gone);
+    if (top) give(top, 'lonewolf', freqOf('lonewolf'), { n: goneN });
   }
 
+  const livePool = ms.filter((m) => !m.gone && m.minutes >= 8);
   for (const s of SPECS) {
     if (opts.excluded?.has(s.id)) continue;
     const th = t[s.id];
     if (th == null) continue;
-    const best = bestOf(poolFor(ms, s), s);
+    const best = bestOf(s.pool === 'all' ? ms : livePool, s);
     if (!best) continue;
     const v = s.key(best);
     if (v == null || !Number.isFinite(v)) continue;
@@ -553,7 +547,7 @@ export function awardTitles(
   }
 
   if (!opts.excluded?.has('glutton')) {
-    const top = [...livePool(ms)].sort((a, b) => b.supplyConsumed - a.supplyConsumed)[0];
+    const top = livePool.sort((a, b) => b.supplyConsumed - a.supplyConsumed)[0];
     if (top && top.supplyConsumed > 0)
       give(top, 'glutton', freqOf('glutton'), { n: Math.round(top.supplyConsumed) });
   }

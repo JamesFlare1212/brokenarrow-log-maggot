@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { object } from '@ba/shared';
+import { object, type TitleHistoryFixture } from '@ba/shared';
 import type { Database } from '../storage/database';
 import type { RealDataManifest } from './real-data';
 import type { HttpArchive } from './http-replay';
@@ -16,14 +16,7 @@ export interface OfflineFixtureRecord {
   source: 'recorded' | 'network';
   value?: unknown;
   error?: string;
-  requests: Array<{
-    path: string;
-    at: number;
-    status: number | null;
-    contentType: string | null;
-    body: string | null;
-    error?: string;
-  }>;
+  requests: TitleHistoryFixture['requests'];
 }
 export interface OfflineFixtureManifest {
   version: 1;
