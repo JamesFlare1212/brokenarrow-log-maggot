@@ -63,7 +63,7 @@ export interface PendingUpdateStore {
   load(): unknown;
   save(value: PendingUpdate | null): void;
 }
-export const versionSchema = z
+const versionSchema = z
   .string()
   .max(50)
   .regex(/^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/);

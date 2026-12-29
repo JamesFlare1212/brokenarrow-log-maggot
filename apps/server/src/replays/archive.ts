@@ -53,17 +53,12 @@ export async function decodeReplayArchive(
   const details = object(object(meta).details ?? object(meta).Details);
   const reference = object(details.FightStatistic);
   const clientVersion = replayVersion(model, fid);
-  const serverBuild =
-    typeof manifest.gameVersion === 'string' && manifest.gameVersion === metadata.serverCompileData
-      ? manifest.gameVersion
-      : undefined;
   if (
     manifest.formatVersion !== 1 ||
     manifest.gameVersion !== metadata.serverCompileData ||
     manifest.streamPath !== 'stream/session.bin' ||
     !stream ||
     String(metadata.fightId) !== fid ||
-    String(model.Id) !== fid ||
     !canDownloadReplay(
       {
         id: model.Id,
@@ -83,6 +78,7 @@ export async function decodeReplayArchive(
         Number(reference.TotalPlayTimeInSec) !== Number(stats.TotalPlayTimeInSec)))
   )
     throw new Error('Invalid replay format or identity');
+  const serverBuild = typeof manifest.gameVersion === 'string' ? manifest.gameVersion : undefined;
   return {
     fid,
     ...(clientVersion && { clientVersion }),

@@ -6,7 +6,7 @@ const deflate = promisify(deflateRaw),
 const MAX_ENTRY = 8 * 1024 * 1024,
   MAX_TOTAL = 100 * 1024 * 1024,
   MAX_ENTRIES = 2000;
-export const ZIP_LIMITS = { entry: MAX_ENTRY, total: MAX_TOTAL, count: MAX_ENTRIES };
+export const ZIP_LIMITS = { entry: MAX_ENTRY, total: MAX_TOTAL };
 export function crc32(data: Uint8Array): number {
   return checksum(data);
 }

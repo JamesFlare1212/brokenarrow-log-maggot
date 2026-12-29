@@ -366,7 +366,7 @@ function optimize(
   const original = new Map([...residuals].map(([id, row]) => [id, { ...row }]));
   const usage = new Map<string, { owner: number; to: number; assigned: number; self: number }>();
   for (const { col, to, owner, shares } of mixed) {
-    if (blind && values[col]! > 0) {
+    if (values[col]! > 0) {
       const key = owner + '>' + to;
       const item = usage.get(key) ?? { owner, to, assigned: 0, self: 0 };
       item.assigned += values[col]!;

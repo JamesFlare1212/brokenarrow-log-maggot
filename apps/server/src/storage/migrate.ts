@@ -157,9 +157,6 @@ function importSettings(db: Database, raw: Record<string, unknown>, warnings: st
     maggot: 'players',
     deck: 'decks',
     ban: 'bans',
-    archive: 'archive',
-    current: 'current',
-    about: 'about',
   };
   const candidate = {
     ...raw,

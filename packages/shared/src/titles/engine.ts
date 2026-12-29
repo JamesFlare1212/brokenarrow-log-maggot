@@ -5,9 +5,7 @@ import type { RawTitleMatch as MatchInfo, RawTitlePlayer as PlayerData, UnitMap 
 const num = (value: unknown): number => number(value) ?? 0;
 const MODEL = model as typeof model & { units: UnitMap };
 
-export type TitleKind = 'good' | 'bad' | 'neutral';
-
-export const TITLES: Record<MatchTitle['id'], TitleKind> = {
+export const TITLES: Record<MatchTitle['id'], MatchTitle['kind']> = {
   carry: 'good',
   blame: 'bad',
   deserter: 'bad',
@@ -38,7 +36,7 @@ export const TITLES: Record<MatchTitle['id'], TitleKind> = {
   crash: 'bad',
 };
 
-export interface TitleMetrics {
+interface TitleMetrics {
   id: string;
   name: string;
   team: number;
@@ -292,7 +290,7 @@ export const SPECS: Spec[] = [
   },
 ];
 
-export const DEFAULT_T: Record<string, number> = {
+const DEFAULT_T: Record<string, number> = {
   objValue: 0,
   reaper: 0.2,
   untouched: 0.05,
@@ -321,7 +319,7 @@ export const titleThresholds = (): Record<string, number> => ({
   ...(MODEL.titles || {}),
 });
 
-export function titleMetrics(mi: MatchInfo, unitMap?: UnitMap): TitleMetrics[] {
+function titleMetrics(mi: MatchInfo, unitMap?: UnitMap): TitleMetrics[] {
   const um = unitMap || MODEL.units || {};
   const all = Object.values(mi?.Data || {}).filter((p) => teamOf(p) === 0 || teamOf(p) === 1);
   const start = num(mi?.StartTime);
@@ -417,12 +415,12 @@ export function titleMetrics(mi: MatchInfo, unitMap?: UnitMap): TitleMetrics[] {
   });
 }
 
-export const isGone = (m: TitleMetrics): boolean =>
+const isGone = (m: TitleMetrics): boolean =>
   m.silent ||
   (m.deserter && (m.lastSpawnFrac == null || m.lastSpawnFrac < 0.85)) ||
   (m.lastSpawnFrac != null && m.lastSpawnFrac < 0.4 && m.dTeamRatio < 0.15);
 
-export const absenceOf = (m: TitleMetrics): number =>
+const absenceOf = (m: TitleMetrics): number =>
   m.silent ? 1 : m.lastSpawnFrac != null ? 1 - m.lastSpawnFrac : 1;
 
 const livePool = (ms: TitleMetrics[]): TitleMetrics[] =>
@@ -439,10 +437,8 @@ function bestOf(pool: TitleMetrics[], s: Spec): TitleMetrics | null {
   return best;
 }
 
-export type Title = MatchTitle;
 export interface TitleAward {
-  titles: Title[];
-
+  titles: MatchTitle[];
   candidates: string[];
   mvp: boolean;
   blame: boolean;

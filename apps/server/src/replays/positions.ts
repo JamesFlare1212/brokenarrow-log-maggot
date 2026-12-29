@@ -1,11 +1,8 @@
+import type { ReplayStream } from '@ba/contracts';
 import { object } from '@ba/shared';
 import { invalid, visitReplay } from './stream';
 
-export interface ReplayPositions {
-  positions: Record<string, { x: number; z: number; ageSeconds: number }>;
-  refunds: Record<string, number>;
-  tracks?: Record<string, number[]>;
-}
+type ReplayPositions = Pick<ReplayStream, 'positions' | 'refunds' | 'tracks'>;
 
 const MAX_UNITS = 100_000;
 const MAX_DURATION = 24 * 60 * 60;
@@ -75,7 +72,7 @@ export function decodeReplayPositions(stream: Uint8Array, replay: unknown): Repl
       const victim = meta.victims.get(id);
       if (!victim) return;
       victim.observed = Math.abs(x) <= 100_000 && Math.abs(z) <= 100_000 ? now : undefined;
-      if (victim.observed !== undefined && meta.samples < 60_000 && now >= 0) {
+      if (victim.observed !== undefined && meta.samples < 60_000) {
         const trail = (victim.trail ??= []);
         const last = trail.length;
         if (

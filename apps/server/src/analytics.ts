@@ -308,7 +308,6 @@ export class AnalyticsService {
         this.enqueue({
           ...item.payload,
           eventName: 'error_summary',
-          timestamp: item.payload.timestamp,
           props: { ...item.payload.props, occurrences: item.repeats },
         });
       this.errorCounts.delete(key);
@@ -518,14 +517,15 @@ export class AnalyticsService {
     } catch {}
     if (!this.enabled || generation !== this.generation) return;
     for (const item of batch) {
-      if (!this.queue.includes(item)) continue;
+      const index = this.queue.indexOf(item);
+      if (index < 0) continue;
       if (accepted) {
-        this.queue.splice(this.queue.indexOf(item), 1);
+        this.queue.splice(index, 1);
         try {
           item.delivered?.();
         } catch {}
       } else if (!retryable || ++item.attempts >= 3) {
-        this.queue.splice(this.queue.indexOf(item), 1);
+        this.queue.splice(index, 1);
       } else {
         item.nextAttemptAt = Date.now() + retryDelay(item.attempts, retryAfter, Date.now());
       }

@@ -1,7 +1,7 @@
 import { array, object, text } from '@ba/shared';
 import type { SupplyReport } from '@ba/contracts';
 
-export const archiveExamples = ['10205642', '10205196'] as const;
+const archiveExamples = ['10205642', '10205196'] as const;
 const seat = '254680';
 const account = '75402';
 const persona = 'JamesFlare';
