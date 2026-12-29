@@ -230,7 +230,7 @@ const overlayNames = new Set([
   'ChartTooltipContent',
   'Toaster',
 ]);
-const toggleUses = [];
+const cardChoiceSites = [];
 const featureOverrides = [];
 const overlayOverrides = [];
 const consumerClassIssues = [];
@@ -244,29 +244,24 @@ for (const path of sourceFiles.filter((entry) => /\.[cm]?[jt]sx?$/i.test(entry))
   const source = await readFile(path, 'utf8');
   const ast = parsers.typescript.parse(source, { filepath: path });
   const checkStyle = checkInlineStyles(file, cssBoundaryViolations);
-  const aliases = new Set();
+  const cardAliases = new Set();
   const overlayAliases = new Set();
   const controlAliases = new Set();
   const tabAliases = new Set();
   const classHelpers = new Set(['cn', 'clsx', 'classnames']);
   for (const statement of ast.body) {
     if (statement.type !== 'ImportDeclaration') continue;
-    for (const entry of statement.specifiers)
-      if (entry.type === 'ImportSpecifier' && entry.imported.name === 'cn')
-        classHelpers.add(entry.local.name);
-    if (!/(?:^|\/)ui(?:\/[\w-]+)?$/.test(statement.source.value)) continue;
+    const isUiModule = /(?:^|\/)ui(?:\/[\w-]+)?$/.test(statement.source.value);
     for (const entry of statement.specifiers) {
-      if (entry.type === 'ImportSpecifier' && entry.imported.name === 'Card')
-        aliases.add(entry.local.name);
-      if (entry.type === 'ImportSpecifier' && overlayNames.has(entry.imported.name))
-        overlayAliases.add(entry.local.name);
-      if (
-        entry.type === 'ImportSpecifier' &&
-        ['TabsList', 'TabsTrigger'].includes(entry.imported.name)
-      )
-        tabAliases.add(entry.local.name);
-      if (entry.type === 'ImportSpecifier' && controlNames.has(entry.imported.name))
-        controlAliases.add(entry.local.name);
+      if (entry.type !== 'ImportSpecifier') continue;
+      const name = entry.imported.name;
+      const alias = entry.local.name;
+      if (name === 'cn') classHelpers.add(alias);
+      if (!isUiModule) continue;
+      if (name === 'Card') cardAliases.add(alias);
+      if (overlayNames.has(name)) overlayAliases.add(alias);
+      if (['TabsList', 'TabsTrigger'].includes(name)) tabAliases.add(alias);
+      if (controlNames.has(name)) controlAliases.add(alias);
     }
   }
   const visited = new WeakSet();
@@ -366,7 +361,7 @@ for (const path of sourceFiles.filter((entry) => /\.[cm]?[jt]sx?$/i.test(entry))
         if (overlayAliases.has(name) && classes.some((token) => /^-?z-(?:\d+|\[|\()/.test(token)))
           consumerClassIssues.push({ ...entry, reason: 'Use the shared overlay stacking order' });
       }
-      if (aliases.has(name)) {
+      if (cardAliases.has(name)) {
         cardUses.push(entry);
         if (textAttribute('variant') === 'settings') retiredVariants.push(entry);
         if (hasSurfaceOverride(entry.classes)) featureOverrides.push(entry);
@@ -377,7 +372,7 @@ for (const path of sourceFiles.filter((entry) => /\.[cm]?[jt]sx?$/i.test(entry))
       }
       if (name === 'ToggleGroup') {
         const variant = textAttribute('variant');
-        toggleUses.push({ ...entry, variant });
+        if (variant === 'card') cardChoiceSites.push({ ...entry, variant });
         if (variant === 'appearance') retiredVariants.push(entry);
       }
     }
@@ -592,6 +587,16 @@ for (const path of markdownFiles) {
     }
   }
 }
+const uiIssues = {
+  featureOverrides,
+  overlayOverrides,
+  consumerClassIssues,
+  cornerIssues,
+  cssOverrides,
+  cssBoundaryViolations,
+  retiredVariants,
+};
+const issues = { ...uiIssues, brokenLinks };
 const result = {
   sourceFiles: sourceFiles.length,
   reactModules: jsxFiles.length,
@@ -605,50 +610,20 @@ const result = {
   cardSites: cardUses.length,
   overlaySites: overlayUses.length,
   cardConsumers: [...new Set(cardUses.map((entry) => entry.file))],
-  cardChoiceSites: toggleUses.filter((entry) => entry.variant === 'card'),
-  featureOverrides,
-  overlayOverrides,
-  consumerClassIssues,
-  cornerIssues,
-  cssOverrides,
-  cssBoundaryViolations,
-  retiredVariants,
+  cardChoiceSites,
+  ...uiIssues,
   documentationFiles: markdownFiles.length,
   checkedLinks,
   brokenLinks,
 };
-if (
-  featureOverrides.length ||
-  overlayOverrides.length ||
-  consumerClassIssues.length ||
-  cornerIssues.length ||
-  cssOverrides.length ||
-  cssBoundaryViolations.length ||
-  retiredVariants.length ||
-  brokenLinks.length
-) {
+if (Object.values(issues).some((entries) => entries.length)) {
   if (process.env.GITHUB_ACTIONS === 'true' && !process.argv.includes('--json')) {
     for (const { file, line = 1, reason, prop, properties } of cssBoundaryViolations) {
       const detail = [prop, ...(properties ?? [])].filter(Boolean).join(', ');
       console.log(`::error file=${file},line=${line},title=Tailwind::${reason} ${detail}`);
     }
   }
-  console.error(
-    JSON.stringify(
-      {
-        featureOverrides,
-        overlayOverrides,
-        consumerClassIssues,
-        cornerIssues,
-        cssOverrides,
-        cssBoundaryViolations,
-        retiredVariants,
-        brokenLinks,
-      },
-      null,
-      2,
-    ),
-  );
+  console.error(JSON.stringify(issues, null, 2));
   process.exitCode = 1;
 } else if (process.argv.includes('--json')) {
   console.log(JSON.stringify(result, null, 2));
