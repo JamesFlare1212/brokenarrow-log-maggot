@@ -55,15 +55,6 @@ function PointLabel({ point }: { point: TradePoint }) {
         <span className="flex items-center gap-3 border-t border-border pt-1.5">
           {t('timeline.stack', { count: point.units.length })}
           <PointTeams point={point} />
-          {[0, 1].map((side) => {
-            const count = point.units.filter((unit) => unit.team === side).length;
-            return count > 0 ? (
-              <span className="inline-flex items-center gap-1.5 tabular-nums" key={side}>
-                <TeamDot team={side} />
-                {count}
-              </span>
-            ) : null;
-          })}
         </span>
       )}
     </div>

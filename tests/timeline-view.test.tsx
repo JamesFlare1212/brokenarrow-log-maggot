@@ -116,6 +116,15 @@ describe('production replay UI', () => {
     expect(report.textContent).toContain('1,950');
     expect(within(report).getAllByTestId('kill-detail')).toHaveLength(5);
   });
+  it('shows the stack total and each team count once in the scatter preview', async () => {
+    render(<TimelineView data={data} />);
+    fireEvent.click(screen.getByTestId('view-scatter'));
+    const points = await screen.findAllByTestId('trade-point');
+    const point = points.find((item) => item.dataset.key === '90:215')!;
+    fireEvent.pointerMove(point);
+    const preview = within(screen.getByTestId('trade-preview'));
+    expect(preview.getByText('同点 3 个单位').textContent).toBe('同点 3 个单位Alpha3');
+  });
   it('totals losses without naming sides and labels friendly and unattributed victims separately', () => {
     const legacy = recordedReplay('10006426').data;
     const changed = structuredClone(legacy);
