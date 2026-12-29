@@ -17,19 +17,16 @@ import {
   CardDescription,
   CardMedia,
 } from '@/components/ui/card';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
   Video as faVideo,
   Play,
   FolderOpen as faFolderOpen,
   RefreshCw as faArrowsRotate,
   SlidersHorizontal as faSliders,
-  LayoutGrid,
-  List,
 } from 'lucide-react';
 import { Icon } from '../../components/Icon';
 import { TooltipButton } from '../../components/Tooltip';
-import { RECORDING_CODEC_LABELS, type Replay } from '@ba/contracts';
+import { isRecordingActive, RECORDING_CODEC_LABELS, type Replay } from '@ba/contracts';
 import { formatSize, formatTime, formatDuration } from '@ba/shared';
 import { useApp } from '../../app/state';
 import { useConfirmation } from '../../components/Confirmation';
@@ -38,7 +35,18 @@ import { useRequest } from '../../hooks/useRequest';
 import { LoadingStatus } from '../../components/LoadingState';
 import { RecordingRetirementNotice } from './RecordingRetirementNotice';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Card, Button, Toggle, Notice, Empty, Badge, Menu, Field } from '../../components/ui';
+import {
+  Card,
+  Button,
+  Toggle,
+  ViewToggle,
+  type ListView,
+  Notice,
+  Empty,
+  Badge,
+  Menu,
+  Field,
+} from '../../components/ui';
 const replayPlayClasses = cn(
   controlShapeClasses,
   'replay-play [.replay-grid_&]:w-full [.replay-grid_&]:flex-col [.replay-grid_&]:items-stretch [.replay-grid_&]:gap-0 [.replay-grid_&]:rounded-[calc(var(--radius-panel)-var(--frame-stroke))] [.replay-grid_&]:border-0 [.replay-grid_&]:focus-visible:inset-ring-2 [.replay-grid_&]:focus-visible:inset-ring-ring flex h-auto min-w-0 flex-1 items-center justify-start gap-4 p-0 text-left',
@@ -47,13 +55,23 @@ const replayThumbnailClasses = cn(
   joinedSurfaceClasses,
   'replay-thumbnail [.replay-list:not(.replay-grid)_&]:self-stretch [.replay-grid_&]:w-full [.replay-grid_&]:min-w-0 [.replay-grid_&>svg]:size-8 [.replay-grid_&>svg]:text-muted-foreground relative flex w-24 min-w-24 aspect-video items-center justify-center gap-2 [--duration-inset:--spacing(1)] rounded-[calc(var(--radius-detail)+var(--duration-inset))] [corner-shape:squircle] bg-muted',
 );
+const replayDescriptionClasses =
+  'replay-description [.replay-grid_&]:px-(--card-text-inset) [.replay-grid_&]:py-(--card-block-inset) [&_strong]:max-w-full [&_strong]:flex-wrap [&_strong]:flex [&_strong]:items-center [&_strong]:gap-2 [&_small]:whitespace-normal [&_small]:text-muted-foreground [&_small]:text-[0.75rem] flex min-w-0 flex-col items-start gap-1.5 flex-1 [.replay-list:not(.replay-grid)_&]:grid [.replay-list:not(.replay-grid)_&]:grid-cols-[minmax(0,_1fr)_auto] [.replay-list:not(.replay-grid)_&]:items-center [.replay-list:not(.replay-grid)_&>strong]:[grid-area:1_/_1] workspace-max-36:[.replay-list:not(.replay-grid)_&]:flex workspace-max-36:[.replay-list:not(.replay-grid)_&]:flex-col workspace-max-36:[.replay-list:not(.replay-grid)_&]:items-start';
+const replayMetadataClasses =
+  'replay-metadata flex flex-wrap items-center gap-y-1 gap-x-3 [.replay-list:not(.replay-grid)_&]:contents workspace-max-36:[.replay-list:not(.replay-grid)_&]:flex';
+const replayUploaderClasses =
+  'replay-uploader [.replay-list:not(.replay-grid)_&]:[grid-area:2_/_1]';
+const replayCreatedClasses =
+  'replay-created [.replay-list:not(.replay-grid)_&]:[grid-area:1_/_2] [.replay-list:not(.replay-grid)_&]:text-right workspace-max-36:[.replay-list:not(.replay-grid)_&]:text-left';
+const replayFileSizeClasses =
+  'replay-file-size [.replay-list:not(.replay-grid)_&]:[grid-area:2_/_2] [.replay-list:not(.replay-grid)_&]:text-right workspace-max-36:[.replay-list:not(.replay-grid)_&]:text-left';
 
 function ReplaySurface({
   view,
   title,
   children,
 }: {
-  view: 'grid' | 'list';
+  view: ListView;
   title: string;
   children: ReactNode;
 }) {
@@ -70,37 +88,24 @@ function ReplaySurface({
     <>{children}</>
   );
 }
-function ReplaySkeleton({ view }: { view: 'grid' | 'list' }) {
+function ReplaySkeleton({ view }: { view: ListView }) {
   return (
-    <li
-      className={cn(
-        'replay-row flex min-w-0 items-center gap-4 [.replay-list:not(.replay-grid)>&]:py-3 [.replay-list:not(.replay-grid)>.replay-row+&]:border-t [.replay-list:not(.replay-grid)>.replay-row+&]:border-t-border',
-        view === 'grid' && 'replay-grid-item block min-w-0',
-      )}
-      aria-hidden="true"
-    >
-      <ReplaySurface view={view} title="">
-        <div className={replayPlayClasses}>
-          <Skeleton
-            data-joined={view === 'grid' ? 'top' : 'start'}
-            className={replayThumbnailClasses}
-          />
-          <div className="replay-description [.replay-grid_&]:px-(--card-text-inset) [.replay-grid_&]:py-(--card-block-inset) [&_strong]:max-w-full [&_strong]:flex-wrap [&_strong]:flex [&_strong]:items-center [&_strong]:gap-2 [&_small]:whitespace-normal [&_small]:text-muted-foreground [&_small]:text-[0.75rem] flex min-w-0 flex-col items-start gap-1.5 flex-1 [.replay-list:not(.replay-grid)_&]:grid [.replay-list:not(.replay-grid)_&]:grid-cols-[minmax(0,_1fr)_auto] [.replay-list:not(.replay-grid)_&]:items-center [.replay-list:not(.replay-grid)_&>strong]:[grid-area:1_/_1] workspace-max-36:[.replay-list:not(.replay-grid)_&]:flex workspace-max-36:[.replay-list:not(.replay-grid)_&]:flex-col workspace-max-36:[.replay-list:not(.replay-grid)_&]:items-start">
-            <strong>
-              <Skeleton className="h-5 w-32 max-w-full" />
-            </strong>
-            <div className="replay-metadata flex flex-wrap items-center gap-y-1 gap-x-3 [.replay-list:not(.replay-grid)_&]:contents workspace-max-36:[.replay-list:not(.replay-grid)_&]:flex">
-              <Skeleton className="replay-uploader [.replay-list:not(.replay-grid)_&]:[grid-area:2_/_1] h-4 w-20" />
-              <Skeleton className="replay-created [.replay-list:not(.replay-grid)_&]:[grid-area:1_/_2] [.replay-list:not(.replay-grid)_&]:text-right workspace-max-36:[.replay-list:not(.replay-grid)_&]:text-left h-4 w-28" />
-              <Skeleton className="replay-file-size [.replay-list:not(.replay-grid)_&]:[grid-area:2_/_2] [.replay-list:not(.replay-grid)_&]:text-right workspace-max-36:[.replay-list:not(.replay-grid)_&]:text-left h-4 w-12" />
-            </div>
-          </div>
+    <div className={replayPlayClasses}>
+      <Skeleton
+        data-joined={view === 'grid' ? 'top' : 'start'}
+        className={replayThumbnailClasses}
+      />
+      <div className={replayDescriptionClasses}>
+        <strong>
+          <Skeleton className="h-5 w-32 max-w-full" />
+        </strong>
+        <div className={replayMetadataClasses}>
+          <Skeleton className={cn(replayUploaderClasses, 'h-4 w-20')} />
+          <Skeleton className={cn(replayCreatedClasses, 'h-4 w-28')} />
+          <Skeleton className={cn(replayFileSizeClasses, 'h-4 w-12')} />
         </div>
-        <div className="replay-actions [.replay-grid-content>&]:absolute [.replay-grid-content>&]:top-2 [.replay-grid-content>&]:right-2">
-          <Skeleton className="size-8" />
-        </div>
-      </ReplaySurface>
-    </li>
+      </div>
+    </div>
   );
 }
 export function ReplaysPanel() {
@@ -111,7 +116,7 @@ export function ReplaysPanel() {
   const canRecord = access.preference('replayEnabled');
   const openDirectory = () =>
     void api.invoke('replays.open', null).catch((e) => notify(String(e), true));
-  const [view, setView] = useState<'grid' | 'list'>('grid');
+  const [view, setView] = useState<ListView>('grid');
   const refresh = () => void request.load(() => api.invoke('replays.list', null), true);
   useEffect(() => {
     refresh();
@@ -120,6 +125,9 @@ export function ReplaysPanel() {
     total = list.reduce((sum, r) => sum + r.size, 0),
     recording = state.recording,
     loading = !request.data && (request.pending || !request.error);
+  const rows = loading
+    ? Array.from({ length: request.previewData?.length ?? 6 }, () => null)
+    : list;
   return (
     <div className="replays-panel flex min-w-0 flex-col gap-(--content-gap)">
       <RecordingRetirementNotice />
@@ -173,20 +181,12 @@ export function ReplaysPanel() {
                 checked={state.config.replayEnabled}
                 onChange={(value) => void patchConfig({ replayEnabled: value }).catch(() => {})}
               />
-              {['starting', 'recording', 'stopping'].includes(recording.phase) && (
+              {isRecordingActive(recording.phase) && (
                 <div
                   role="status"
                   className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
                 >
-                  <span>
-                    {t(
-                      recording.phase === 'starting'
-                        ? 'starting'
-                        : recording.phase === 'stopping'
-                          ? 'stopping'
-                          : 'recording',
-                    )}
-                  </span>
+                  <span>{t(recording.phase)}</span>
                   {recording.phase === 'recording' && (
                     <span>
                       {formatDuration(recording.seconds)}
@@ -242,23 +242,7 @@ export function ReplaysPanel() {
         }
         actions={
           <>
-            <ToggleGroup
-              size="lg"
-              deselectable={false}
-              variant="outline"
-              aria-label={t('replayView')}
-              value={[view]}
-              onValueChange={([value]) => {
-                if (value === 'grid' || value === 'list') setView(value);
-              }}
-            >
-              <ToggleGroupItem value="grid" aria-label={t('gridView')}>
-                <LayoutGrid aria-hidden="true" />
-              </ToggleGroupItem>
-              <ToggleGroupItem value="list" aria-label={t('listView')}>
-                <List aria-hidden="true" />
-              </ToggleGroupItem>
-            </ToggleGroup>
+            <ViewToggle label={t('replayView')} value={view} onChange={setView} />
             {loading ? (
               <Skeleton className="h-5 w-8" aria-hidden="true" />
             ) : (
@@ -274,44 +258,31 @@ export function ReplaysPanel() {
                 {t('refresh')}
               </Button>
               <Menu size="icon-lg">
-                <Button
-                  variant="destructive"
-                  disabled={!access.method('replays.clean')}
-                  onClick={async () => {
-                    if (
-                      await confirm({
-                        title: t('cleanAll'),
-                        description: t('confirmation.deleteHint'),
-                        confirmLabel: t('cleanAll'),
-                      })
-                    )
-                      void api
-                        .invoke('replays.clean', { days: 0 })
-                        .then(() => refresh())
-                        .catch((e) => notify(String(e), true));
-                  }}
-                >
-                  {t('cleanAll')}
-                </Button>
-                <Button
-                  variant="destructive"
-                  disabled={!access.method('replays.clean')}
-                  onClick={async () => {
-                    if (
-                      await confirm({
-                        title: t('clean30'),
-                        description: t('confirmation.deleteHint'),
-                        confirmLabel: t('clean30'),
-                      })
-                    )
-                      void api
-                        .invoke('replays.clean', { days: 30 })
-                        .then(() => refresh())
-                        .catch((e) => notify(String(e), true));
-                  }}
-                >
-                  {t('clean30')}
-                </Button>
+                {[
+                  { days: 0, label: 'cleanAll' },
+                  { days: 30, label: 'clean30' },
+                ].map(({ days, label }) => (
+                  <Button
+                    key={days}
+                    variant="destructive"
+                    disabled={!access.method('replays.clean')}
+                    onClick={async () => {
+                      if (
+                        await confirm({
+                          title: t(label),
+                          description: t('confirmation.deleteHint'),
+                          confirmLabel: t(label),
+                        })
+                      )
+                        void api
+                          .invoke('replays.clean', { days })
+                          .then(() => refresh())
+                          .catch((e) => notify(String(e), true));
+                    }}
+                  >
+                    {t(label)}
+                  </Button>
+                ))}
               </Menu>
             </div>
           </>
@@ -319,111 +290,103 @@ export function ReplaysPanel() {
       >
         {loading && <LoadingStatus />}
         {request.error && <Notice error>{request.error}</Notice>}
-        {loading && request.previewData?.length !== 0 ? (
+        {rows.length ? (
           <ul
             className={cn(
               'replay-list flex flex-col gap-0',
               view === 'grid' &&
                 'replay-grid grid grid-cols-[repeat(auto-fill,_minmax(min(100%,_14rem),_1fr))] gap-(--content-gap)',
             )}
-            aria-busy="true"
+            aria-busy={loading || undefined}
             aria-label={t('recordingLibrary')}
           >
-            {Array.from({ length: request.previewData?.length ?? 6 }, (_, index) => (
-              <ReplaySkeleton key={index} view={view} />
-            ))}
-          </ul>
-        ) : list.length ? (
-          <ul
-            className={cn(
-              'replay-list flex flex-col gap-0',
-              view === 'grid' &&
-                'replay-grid grid grid-cols-[repeat(auto-fill,_minmax(min(100%,_14rem),_1fr))] gap-(--content-gap)',
-            )}
-            aria-label={t('recordingLibrary')}
-          >
-            {list.map((r) => (
+            {rows.map((r, index) => (
               <li
                 className={cn(
                   'replay-row flex min-w-0 items-center gap-4 [.replay-list:not(.replay-grid)>&]:py-3 [.replay-list:not(.replay-grid)>.replay-row+&]:border-t [.replay-list:not(.replay-grid)>.replay-row+&]:border-t-border',
                   view === 'grid' && 'replay-grid-item block min-w-0',
                 )}
-                key={r.id}
+                key={r?.id ?? index}
+                aria-hidden={!r || undefined}
               >
-                <ReplaySurface view={view} title={r.map || r.uploaderName}>
-                  <TooltipButton
-                    variant="ghost"
-                    className={replayPlayClasses}
-                    aria-label={`${t('play')}: ${r.map || r.uploaderName}`}
-                    disabled={!access.method('replays.play')}
-                    onClick={() =>
-                      openModal({ type: 'replay', id: r.id, title: r.map || r.uploaderName })
-                    }
-                  >
-                    <span
-                      data-joined={view === 'grid' ? 'top' : 'start'}
-                      className={replayThumbnailClasses}
-                      aria-hidden="true"
+                <ReplaySurface view={view} title={r ? r.map || r.uploaderName : ''}>
+                  {r ? (
+                    <TooltipButton
+                      variant="ghost"
+                      className={replayPlayClasses}
+                      aria-label={`${t('play')}: ${r.map || r.uploaderName}`}
+                      disabled={!access.method('replays.play')}
+                      onClick={() =>
+                        openModal({ type: 'replay', id: r.id, title: r.map || r.uploaderName })
+                      }
                     >
-                      <Play size={18} />
                       <span
-                        className={cn(
-                          detailShapeClasses,
-                          'replay-duration absolute right-(--duration-inset) bottom-(--duration-inset) bg-background px-1 py-0.25 text-[0.75rem] text-muted-foreground [.replay-grid_&]:text-foreground',
-                        )}
+                        data-joined={view === 'grid' ? 'top' : 'start'}
+                        className={replayThumbnailClasses}
+                        aria-hidden="true"
                       >
-                        {formatDuration(r.durationSec)}
+                        <Play size={18} />
+                        <span
+                          className={cn(
+                            detailShapeClasses,
+                            'replay-duration absolute right-(--duration-inset) bottom-(--duration-inset) bg-background px-1 py-0.25 text-[0.75rem] text-muted-foreground [.replay-grid_&]:text-foreground',
+                          )}
+                        >
+                          {formatDuration(r.durationSec)}
+                        </span>
                       </span>
-                    </span>
-                    <span className="replay-description [.replay-grid_&]:px-(--card-text-inset) [.replay-grid_&]:py-(--card-block-inset) [&_strong]:max-w-full [&_strong]:flex-wrap [&_strong]:flex [&_strong]:items-center [&_strong]:gap-2 [&_small]:whitespace-normal [&_small]:text-muted-foreground [&_small]:text-[0.75rem] flex min-w-0 flex-col items-start gap-1.5 flex-1 [.replay-list:not(.replay-grid)_&]:grid [.replay-list:not(.replay-grid)_&]:grid-cols-[minmax(0,_1fr)_auto] [.replay-list:not(.replay-grid)_&]:items-center [.replay-list:not(.replay-grid)_&>strong]:[grid-area:1_/_1] workspace-max-36:[.replay-list:not(.replay-grid)_&]:flex workspace-max-36:[.replay-list:not(.replay-grid)_&]:flex-col workspace-max-36:[.replay-list:not(.replay-grid)_&]:items-start">
-                      <strong>
-                        <span className="truncate">{r.map || '#' + (r.fid || '—')}</span>
-                        {r.test && <Badge>{t('testReplay')}</Badge>}
-                      </strong>
-                      <small className="replay-metadata flex flex-wrap items-center gap-y-1 gap-x-3 [.replay-list:not(.replay-grid)_&]:contents workspace-max-36:[.replay-list:not(.replay-grid)_&]:flex">
-                        <span className="replay-uploader [.replay-list:not(.replay-grid)_&]:[grid-area:2_/_1]">
-                          {r.uploaderName}
-                        </span>
-                        <span className="replay-created [.replay-list:not(.replay-grid)_&]:[grid-area:1_/_2] [.replay-list:not(.replay-grid)_&]:text-right workspace-max-36:[.replay-list:not(.replay-grid)_&]:text-left">
-                          {formatTime(r.createdAt, locale)}
-                        </span>
-                        <span className="replay-file-size [.replay-list:not(.replay-grid)_&]:[grid-area:2_/_2] [.replay-list:not(.replay-grid)_&]:text-right workspace-max-36:[.replay-list:not(.replay-grid)_&]:text-left">
-                          {formatSize(r.size)}
-                        </span>
-                      </small>
-                    </span>
-                  </TooltipButton>
+                      <span className={replayDescriptionClasses}>
+                        <strong>
+                          <span className="truncate">{r.map || '#' + (r.fid || '—')}</span>
+                          {r.test && <Badge>{t('testReplay')}</Badge>}
+                        </strong>
+                        <small className={replayMetadataClasses}>
+                          <span className={replayUploaderClasses}>{r.uploaderName}</span>
+                          <span className={replayCreatedClasses}>
+                            {formatTime(r.createdAt, locale)}
+                          </span>
+                          <span className={replayFileSizeClasses}>{formatSize(r.size)}</span>
+                        </small>
+                      </span>
+                    </TooltipButton>
+                  ) : (
+                    <ReplaySkeleton view={view} />
+                  )}
                   <div className="replay-actions [.replay-grid-content>&]:absolute [.replay-grid-content>&]:top-2 [.replay-grid-content>&]:right-2">
-                    <Menu label={`${t('actions')}: ${r.map || r.id}`}>
-                      {r.fid && (
-                        <Button onClick={() => openModal({ type: 'match', fid: r.fid || '' })}>
-                          {t('matchDetail')}
+                    {r ? (
+                      <Menu label={`${t('actions')}: ${r.map || r.id}`}>
+                        {r.fid && (
+                          <Button onClick={() => openModal({ type: 'match', fid: r.fid || '' })}>
+                            {t('matchDetail')}
+                          </Button>
+                        )}
+                        <Button disabled={!access.method('replays.open')} onClick={openDirectory}>
+                          {t('folder')}
                         </Button>
-                      )}
-                      <Button disabled={!access.method('replays.open')} onClick={openDirectory}>
-                        {t('folder')}
-                      </Button>
-                      <Button
-                        variant="destructive"
-                        disabled={!access.method('replays.delete')}
-                        onClick={async () => {
-                          if (
-                            await confirm({
-                              title: t('confirmation.deleteReplay'),
-                              description: t('confirmation.deleteHint'),
-                              detail: `${r.map || r.uploaderName} · ${r.id}`,
-                              confirmLabel: t('delete'),
-                            })
-                          )
-                            void api
-                              .invoke('replays.delete', { name: r.id })
-                              .then(() => refresh())
-                              .catch((e) => notify(String(e), true));
-                        }}
-                      >
-                        {t('delete')}
-                      </Button>
-                    </Menu>
+                        <Button
+                          variant="destructive"
+                          disabled={!access.method('replays.delete')}
+                          onClick={async () => {
+                            if (
+                              await confirm({
+                                title: t('confirmation.deleteReplay'),
+                                description: t('confirmation.deleteHint'),
+                                detail: `${r.map || r.uploaderName} · ${r.id}`,
+                                confirmLabel: t('delete'),
+                              })
+                            )
+                              void api
+                                .invoke('replays.delete', { name: r.id })
+                                .then(() => refresh())
+                                .catch((e) => notify(String(e), true));
+                          }}
+                        >
+                          {t('delete')}
+                        </Button>
+                      </Menu>
+                    ) : (
+                      <Skeleton className="size-8" />
+                    )}
                   </div>
                 </ReplaySurface>
               </li>

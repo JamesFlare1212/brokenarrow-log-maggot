@@ -36,7 +36,7 @@ import { useRequest } from '../../hooks/useRequest';
 import { useI18n } from '../../hooks/useI18n';
 import { useCopyText } from '../../hooks/useCopyText';
 import { cn } from '@/lib/utils';
-import { eloChangeClass } from '@/lib/elo';
+import { eloChangeClass, matchEloDelta } from '@/lib/elo';
 import { ReviewTabs } from './ReviewTabs';
 import { PendingReport, usePendingReports } from './PendingReport';
 import { archiveMatchHash } from './routes';
@@ -161,10 +161,7 @@ export function MatchDetails({
   const canOpenBatrace = !localOnly && !!remoteFid && match?.mode !== 'pve';
   const loading = !request.data && (request.pending || !request.error) && !waiting;
   const titles = useMemo(() => (match ? (match.titles ?? matchTitles(match)) : {}), [match]);
-  const delta =
-    match && match.eloBefore !== null && match.eloAfter !== null
-      ? match.eloAfter - match.eloBefore
-      : null;
+  const delta = match ? matchEloDelta(match) : null;
   const refresh = () => {
     if (localOnly) return;
     setTimelineRefresh((version) => version + 1);

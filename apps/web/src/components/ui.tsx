@@ -9,7 +9,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
-import { ArrowLeft, Ellipsis, Info, TriangleAlert, X } from 'lucide-react';
+import { ArrowLeft, Ellipsis, Info, LayoutGrid, List, TriangleAlert, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useI18n } from '../hooks/useI18n';
 import { TooltipAutoFocusContext, TooltipButton } from './Tooltip';
@@ -42,6 +42,7 @@ import { Field as PrimitiveField, FieldContent, FieldGroup, FieldLabel } from '.
 import { Badge as PrimitiveBadge } from './ui/badge';
 import { Alert, AlertDescription } from './ui/alert';
 import { Switch } from './ui/switch';
+import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 import { Spinner } from './ui/spinner';
 import { Skeleton } from './ui/skeleton';
 import { Collapsible, CollapsibleContent } from './ui/collapsible';
@@ -428,6 +429,39 @@ export function Toggle({
         />
       </PrimitiveField>
     </FieldGroup>
+  );
+}
+
+export type ListView = 'grid' | 'list';
+
+export function ViewToggle({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: ListView;
+  onChange: (value: ListView) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <ToggleGroup
+      size="lg"
+      deselectable={false}
+      variant="outline"
+      aria-label={label}
+      value={[value]}
+      onValueChange={([next]) => {
+        if (next === 'grid' || next === 'list') onChange(next);
+      }}
+    >
+      <ToggleGroupItem value="grid" aria-label={t('gridView')}>
+        <LayoutGrid aria-hidden="true" />
+      </ToggleGroupItem>
+      <ToggleGroupItem value="list" aria-label={t('listView')}>
+        <List aria-hidden="true" />
+      </ToggleGroupItem>
+    </ToggleGroup>
   );
 }
 

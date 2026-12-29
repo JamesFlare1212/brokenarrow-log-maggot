@@ -5,7 +5,8 @@ import type { Match, TeamId } from '@ba/contracts';
 import { formatDelta, formatDuration, formatMetric, formatTime, teamLabel } from '@ba/shared';
 import { PendingReport } from './PendingReport';
 import { GameVersion } from './GameVersion';
-import { eloChangeClass } from '@/lib/elo';
+import { eloChangeClass, matchEloDelta } from '@/lib/elo';
+import { shouldOpenRow } from '@/components/DataTable';
 import { cn } from '@/lib/utils';
 import {
   Card,
@@ -205,23 +206,13 @@ export const MatchArchiveCard = memo(function MatchArchiveCard({
   const { t, locale } = useI18n();
   const mapName = match.map || (match.fid ? '#' + match.fid : t('matchUnrecorded'));
   const timestamp = match.endedAt ?? match.startedAt;
-  const eloDelta =
-    match.eloBefore !== null && match.eloAfter !== null ? match.eloAfter - match.eloBefore : null;
+  const eloDelta = matchEloDelta(match);
 
   return (
     <Card
       className={cn(archiveCardClass, 'cursor-pointer')}
       onClick={(event) => {
-        if (
-          event.button !== 0 ||
-          !(event.target instanceof Element) ||
-          event.target.closest(
-            'button, a, input, select, textarea, [role="menu"], [role="menuitem"]',
-          ) ||
-          window.getSelection()?.toString()
-        )
-          return;
-        onOpen(match);
+        if (shouldOpenRow(event)) onOpen(match);
       }}
     >
       <CardHeader className="items-center">

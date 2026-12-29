@@ -1755,6 +1755,31 @@ describe('auto-record controls and preview', () => {
     ]);
   });
 
+  it.each([
+    ['删除全部录像', 0],
+    ['删除 30 天前录像', 30],
+  ] as const)('cleans recordings only after confirming %s', async (name, days) => {
+    const user = userEvent.setup();
+    const clean = vi.fn(() => ({ removed: 1 }));
+    const list = vi.fn(() => []);
+    const native = nativeFixture(bootstrapForApp(), {
+      'replays.clean': clean,
+      'replays.list': list,
+    });
+    render(<ReplaysPanel />, { wrapper: wrapper(native.api) });
+    const open = async () => {
+      await user.click(await screen.findByRole('button', { name: '操作' }));
+      await user.click(await screen.findByRole('menuitem', { name }));
+      return within(await screen.findByRole('alertdialog', { name }));
+    };
+    await user.click((await open()).getByRole('button', { name: '取消' }));
+    expect(clean).not.toHaveBeenCalled();
+    expect(list).toHaveBeenCalledTimes(1);
+    await user.click((await open()).getByRole('button', { name }));
+    expect(clean).toHaveBeenCalledExactlyOnceWith({ days });
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+  });
+
   it('switches the replay library between cards and a list without reloading recordings', async () => {
     const native = nativeFixture(bootstrapForApp(), {
       'replays.list': () => [
@@ -3147,6 +3172,28 @@ describe('user interaction regressions', () => {
     expect(screen.getByText('暂无玩家数据')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: /我方队伍|敌方队伍/ })).toBeNull();
     expect(native.calls.filter((call) => call.method === 'matches.list')).toHaveLength(1);
+  });
+
+  it('sorts a flat rating between gains and losses and keeps missing changes last', async () => {
+    const rows = [1500, null, 1507, 1499].map((eloAfter, i) =>
+      matchFixture({
+        id: 'rating-' + i,
+        map: 'Rating ' + i,
+        endedAt: 1700000000000 - i,
+        eloBefore: 1500,
+        eloAfter,
+      }),
+    );
+    const native = nativeFixture(bootstrapForApp(), { 'matches.list': () => rows });
+    render(<MatchArchive />, { wrapper: wrapper(native.api) });
+    await screen.findByText('Rating 0');
+    fireEvent.click(screen.getByRole('button', { name: '列表视图' }));
+    const sort = screen.getByRole('button', { name: 'ELO 变化' });
+    const order = () => screen.getAllByText(/^Rating \d$/).map((cell) => cell.textContent);
+    fireEvent.click(sort);
+    expect(order()).toEqual(['Rating 2', 'Rating 0', 'Rating 3', 'Rating 1']);
+    fireEvent.click(sort);
+    expect(order()).toEqual(['Rating 3', 'Rating 0', 'Rating 2', 'Rating 1']);
   });
 
   it('sorts the entire archive, resets the selected page and preserves sortable column semantics', async () => {

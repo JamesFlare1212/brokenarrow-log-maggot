@@ -1,7 +1,7 @@
 import type { ColumnDef } from '@tanstack/react-table';
 import type { Locale, Match } from '@ba/contracts';
 import { formatDelta } from '@ba/shared';
-import { eloChangeClass } from '@/lib/elo';
+import { eloChangeClass, matchEloDelta } from '@/lib/elo';
 import { Badge } from '../../components/ui';
 import type { ComponentType } from 'react';
 import { translate } from '../../hooks/useI18n';
@@ -53,21 +53,14 @@ export function archiveSummaryColumns(
     },
     {
       id: 'eloDelta',
-      accessorFn: (match) =>
-        match.eloAfter !== null && match.eloBefore !== null
-          ? match.eloAfter - match.eloBefore
-          : undefined,
+      accessorFn: (match) => matchEloDelta(match) ?? undefined,
       header: t('eloDelta'),
       size: sizes.eloDelta,
       meta: { align: 'right' },
       sortUndefined: 'last',
-      cell: ({ row }) => {
-        const match = row.original,
-          delta =
-            match.eloAfter !== null && match.eloBefore !== null
-              ? match.eloAfter - match.eloBefore
-              : null;
-        if (delta === null && recent) return <MissingRating match={match} />;
+      cell: ({ row, getValue }) => {
+        const delta = getValue<number | undefined>() ?? null;
+        if (delta === null && recent) return <MissingRating match={row.original} />;
         return <span className={eloChangeClass(delta)}>{formatDelta(delta)}</span>;
       },
     },

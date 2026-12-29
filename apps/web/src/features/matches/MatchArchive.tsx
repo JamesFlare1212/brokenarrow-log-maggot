@@ -34,14 +34,11 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import {
   Archive as faBoxArchive,
   Plus as faPlus,
   RefreshCw as faArrowsRotate,
-  LayoutGrid,
-  List,
   SlidersHorizontal,
 } from 'lucide-react';
 import { Icon } from '../../components/Icon';
@@ -61,6 +58,8 @@ import {
   Notice,
   Empty,
   Toggle,
+  ViewToggle,
+  type ListView,
   Dialog,
   DialogActions,
 } from '../../components/ui';
@@ -111,7 +110,7 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
     [addDialog, setAddDialog] = useState(false),
     [scanning, setScanning] = useState(false),
     [hideUnknown, setHideUnknown] = useState(true),
-    [view, setView] = useState<'grid' | 'list'>('grid'),
+    [view, setView] = useState<ListView>('grid'),
     [page, setPage] = useState(1),
     [sorting, setSorting] = useState<SortingState>([{ id: 'time', desc: true }]),
     [outcome, setOutcome] = useState<'all' | 'win' | 'loss'>('all');
@@ -340,12 +339,14 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
   const previous = sequence[detailIndex - 1];
   const next = detailIndex >= 0 ? sequence[detailIndex + 1] : undefined;
   const detailSummary = gridData?.find((match) => (match.fid || match.id) === detailId);
+  const activeFilterCount =
+    Number(Boolean(account)) + Number(outcome !== 'all') + Number(hideUnknown);
   const empty = (
     <Empty
       icon={<Icon icon={faBoxArchive} size={26} />}
       description={t('noMatchesHint')}
       action={
-        outcome !== 'all' || account || hideUnknown ? (
+        activeFilterCount > 0 ? (
           <Button
             onClick={() => {
               setOutcome('all');
@@ -359,7 +360,7 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
         ) : undefined
       }
     >
-      {t(outcome !== 'all' || account || hideUnknown ? 'noFilteredMatches' : 'empty')}
+      {t(activeFilterCount > 0 ? 'noFilteredMatches' : 'empty')}
     </Empty>
   );
   const accountOptions = [
@@ -443,16 +444,11 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
                   render={<PopoverTrigger />}
                   size="lg"
                   aria-label={t('archiveFilters')}
-                  aria-description={t('activeFilters', {
-                    count:
-                      Number(Boolean(account)) + Number(outcome !== 'all') + Number(hideUnknown),
-                  })}
+                  aria-description={t('activeFilters', { count: activeFilterCount })}
                 >
                   <SlidersHorizontal data-icon="inline-start" aria-hidden="true" />
                   {t('archiveFilters')}
-                  <Badge>
-                    {Number(Boolean(account)) + Number(outcome !== 'all') + Number(hideUnknown)}
-                  </Badge>
+                  <Badge>{activeFilterCount}</Badge>
                 </Button>
                 <PopoverContent
                   keepMounted
@@ -480,23 +476,7 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
                 filtered.length
               )}
             </small>
-            <ToggleGroup
-              size="lg"
-              deselectable={false}
-              variant="outline"
-              aria-label={t('archiveView')}
-              value={[view]}
-              onValueChange={([value]) => {
-                if (value === 'grid' || value === 'list') setView(value);
-              }}
-            >
-              <ToggleGroupItem value="grid" aria-label={t('gridView')}>
-                <LayoutGrid aria-hidden="true" />
-              </ToggleGroupItem>
-              <ToggleGroupItem value="list" aria-label={t('listView')}>
-                <List aria-hidden="true" />
-              </ToggleGroupItem>
-            </ToggleGroup>
+            <ViewToggle label={t('archiveView')} value={view} onChange={setView} />
             <Button
               size="lg"
               disabled={matches.pending || scanning}

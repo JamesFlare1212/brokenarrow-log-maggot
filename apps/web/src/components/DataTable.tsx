@@ -1,5 +1,5 @@
-import type { ReactNode, Ref } from 'react';
-import { flexRender, type Table as TableModel } from '@tanstack/react-table';
+import type { MouseEvent, ReactNode, Ref } from 'react';
+import { flexRender, type Column, type Table as TableModel } from '@tanstack/react-table';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from './ui/button';
@@ -13,6 +13,19 @@ import {
   TableRow,
 } from './ui/table';
 import { LoadingStatus, TableSkeletonRows } from './LoadingState';
+
+function isRightAligned<T>(column: Column<T>) {
+  return (column.columnDef.meta as { align?: string } | undefined)?.align === 'right';
+}
+
+export function shouldOpenRow(event: MouseEvent) {
+  return (
+    event.button === 0 &&
+    event.target instanceof Element &&
+    !event.target.closest('button, a, input, select, textarea, [role="menu"], [role="menuitem"]') &&
+    !window.getSelection()?.toString()
+  );
+}
 
 export function DataTable<T>({
   table,
@@ -66,9 +79,7 @@ export function DataTable<T>({
                 const direction = header.column.getIsSorted();
                 const Icon =
                   direction === 'asc' ? ArrowUp : direction === 'desc' ? ArrowDown : ArrowUpDown;
-                const right =
-                  (header.column.columnDef.meta as { align?: string } | undefined)?.align ===
-                  'right';
+                const right = isRightAligned(header.column);
                 return (
                   <TableHead
                     key={header.id}
@@ -112,16 +123,7 @@ export function DataTable<T>({
                 onClick={
                   onRowOpen
                     ? (event) => {
-                        if (
-                          event.button !== 0 ||
-                          !(event.target instanceof Element) ||
-                          event.target.closest(
-                            'button, a, input, select, textarea, [role="menu"], [role="menuitem"]',
-                          ) ||
-                          window.getSelection()?.toString()
-                        )
-                          return;
-                        onRowOpen(row.original);
+                        if (shouldOpenRow(event)) onRowOpen(row.original);
                       }
                     : undefined
                 }
@@ -129,10 +131,7 @@ export function DataTable<T>({
                 {row.getVisibleCells().map((cell) => (
                   <TableCell
                     key={cell.id}
-                    className={cn(
-                      (cell.column.columnDef.meta as { align?: string } | undefined)?.align ===
-                        'right' && 'text-right tabular-nums',
-                    )}
+                    className={cn(isRightAligned(cell.column) && 'text-right tabular-nums')}
                   >
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </TableCell>
@@ -145,10 +144,7 @@ export function DataTable<T>({
               columns={table.getVisibleLeafColumns().map((column) => column.id)}
               alignRight={table
                 .getVisibleLeafColumns()
-                .filter(
-                  (column) =>
-                    (column.columnDef.meta as { align?: string } | undefined)?.align === 'right',
-                )
+                .filter(isRightAligned)
                 .map((column) => column.id)}
             />
           ) : (

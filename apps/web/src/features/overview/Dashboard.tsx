@@ -10,7 +10,7 @@ import {
   Trophy,
   Video,
 } from 'lucide-react';
-import { RECORDING_RETIREMENT_VERSION, type Match } from '@ba/contracts';
+import { isRecordingActive, RECORDING_RETIREMENT_VERSION, type Match } from '@ba/contracts';
 import { cn } from '@/lib/utils';
 import { formatDuration, formatMetric } from '@ba/shared';
 import { RecentMatchTable } from './RecentMatchTable';
@@ -107,16 +107,11 @@ export function Dashboard() {
   const wins = recent.filter((match) => match.outcome === 'win').length;
   const latest = personal.find((match) => match.endedAt !== null && match.eloAfter !== null);
   const recording = state.recording;
-  const recordingActive = recording.phase === 'recording';
-  const recordingLabel = recordingActive
-    ? 'recording'
-    : recording.phase === 'starting'
-      ? 'starting'
-      : recording.phase === 'stopping'
-        ? 'stopping'
-        : state.config.replayEnabled
-          ? 'recordingReady'
-          : 'recordingOff';
+  const recordingLabel = isRecordingActive(recording.phase)
+    ? recording.phase
+    : state.config.replayEnabled
+      ? 'recordingReady'
+      : 'recordingOff';
   return (
     <div className="dashboard flex min-w-0 flex-col gap-(--content-gap)">
       {loading && <LoadingStatus />}
@@ -212,7 +207,7 @@ export function Dashboard() {
                 </CardTitle>
                 <CardDescription>
                   {t(recordingLabel)}
-                  {recordingActive && <> · {formatDuration(recording.seconds)}</>}
+                  {recording.phase === 'recording' && <> · {formatDuration(recording.seconds)}</>}
                   <span className="block">
                     {t('recordingDeprecation', { version: RECORDING_RETIREMENT_VERSION })}
                   </span>
