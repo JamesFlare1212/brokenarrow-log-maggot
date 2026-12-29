@@ -9,8 +9,8 @@ import type {
   PlayerReport,
   Replay,
 } from '@ba/contracts';
-import { isRecordingRetired } from '@ba/contracts';
-import { emptyMatch, emptyPlayer } from '@ba/shared';
+import { idleRecordingState, isRecordingRetired } from '@ba/contracts';
+import { emptyMatch, emptyPlayer, emptySession } from '@ba/shared';
 
 export const developmentPreview = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" fill="#152522"/><path d="M0 80H640M0 160H640M0 240H640M0 320H640M80 0V360M160 0V360M240 0V360M320 0V360M400 0V360M480 0V360M560 0V360" stroke="#263c35"/><path d="M0 280Q200 80 640 200" fill="none" stroke="#376171" stroke-width="45"/><g fill="#60a5fa"><circle cx="160" cy="130" r="10"/><circle cx="215" cy="245" r="10"/><circle cx="290" cy="140" r="10"/></g><g fill="#fb7185"><circle cx="440" cy="85" r="10"/><circle cx="470" cy="240" r="10"/><circle cx="530" cy="150" r="10"/></g><text x="24" y="36" fill="#ecfdf5" font-family="sans-serif" font-size="18">Broken Arrow · Development preview</text></svg>')}`;
 
@@ -111,19 +111,7 @@ function resetScene(base: Bootstrap, empty: boolean): DevelopmentData {
     replayEnabled: !empty && !isRecordingRetired(base.version.current),
     hiddenPanels: [],
   };
-  bootstrap.session = {
-    generation: 1,
-    phase: 'idle',
-    localName: '',
-    localPlayerId: null,
-    accountKey: '',
-    loginSeen: false,
-    localDeck: '',
-    lobbyId: '',
-    lobbyPlayers: [],
-    current: null,
-    recovering: false,
-  };
+  bootstrap.session = emptySession(1);
   if (empty) {
     bootstrap.activeAccountId = null;
     bootstrap.health = { state: 'unknown', at: 0, checks: [] };
@@ -136,17 +124,7 @@ function resetScene(base: Bootstrap, empty: boolean): DevelopmentData {
     error: null,
     live: false,
   };
-  bootstrap.recording = {
-    phase: 'idle',
-    sessionId: null,
-    fid: null,
-    map: '',
-    sourceId: '',
-    startedAt: null,
-    seconds: 0,
-    hasAudio: false,
-    error: null,
-  };
+  bootstrap.recording = idleRecordingState();
   bootstrap.deckAlert = null;
   return {
     bootstrap,

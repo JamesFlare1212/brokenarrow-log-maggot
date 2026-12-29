@@ -7,6 +7,7 @@ import {
   text,
   timestamp,
   team,
+  miniInfoFromReport,
   summarizeMaggot,
   MAP_NAMES,
   catalogUnit,
@@ -146,7 +147,7 @@ export class Analyzer {
         })),
         style: text(object(a.playStyle).primaryStyle) || null,
       };
-      if (!this.client.offline) this.db.saveSnapshot(id, this.mini(report));
+      if (!this.client.offline) this.db.saveSnapshot(id, miniInfoFromReport(report));
       return report;
     } catch (analysisError) {
       try {
@@ -195,7 +196,7 @@ export class Analyzer {
           mapStats: [],
           style: null,
         };
-        if (!this.client.offline) this.db.saveSnapshot(id, this.mini(report));
+        if (!this.client.offline) this.db.saveSnapshot(id, miniInfoFromReport(report));
         return report;
       } catch (infoError) {
         throw analysisError instanceof OfflineCacheMiss ? infoError : analysisError;
@@ -207,26 +208,11 @@ export class Analyzer {
     if (saved && !saved.stale)
       return this.client.offline && !this.client.fixtureCache ? { ...saved, stale: true } : saved;
     try {
-      return this.mini(await this.report(id));
+      return miniInfoFromReport(await this.report(id));
     } catch (error) {
       if (saved) return saved;
       throw error;
     }
-  }
-  mini(report: PlayerReport): MiniInfo {
-    return {
-      name: report.name,
-      elo: report.elo,
-      kd: report.kd,
-      winRate: report.winRate,
-      matchCount: report.matchCount,
-      sampleCount: report.sampleCount,
-      fallback: report.fallback,
-      category: report.categories[0]?.key ?? null,
-      topUnits: report.favUnits.map((u) => u.name).join(', '),
-      updatedAt: report.updatedAt,
-      stale: report.stale,
-    };
   }
   async maggot(
     id: string,

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { miniInfoFromReport } from '@ba/shared';
 import { Database } from '../apps/server/src/storage/database';
 import { BatraceClient, type HttpPort } from '../apps/server/src/network/client';
 import { parsePlayerPage } from '../apps/server/src/network/player-page';
@@ -304,6 +305,6 @@ describe('BATrace player info fallback', () => {
       winRate: 70,
       kd: null,
     });
-    expect(db.snapshot('8863')).toEqual(analyzer.mini(report));
+    expect(db.snapshot('8863')).toEqual(miniInfoFromReport(report));
   });
 });

@@ -3,6 +3,7 @@ import {
   emptyMatch,
   emptyPlayer,
   mergeMatch,
+  miniInfoFromReport,
   normalizeMatch,
   winnerFromAnalysis,
 } from '@ba/shared';
@@ -132,7 +133,7 @@ describe('analysis report regressions', () => {
     const report = await analyzer.report('1');
     expect(report).toMatchObject({ fallback: true, matchCount: 20, sampleCount: 10, winRate: 60 });
     expect(report.ratingTrend).toEqual([]);
-    expect(db.snapshot('1')).toEqual(analyzer.mini(report));
+    expect(db.snapshot('1')).toEqual(miniInfoFromReport(report));
   });
   it('force refresh also refreshes fallback info instead of returning a fresh old cache', async () => {
     const fetchImpl = vi.fn<typeof fetch>(async (url) =>

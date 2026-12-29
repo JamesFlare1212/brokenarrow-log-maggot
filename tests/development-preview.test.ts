@@ -202,11 +202,18 @@ describe('fixture-backed development scenes', () => {
     for (const row of rows) {
       expect(row.revision).toBeGreaterThan(revision);
       const report = capturedReports[row.player.id]!;
-      expect(row.info).toMatchObject({
+      expect(row.info).toEqual({
+        name: report.name,
         elo: report.elo,
         kd: report.kd,
-        stale: false,
+        winRate: report.winRate,
+        matchCount: report.matchCount,
         sampleCount: report.sampleCount,
+        fallback: report.fallback,
+        category: report.categories[0]?.key ?? null,
+        topUnits: report.favUnits.map((unit) => unit.name).join(', '),
+        updatedAt: report.updatedAt,
+        stale: false,
       });
     }
     expect(await runtime.api.invoke('players.search', { query: id })).toMatchObject({

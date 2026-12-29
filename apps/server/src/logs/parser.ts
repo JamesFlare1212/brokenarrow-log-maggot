@@ -4,6 +4,7 @@ import {
   clientGameVersion,
   emptyMatch,
   emptyPlayer,
+  emptySession,
   mapId,
   modeFromScenario,
   team,
@@ -15,23 +16,8 @@ export type LogEvent =
 export function logGameVersion(line: string) {
   return clientGameVersion(/^(?:Version: |Log: BrokenArrow v\.)(.+)$/.exec(line)?.[1]);
 }
-function freshSession(generation: number): Session {
-  return {
-    generation,
-    phase: 'idle',
-    localName: '',
-    localPlayerId: null,
-    accountKey: '',
-    loginSeen: false,
-    localDeck: '',
-    lobbyId: '',
-    lobbyPlayers: [],
-    current: null,
-    recovering: false,
-  };
-}
 export class LogParser {
-  private session = freshSession(0);
+  private session = emptySession(0);
   private ended: Match[] = [];
   private source = '';
   private lineNumber = 0;
@@ -50,7 +36,7 @@ export class LogParser {
   }
   reset(source = ''): void {
     const generation = this.session.generation + 1;
-    this.session = freshSession(generation);
+    this.session = emptySession(generation);
     this.ended = [];
     this.source = source;
     this.lineNumber = 0;

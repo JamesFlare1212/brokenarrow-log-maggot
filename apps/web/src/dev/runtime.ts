@@ -13,7 +13,7 @@ import type {
   RpcOutputs,
   Session,
 } from '@ba/contracts';
-import { matchReportWindow } from '@ba/shared';
+import { matchReportWindow, miniInfoFromReport } from '@ba/shared';
 import {
   loadDevelopmentData,
   developmentPreview,
@@ -205,21 +205,7 @@ export function createDevelopmentRuntime(
         context,
         generation: data().bootstrap.session.generation,
         player,
-        info: report
-          ? {
-              name: report.name,
-              elo: report.elo,
-              kd: report.kd,
-              winRate: report.winRate,
-              matchCount: report.matchCount,
-              sampleCount: report.sampleCount,
-              fallback: report.fallback,
-              category: report.categories[0]?.key ?? null,
-              topUnits: report.favUnits.map((unit) => unit.name).join(', '),
-              updatedAt: report.updatedAt,
-              stale: report.stale,
-            }
-          : null,
+        info: report ? miniInfoFromReport(report) : null,
         error: null,
       });
     }

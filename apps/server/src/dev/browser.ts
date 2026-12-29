@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { assertBrowserFixtureRequest, type AppEvent } from '@ba/contracts';
+import { assertBrowserFixtureRequest, idleRecordingState, type AppEvent } from '@ba/contracts';
 import { Application } from '../app';
 import type { Platform } from '../ports';
 import { prepareRealData } from './real-data';
@@ -34,17 +34,7 @@ export async function createBrowserFixtures(
     openExternal: async () => desktopOnly(),
     notify: () => {},
     recordings: {
-      status: () => ({
-        phase: 'idle',
-        sessionId: null,
-        fid: null,
-        map: '',
-        sourceId: '',
-        startedAt: null,
-        seconds: 0,
-        hasAudio: false,
-        error: null,
-      }),
+      status: idleRecordingState,
       start: async () => desktopOnly(),
       stop: async () => {},
       abort: async () => {},

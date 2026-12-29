@@ -3,6 +3,7 @@ import {
   array,
   awaitingMatchReport,
   errorMessage,
+  miniInfoFromReport,
   object,
   text,
   normalizeMatch,
@@ -288,7 +289,7 @@ export class TrackerService {
       if (results[0].value.stale) profile.recentError = 'Recent matches are cached';
     } else profile.recentError = errorMessage(results[0].reason);
     if (results[1].status === 'fulfilled') {
-      profile.info = this.analyzer.mini(results[1].value);
+      profile.info = miniInfoFromReport(results[1].value);
       if (results[1].value.official && profile.info.elo !== null)
         profile.latestElo = profile.info.elo;
       profile.name = results[1].value.name || profile.name;

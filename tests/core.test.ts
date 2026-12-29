@@ -7,6 +7,7 @@ import {
   mapId,
   mapName,
   mergeMatch,
+  miniInfoFromReport,
   normalizeMatch,
   playersFromData,
   summarizeMaggot,
@@ -549,7 +550,7 @@ describe('player reports and Maggot Index', () => {
         avgDestructionScore: 5347,
       },
     ]);
-    expect(db.snapshot('8863')).toEqual(analyzer.mini(report));
+    expect(db.snapshot('8863')).toEqual(miniInfoFromReport(report));
   });
 
   it('retains every highlight unit and category, including small preferences and missing metrics', async () => {
