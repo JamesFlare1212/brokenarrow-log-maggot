@@ -56,7 +56,7 @@ export async function prepareRecordingAudio(signal: AbortSignal): Promise<void> 
   }
 }
 
-export interface RecordingEncoder {
+interface RecordingEncoder {
   codec: RecordingCodec;
   config: VideoEncodingConfig;
 }
@@ -116,7 +116,7 @@ export async function withRecordingDeadline<T>(
   }
 }
 
-export async function probeRecordingEncoder(
+async function probeRecordingEncoder(
   candidate: RecordingEncoder,
   dimensions: { width: number; height: number },
   fps: number,

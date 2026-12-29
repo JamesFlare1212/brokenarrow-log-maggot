@@ -301,21 +301,13 @@ export class RecordingController {
   async failure(sender: number, token: string, message: string): Promise<void> {
     await this.failCapture(this.owner(sender, token), message.slice(0, 1000));
   }
+  private resetCapture(): void {
+    this.current = null;
+    this.update({ ...idleRecordingState(), hasAudio: this.state.hasAudio });
+  }
   private complete(c: Capture): void {
     if (c.timer) clearTimeout(c.timer);
-    if (this.current === c) {
-      this.current = null;
-      this.update({
-        phase: 'idle',
-        sessionId: null,
-        fid: null,
-        map: '',
-        sourceId: '',
-        startedAt: null,
-        seconds: 0,
-        error: null,
-      });
-    }
+    if (this.current === c) this.resetCapture();
     if (!c.win.isDestroyed()) c.win.destroy();
     c.resolve();
   }
@@ -353,17 +345,7 @@ export class RecordingController {
   }
   private async discardCurrent(): Promise<void> {
     const c = this.current;
-    this.current = null;
-    this.update({
-      phase: 'idle',
-      sessionId: null,
-      fid: null,
-      map: '',
-      sourceId: '',
-      startedAt: null,
-      seconds: 0,
-      error: null,
-    });
+    this.resetCapture();
     if (c) {
       if (c.timer) clearTimeout(c.timer);
       if (!c.win.isDestroyed()) {

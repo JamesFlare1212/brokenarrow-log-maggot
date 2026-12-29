@@ -38,13 +38,14 @@ import { Slider } from '@/components/ui/slider';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   isRecordingActive,
+  RECORDING_QUALITIES,
   RECORDING_FPS,
   RECORDING_QUALITY_SCORE,
   RECORDING_CODEC_LABELS,
   type Display,
   type PublicConfig,
 } from '@ba/contracts';
-import { QUALITIES, normalizeQuality } from '@ba/shared';
+import { normalizeQuality } from '@ba/shared';
 import { useApp } from '../../app/state';
 import { useI18n } from '../../hooks/useI18n';
 import { useRequest } from '../../hooks/useRequest';
@@ -326,13 +327,13 @@ export function RecordingSettings({
                   disabled={!canRecord}
                   id="rec-quality"
                   min={0}
-                  max={QUALITIES.length - 1}
+                  max={RECORDING_QUALITIES.length - 1}
                   step={1}
-                  value={QUALITIES.indexOf(draft.replayQuality)}
+                  value={RECORDING_QUALITIES.indexOf(draft.replayQuality)}
                   aria-label={t('quality')}
-                  format={(value) => QUALITIES[value] + 'p'}
+                  format={(value) => RECORDING_QUALITIES[value] + 'p'}
                   onValueChange={(value) =>
-                    set('replayQuality', normalizeQuality(QUALITIES[value]), 250)
+                    set('replayQuality', normalizeQuality(RECORDING_QUALITIES[value]), 250)
                   }
                 />
               </Field>

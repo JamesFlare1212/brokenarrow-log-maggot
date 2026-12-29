@@ -1,11 +1,14 @@
 import { join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
-import { createReadStream, type Stats } from 'node:fs';
+import { createReadStream, type Dirent, type Stats } from 'node:fs';
 import { readdir, stat, unlink, mkdir, rename, copyFile, lstat } from 'node:fs/promises';
 import type { Replay, TeamId } from '@ba/contracts';
 import { mapName, recordingExtension, object } from '@ba/shared';
 import type { Database } from '../storage/database';
 import { childPath } from '../files/paths';
+function isRecordingFile(entry: Dirent): boolean {
+  return entry.isFile() && /\.(mp4|webm)$/i.test(entry.name) && !entry.name.startsWith('.');
+}
 function pathKey(path: string): string {
   const absolute = resolve(path);
   return process.platform === 'win32' ? absolute.toLowerCase() : absolute;
@@ -77,7 +80,7 @@ export class ReplayFiles {
     }
     const out: Replay[] = [];
     for (const f of entries) {
-      if (!f.isFile() || !/\.(mp4|webm)$/i.test(f.name) || f.name.startsWith('.')) continue;
+      if (!isRecordingFile(f)) continue;
       const extension = recordingExtension(f.name);
       const s = await stat(childPath(dir, f.name, extension)),
         parts = f.name.slice(0, -extension.length).split('__'),
@@ -150,7 +153,7 @@ export class ReplayFiles {
     let moved = 0;
     const failed: string[] = [];
     for (const f of entries) {
-      if (!f.isFile() || !/\.(mp4|webm)$/i.test(f.name) || f.name.startsWith('.')) continue;
+      if (!isRecordingFile(f)) continue;
       const extension = recordingExtension(f.name);
       const source = childPath(from, f.name, extension),
         dest = childPath(to, f.name, extension);
