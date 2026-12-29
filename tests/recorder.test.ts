@@ -1,6 +1,7 @@
 '@vitest-environment jsdom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RecorderBridge, RecorderConfig } from '@ba/contracts';
+import { deferred } from './fixtures/deferred';
 
 class Track {
   stop = vi.fn();
@@ -117,14 +118,6 @@ vi.mock('../apps/web/src/recordings/encoder', () => ({
   recordingAudioConfig: () => ({ codec: 'aac', quality: new media.Quality({ bitrate: 128000 }) }),
   withRecordingDeadline: (promise: Promise<unknown>) => promise,
 }));
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
-
 let config: RecorderConfig;
 let bridge: RecorderBridge;
 let stop: (discard: boolean) => void;

@@ -32,14 +32,8 @@ vi.mock('../apps/server/src/storage/database', async (importOriginal) => {
 });
 import { Application } from '../apps/server/src/app';
 import { UpdateController, type UpdateEngine } from '../apps/desktop/src/updates/controller';
+import { deferred } from './fixtures/deferred';
 
-function deferred<T>() {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 function platform(fetchImpl: typeof fetch): Platform & Required<Pick<Platform, 'recordings'>> {
   return {
     version: '4.0.0',

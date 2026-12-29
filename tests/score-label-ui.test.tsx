@@ -12,6 +12,7 @@ import {
 } from '@ba/contracts';
 import { MatchAwards } from '../apps/web/src/features/matches/MatchAwards';
 import { LocaleContext, translate } from '../apps/web/src/hooks/useI18n';
+import { explanation } from './fixtures/explanation';
 
 afterEach(() => {
   cleanup();
@@ -323,10 +324,3 @@ describe('two score labels plus two match titles', () => {
     },
   );
 });
-
-function explanation() {
-  return (
-    document.querySelector<HTMLElement>('[data-slot="popover-content"]') ??
-    screen.getByRole('tooltip')
-  );
-}

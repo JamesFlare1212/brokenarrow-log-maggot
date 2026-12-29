@@ -59,14 +59,7 @@ import { zipCreate } from '../apps/server/src/decks/zip';
 import { ReplayFiles } from '../apps/server/src/replays/files';
 import { LogParser } from '../apps/server/src/logs/parser';
 import { LogWatcher } from '../apps/server/src/logs/watcher';
-
-function deferred<T>() {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
+import { deferred } from './fixtures/deferred';
 
 const workspace = resolve(process.cwd());
 const testRoot = resolve(workspace, '.test-data/state-machine-risks');

@@ -17,14 +17,7 @@ import { BansPanel } from '../apps/web/src/features/bans/BansPanel';
 import { DecksPanel } from '../apps/web/src/features/decks/DecksPanel';
 import { MatchArchive } from '../apps/web/src/features/matches/MatchArchive';
 import { capturedAccounts, fixtureBootstrap, matchFixture } from './fixtures/ui';
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
+import { deferred } from './fixtures/deferred';
 
 type Handler<K extends RpcMethod> = (input: RpcInputs[K]) => RpcOutputs[K] | Promise<RpcOutputs[K]>;
 function show(panel: ReactNode, overrides: { [K in RpcMethod]?: Handler<K> }) {

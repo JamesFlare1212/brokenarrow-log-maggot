@@ -7,6 +7,7 @@ import { titleConditionDetails } from '@ba/shared';
 import { MatchAwards } from '../apps/web/src/features/matches/MatchAwards';
 import { LocaleContext, translate } from '../apps/web/src/hooks/useI18n';
 import { TITLES } from '../packages/shared/src/titles/engine';
+import { explanation } from './fixtures/explanation';
 
 afterEach(() => {
   cleanup();
@@ -155,10 +156,3 @@ describe('match title badges', () => {
     expect(screen.getByRole('group', { name: translate(locale, 'matchTitles') })).toBeTruthy();
   });
 });
-
-function explanation() {
-  return (
-    document.querySelector<HTMLElement>('[data-slot="popover-content"]') ??
-    screen.getByRole('tooltip')
-  );
-}

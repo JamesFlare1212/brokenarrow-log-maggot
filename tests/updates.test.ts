@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { UpdateCheckResult } from 'electron-updater';
 import { UpdateController, type UpdateEngine } from '../apps/desktop/src/updates/controller';
 import { readInstallRecord, writeInstallRecord } from '../apps/desktop/src/updates/install-record';
+import { deferred } from './fixtures/deferred';
 
 function result(available = true): UpdateCheckResult {
   const info = { version: '4.0.1', files: [], releaseDate: '2026-10-15', path: '', sha512: '' };
@@ -40,13 +41,6 @@ function fixture(mode: 'installed' | 'portable' | 'disabled' = 'installed') {
   });
   controllers.push(controller);
   return { engine, controller, emit, canInstall, prepareInstall, installFailed };
-}
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
 }
 afterEach(async () => {
   for (const controller of controllers.splice(0)) controller.dispose();

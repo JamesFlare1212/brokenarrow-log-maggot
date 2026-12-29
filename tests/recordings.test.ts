@@ -63,6 +63,7 @@ vi.mock('electron', () => ({
 import { RecordingController } from '../apps/desktop/src/recordings/controller';
 import { ReplayProtocol } from '../apps/desktop/src/recordings/protocol';
 import { Application } from '../apps/server/src/app';
+import { deferred } from './fixtures/deferred';
 
 const source = {
   id: 'screen:1:0',
@@ -90,13 +91,6 @@ async function temp(): Promise<string> {
   assertChild(root, path);
   temporary.push({ path, root, workspace: realWorkspace });
   return path;
-}
-function deferred<T>() {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
 }
 function match(fid: string | null = '123'): Match {
   const result = emptyMatch(fid || 'local:fixture');

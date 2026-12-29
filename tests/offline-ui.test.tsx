@@ -18,6 +18,7 @@ import { createBrowserProfile } from './fixtures/real-profile';
 import { loadRealData } from '../apps/server/src/dev/real-data';
 import { formatMetric } from '@ba/shared';
 import { translate } from '../apps/web/src/hooks/useI18n';
+import { explanation } from './fixtures/explanation';
 
 const source = resolve(process.env.BA_TEST_FIXTURE_DIRECTORY || 'tests/fixtures/real');
 const t = (key: string) => translate('zh', key);
@@ -266,10 +267,3 @@ describe('UI backed by the complete recorded BATrace service', () => {
     expect(fetch).not.toHaveBeenCalled();
   }, 30000);
 });
-
-function explanation() {
-  return (
-    document.querySelector<HTMLElement>('[data-slot="popover-content"]') ??
-    screen.getByRole('tooltip')
-  );
-}

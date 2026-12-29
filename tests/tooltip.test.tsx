@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Button, Dialog, Menu } from '../apps/web/src/components/ui';
 import { TooltipBadge, TooltipButton } from '../apps/web/src/components/Tooltip';
+import { explanation } from './fixtures/explanation';
 
 afterEach(() => {
   cleanup();
@@ -263,10 +264,3 @@ describe('button tooltips', () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 });
-
-function explanation() {
-  return (
-    document.querySelector<HTMLElement>('[data-slot="popover-content"]') ??
-    screen.getByRole('tooltip')
-  );
-}

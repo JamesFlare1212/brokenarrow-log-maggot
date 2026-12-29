@@ -10,6 +10,7 @@ import {
   timelineScrollContainer,
 } from '../apps/web/src/features/matches/MatchTimeline';
 import { MatchDetails } from '../apps/web/src/features/matches/MatchDetails';
+import { deferred } from './fixtures/deferred';
 
 const { invoke, api, notify, openModal } = vi.hoisted(() => {
   const invoke = vi.fn();
@@ -69,15 +70,6 @@ function result(
       players: [],
     },
   };
-}
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: Error) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
 }
 function wrapper({ children }: { children: React.ReactNode }) {
   return <LocaleContext.Provider value="zh">{children}</LocaleContext.Provider>;

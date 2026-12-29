@@ -61,6 +61,8 @@ import { Dashboard } from '../apps/web/src/features/overview/Dashboard';
 import { Loading } from '../apps/web/src/components/ui';
 import { Spinner } from '../apps/web/src/components/ui/spinner';
 import { DevelopmentApp } from '../apps/web/src/dev/DevelopmentApp';
+import { deferred } from './fixtures/deferred';
+import { explanation } from './fixtures/explanation';
 
 type Handler<K extends RpcMethod> = (input: RpcInputs[K]) => RpcOutputs[K] | Promise<RpcOutputs[K]>;
 type Handlers = { [K in RpcMethod]: Handler<K> };
@@ -71,16 +73,6 @@ interface Call {
 const localPlayer = capturedPlayers.find((p) => p.id === fixtureBootstrap.session.localPlayerId)!;
 const secondPlayer = capturedPlayers.find((p) => p.id !== localPlayer.id)!;
 const missingHandlers: RpcMethod[] = [];
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
 
 function nativeFixture(
   initial = structuredClone(fixtureBootstrap),
@@ -6228,10 +6220,3 @@ describe('shared dialog focus recovery', () => {
     await waitFor(() => expect(document.activeElement).toBe(opener));
   });
 });
-
-function explanation() {
-  return (
-    document.querySelector<HTMLElement>('[data-slot="popover-content"]') ??
-    screen.getByRole('tooltip')
-  );
-}

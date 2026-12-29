@@ -14,14 +14,8 @@ import { AppProvider } from '../apps/web/src/app/state';
 import { RecordingSettings } from '../apps/web/src/features/replays/RecordingSettings';
 import { useSettingsAutosave } from '../apps/web/src/hooks/useSettingsAutosave';
 import { fixtureBootstrap } from './fixtures/ui';
+import { deferred } from './fixtures/deferred';
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
