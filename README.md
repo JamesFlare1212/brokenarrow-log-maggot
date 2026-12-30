@@ -92,7 +92,7 @@ Windows 正式版自动检查 GitHub Releases，安装需用户确认。安装�
 
 ## Optional anonymous analytics
 
-Packaged online desktop builds send usage and diagnostic events to Aptabase only with consent. Sessions are temporary and use no account hashes, installation IDs or persistent user tags. Disabling analytics cancels requests and clears the in-memory queue. Resource and long-task sampling requires foreground activity. Development, browser fixtures, offline mode and smoke tests do not send events. `BA_DISABLE_ANALYTICS=1` disables collection in packaged builds.
+Packaged online desktop builds send usage and diagnostic events to Aptabase only with consent. Page visits, visible subsections and RPC completions are counted separately. Subsections and replay availability use fixed categories only. No match, player, map or unit identifiers are included. Sessions are temporary and use no account hashes, installation IDs or persistent user tags. Disabling analytics cancels requests and clears the in-memory queue. Resource and long-task sampling requires foreground activity. Development, browser fixtures, offline mode and smoke tests do not send events. `BA_DISABLE_ANALYTICS=1` disables collection in packaged builds.
 
 ## English
 

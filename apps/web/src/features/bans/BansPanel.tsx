@@ -1,3 +1,4 @@
+import { useAnalyticsSection } from '@/app/analytics';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ShieldCheck, RefreshCw, Search } from 'lucide-react';
 import type { Ban } from '@ba/contracts';
@@ -26,6 +27,7 @@ export function BansPanel() {
     [query, setQuery] = useState(''),
     [syncing, setSyncing] = useState(false);
   const list = useRef<HTMLDivElement>(null);
+  useAnalyticsSection(`tracking_${view}`);
   const measuredPageSize = useRef(PAGE_SIZE);
   const activeFilter = useRef(metOnly);
   const refresh = () =>

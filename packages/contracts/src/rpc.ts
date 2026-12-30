@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { DIAGNOSTIC_ERROR_TYPES, ANALYTICS_FEATURES, isDiagnosticFilename } from './analytics';
+import {
+  DIAGNOSTIC_ERROR_TYPES,
+  ANALYTICS_FEATURES,
+  ANALYTICS_SECTIONS,
+  isDiagnosticFilename,
+} from './analytics';
 import { configSchema, type PublicConfig } from './config';
 import type { RecordingCodec } from './recording';
 import type {
@@ -45,6 +50,7 @@ const roster = z
   .max(100);
 export const rpcSchemas = {
   'diagnostics.report': z.discriminatedUnion('type', [
+    z.object({ type: z.literal('section'), section: z.enum(ANALYTICS_SECTIONS) }).strict(),
     z.object({ type: z.literal('feature'), feature: z.enum(ANALYTICS_FEATURES) }).strict(),
     z
       .object({

@@ -1,3 +1,4 @@
+import { SectionView } from '@/app/analytics';
 import { controlShapeClasses } from '@/lib/surfaces';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -177,6 +178,7 @@ export function GameStatisticsButton({ onSelect }: { onSelect: (id: string) => v
                       </TabsList>
                     </div>
                     <TabsContent value="leaderboard">
+                      <SectionView section="statistics_leaderboard" />
                       {!data.leaderboard.length ? (
                         <Empty>{t('empty')}</Empty>
                       ) : (
@@ -212,6 +214,7 @@ export function GameStatisticsButton({ onSelect }: { onSelect: (id: string) => v
                       )}
                     </TabsContent>
                     <TabsContent value="maps" className="grid gap-3">
+                      <SectionView section="statistics_maps" />
                       <div className="flex items-center justify-between text-xs text-muted-foreground">
                         <span>{t('game.mapCount')}</span>
                         <span>{t('game.sideWins')}</span>
@@ -252,6 +255,7 @@ export function GameStatisticsButton({ onSelect }: { onSelect: (id: string) => v
                       const max = Math.max(1, ...data[k].map((item) => item.count));
                       return (
                         <TabsContent key={k} value={k} className="grid gap-3">
+                          <SectionView section={`statistics_${k}`} />
                           <p className="text-xs text-muted-foreground">
                             {t(k === 'specs' ? 'game.usage' : 'game.pairings')}
                           </p>

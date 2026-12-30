@@ -3,6 +3,7 @@ import {
   type RpcMethod,
   type UpdateState,
   type AnalyticsFeature,
+  type AnalyticsSection,
   type AnalyticsRuntimeSample,
   type DiagnosticFrame,
 } from '@ba/contracts';
@@ -19,6 +20,7 @@ import {
   safeError,
   type ErrorSource,
   type PendingAnalyticsEvent,
+  type OperationAvailability,
   type AptabaseEvent,
   type AnalyticsEventName,
   type PendingUpdateStore,
@@ -42,6 +44,11 @@ const operatingSystems: Record<NodeJS.Platform, string> = {
   win32: 'Windows',
 };
 const operations: Partial<Record<RpcMethod, string>> = {
+  'players.statistics': 'game_statistics',
+  'bans.traces': 'ban_traces',
+  'matches.local': 'match_local',
+  'matches.supply': 'match_supply',
+  'cache.clear': 'cache_clear',
   'players.report': 'player_report',
   'players.maggot': 'maggot_report',
   'players.profile': 'player_profile',
@@ -222,6 +229,9 @@ export class AnalyticsService {
     }
     this.track('feature_used', { feature, action });
   }
+  section(section: AnalyticsSection): void {
+    this.track('section_viewed', { section });
+  }
   performance(metric: 'service_startup' | 'renderer_startup', durationMs: number): void {
     if (!this.enabled || !Number.isFinite(durationMs) || durationMs < 0) return;
     if (performance.now() - (this.diagnosticTimes.get(metric) ?? -Infinity) < 60000) return;
@@ -387,20 +397,28 @@ export class AnalyticsService {
     this.lastStartedMatch = sessionId;
     this.track('match_started', {});
   }
-  beginOperation(method: RpcMethod): (success: boolean, error?: unknown) => void {
+  beginOperation(
+    method: RpcMethod,
+  ): (success: boolean, error?: unknown, availability?: OperationAvailability) => void {
     if (!this.enabled || method === 'diagnostics.report') return () => {};
     const generation = this.generation,
       startedAt = performance.now();
-    return (success, error) => {
+    return (success, error, availability) => {
       if (generation !== this.generation) return;
-      this.operation(method, success, performance.now() - startedAt);
+      this.operation(method, success, performance.now() - startedAt, availability);
       if (!success && error !== undefined) this.error('rpc', error, method);
     };
   }
-  operation(method: RpcMethod, success: boolean, durationMs: number): void {
+  operation(
+    method: RpcMethod,
+    success: boolean,
+    durationMs: number,
+    availability?: OperationAvailability,
+  ): void {
     const operation = operations[method];
     if (!operation || !Number.isFinite(durationMs) || durationMs < 0) return;
     this.track('operation_completed', {
+      availability,
       operation,
       result: success ? 'success' : 'failure',
       duration: durationMs < 1000 ? 'under_1s' : durationMs < 10000 ? '1_to_10s' : 'over_10s',

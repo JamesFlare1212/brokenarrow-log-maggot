@@ -1,3 +1,4 @@
+import { SectionView } from '@/app/analytics';
 import { cn } from '@/lib/utils';
 import { panelShapeClasses } from '@/lib/surfaces';
 import type { PlayerProfile, PlayerReport } from '@ba/contracts';
@@ -82,6 +83,7 @@ export function ProfileRecords({
         </TabsList>
       </div>
       <TabsContent value="statistics">
+        <SectionView section="profile_statistics" />
         {reportPending || (report && report.recentMatches.length > 0) ? (
           <ReportMatchTable report={report} pending={reportPending} />
         ) : (
@@ -89,6 +91,7 @@ export function ProfileRecords({
         )}
       </TabsContent>
       <TabsContent value="encounters">
+        <SectionView section="profile_encounters" />
         {profilePending || encounters.length > 0 ? (
           <>
             <dl
@@ -190,6 +193,7 @@ export function ProfileRecords({
         )}
       </TabsContent>
       <TabsContent value="maps">
+        <SectionView section="profile_maps" />
         {reportPending || (report && report.mapStats.length > 0) ? (
           <MapPerformanceGrid maps={report?.mapStats ?? []} pending={reportPending} />
         ) : (

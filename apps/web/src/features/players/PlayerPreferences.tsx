@@ -1,3 +1,4 @@
+import { useAnalyticsSection } from '@/app/analytics';
 import { cn } from '@/lib/utils';
 import { panelShapeClasses } from '@/lib/surfaces';
 import { useId, useRef, useState, type CSSProperties } from 'react';
@@ -47,6 +48,8 @@ export function PlayerPreferences({
   const [expandedCategoriesFor, setExpandedCategoriesFor] = useState<string | null>(null);
   const unitsExpanded = expandedUnitsFor === id;
   const categoriesExpanded = expandedCategoriesFor === id;
+  useAnalyticsSection(unitsExpanded ? 'preferences_units' : null);
+  useAnalyticsSection(categoriesExpanded ? 'preferences_categories' : null);
   const loading = pending && !report;
   const units =
     report?.favUnits ??

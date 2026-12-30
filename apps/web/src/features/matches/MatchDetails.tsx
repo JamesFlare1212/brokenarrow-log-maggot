@@ -1,3 +1,4 @@
+import { useAnalyticsSection } from '@/app/analytics';
 import { TeamPerspective } from '@/lib/team-colors';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
@@ -76,6 +77,7 @@ export function MatchDetails({
       : 'comparison',
   );
   const [pages, setPages] = useState<Record<PrimaryView, DetailView>>(defaultSections);
+  useAnalyticsSection(view === 'timeline' ? 'review_timeline' : `review_${pages[view]}`);
   const [playerId, setPlayer] = useState<string | null>(null);
   const [target, setTarget] = useState<ReplayTarget>();
   const enter = (value: PrimaryView | 'timeline', next?: ReplayTarget) => {

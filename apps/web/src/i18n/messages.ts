@@ -261,8 +261,8 @@ export const messages: Record<string, readonly [string, string]> = {
   ],
   analyticsDetails: ['统计与隐私详情', 'Usage and privacy details'],
   analyticsDescription: [
-    '同意后向 aptabase.jamesflare.com 发送启动、首次打开与版本变化、实时对局开始次数、更新结果、功能使用和耗时、分类错误、界面启动与前台卡顿汇总，以及前台活跃时的 CPU 和内存采样。系统版本、应用版本和语言作为事件环境信息发送。仅使用短期随机会话；空闲一小时、跨 UTC 日期、重启或关闭统计后会话失效。事件仅在内存中短暂排队并有限重试，不写入持久化队列；关闭统计会取消请求并清空队列。',
-    'After consent, sends startup, first open and version changes, live match start counts, update outcomes, feature usage/timings, classified errors, UI startup and foreground long-task summaries, and foreground-active CPU/memory samples to aptabase.jamesflare.com. System/app versions and language accompany events. Random sessions expire after an idle hour, a UTC date change, restart, or opt-out. Events use a short-lived memory queue with bounded retries and are never stored in a durable queue. Turning statistics off cancels requests and clears the queue.',
+    '同意后向 aptabase.jamesflare.com 发送启动、首次打开与版本变化、实时对局开始次数、更新结果、功能和子页面访问、操作耗时与结果、回放和补给数据可用性、分类错误、界面启动与前台卡顿汇总，以及前台活跃时的 CPU 和内存采样。系统版本、应用版本和语言作为事件环境信息发送。仅使用短期随机会话；空闲一小时、跨 UTC 日期、重启或关闭统计后会话失效。事件仅在内存中短暂排队并有限重试，不写入持久化队列；关闭统计会取消请求并清空队列。',
+    'After consent, sends startup, first open and version changes, live match start counts, update outcomes, feature and subsection views, operation timings and results, replay and supply data availability, classified errors, UI startup and foreground long-task summaries, and foreground-active CPU/memory samples to aptabase.jamesflare.com. System/app versions and language accompany events. Random sessions expire after an idle hour, a UTC date change, restart, or opt-out. Events use a short-lived memory queue with bounded retries and are never stored in a durable queue. Turning statistics off cancels requests and clears the queue.',
   ],
   analyticsPrivacy: [
     '不上传原始账号、账号哈希、安装或设备标识、昵称、其他玩家标识、搜索内容、日志、路径、卡组、录像或按键。错误仅发送类型、代码、来源和应用代码位置，不发送原始消息或完整堆栈。首次打开和版本变化仅在本机保存版本与是否已上报的标记，待确认的更新仅保存版本与阶段，不包含关联标识。服务器会接收来源 IP，并按 Aptabase 的匿名机制生成短期统计和地理信息。开发、离线和测试模式不发送。',

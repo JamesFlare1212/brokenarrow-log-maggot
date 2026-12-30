@@ -1,6 +1,7 @@
 import { controlShapeClasses } from '@/lib/surfaces';
 import {
   lazy,
+  useContext,
   Suspense,
   useEffect,
   useLayoutEffect,
@@ -23,6 +24,7 @@ import { BrandLogo } from '../components/BrandLogo';
 import { TooltipButton } from '../components/Tooltip';
 import type { Panel } from '@ba/contracts';
 import { useApp } from './state';
+import { AnalyticsBridge } from './analytics';
 import { PanelVisibility } from './panel-visibility';
 import { useI18n } from '../hooks/useI18n';
 import { Button, Notice } from '../components/ui';
@@ -156,16 +158,12 @@ export function App() {
   const archiveDetail = page === 'archive' && !!breadcrumbs.archive;
   const [archiveActionsHost, setArchiveActionsHost] = useState<HTMLDivElement | null>(null);
   const [visited, setVisited] = useState<Panel[]>([page]);
+  const analytics = useContext(AnalyticsBridge);
+  const feature = settingsTab ? 'settings' : page;
   useEffect(() => {
-    if (
-      window.assistant === api &&
-      state.config.analyticsEnabled &&
-      hasAnalyticsChoice(state.config)
-    )
-      void api
-        .invoke('diagnostics.report', { type: 'feature', feature: settingsTab ? 'settings' : page })
-        .catch(() => {});
-  }, [api, page, settingsTab, state.config.analyticsEnabled, state.config.analyticsChoiceSaved]);
+    if (analytics)
+      void analytics.invoke('diagnostics.report', { type: 'feature', feature }).catch(() => {});
+  }, [analytics, feature]);
   const main = useRef<HTMLDivElement>(null),
     workspaceScroll = useRef<HTMLDivElement>(null),
     scrollPositions = useRef(new Map<string, number>()),

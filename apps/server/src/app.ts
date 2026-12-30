@@ -44,7 +44,7 @@ import { ReplayFiles } from './replays/files';
 import { projectConfig } from './config';
 import type { Platform } from './ports';
 import { AnalyticsService, type AppVersionMarker, type ErrorSource } from './analytics';
-import { appVersionMarkerSchema } from './aptabase';
+import { appVersionMarkerSchema, operationAvailability } from './aptabase';
 type EventInput = AppEvent extends infer E
   ? E extends AppEvent
     ? Omit<E, 'revision'>
@@ -158,6 +158,7 @@ export class Application {
     this.handlers = {
       'diagnostics.report': (input) => {
         if (input.type === 'feature') this.analytics.feature(input.feature);
+        else if (input.type === 'section') this.analytics.section(input.section);
         else if (input.type === 'error')
           this.analytics.error(input.source, { name: input.errorType }, undefined, input.frames);
         else if (input.type === 'long_tasks') this.analytics.longTasks(input);
@@ -518,7 +519,7 @@ export class Application {
           typeof result === 'object' &&
           'error' in result &&
           !!result.error;
-        completed(!failedUpdate);
+        completed(!failedUpdate, undefined, operationAvailability(method, result));
       },
       (error) => {
         this.tasks.delete(task);

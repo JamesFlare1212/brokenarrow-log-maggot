@@ -23,7 +23,9 @@ import type {
 } from '@ba/contracts';
 import { LocaleContext, translate } from '../hooks/useI18n';
 import { TeamColorScheme } from '@/lib/team-colors';
-import { isRecordingRetired, PANELS } from '@ba/contracts';
+import { AnalyticsBridge } from './analytics';
+import { attachLongTasks } from './diagnostics';
+import { hasAnalyticsChoice, isRecordingRetired, PANELS } from '@ba/contracts';
 import { errorMessage } from '@ba/shared';
 import { useMaggotRequests } from '../hooks/useMaggotRequests';
 import { useAppearance } from '../hooks/useAppearance';
@@ -329,6 +331,11 @@ export function AppProvider({
   }, [bootstrapApi, attempt]);
   const appearance = settings.draft ?? state?.config;
   useAppearance(appearance);
+  const analytics =
+    window.assistant === api && state?.config.analyticsEnabled && hasAnalyticsChoice(state.config)
+      ? api
+      : null;
+  useEffect(() => (analytics ? attachLongTasks(analytics) : undefined), [analytics]);
   useEffect(() => {
     if (!state) return;
     document.documentElement.lang = state.config.lang === 'zh' ? 'zh-CN' : state.config.lang;
@@ -394,7 +401,9 @@ export function AppProvider({
       <LocaleContext.Provider value={state.config.lang}>
         <TeamColorScheme value={appearance?.teamColorScheme ?? 'relative'}>
           <Toaster>
-            <ConfirmationProvider>{children}</ConfirmationProvider>
+            <AnalyticsBridge.Provider value={analytics}>
+              <ConfirmationProvider>{children}</ConfirmationProvider>
+            </AnalyticsBridge.Provider>
           </Toaster>
         </TeamColorScheme>
       </LocaleContext.Provider>

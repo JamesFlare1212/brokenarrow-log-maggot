@@ -1,3 +1,4 @@
+import { useAnalyticsSection } from '@/app/analytics';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { TimelineData } from '@ba/contracts';
 import { ArrowLeft, X } from 'lucide-react';
@@ -38,6 +39,13 @@ export function TimelineView({
     ctx.locate(unit, initialTarget.view, ctx.range);
   }, [initialTarget, ctx]);
   const { view, setView, scale, setScale } = ctx;
+  useAnalyticsSection(
+    typeof initialTarget === 'object' &&
+      !applied.current &&
+      ctx.index.units.has(initialTarget.unitId)
+      ? null
+      : `timeline_${view}`,
+  );
   const { t } = useI18n();
   const root = useRef<HTMLDivElement>(null);
   const previous = useRef(view);

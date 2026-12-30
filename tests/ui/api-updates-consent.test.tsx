@@ -5,6 +5,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { type RpcOutputs, configSchema } from '@ba/contracts';
 import { fixtureBootstrap } from '../fixtures/ui';
 import { translate } from '@/hooks/useI18n';
+import { SectionView } from '@/app/analytics';
+import { PanelVisibility } from '@/app/panel-visibility';
 import { ApiStatus } from '@/components/ApiStatus';
 import { UpdatePanel } from '@/features/settings/UpdatePanel';
 import { UpdateButton } from '@/features/settings/UpdateButton';
@@ -494,6 +496,52 @@ describe('application updates', () => {
 });
 
 describe('first-launch analytics consent', () => {
+  it('only counts visible sections during saved consent and discards old sampling windows', async () => {
+    const native = nativeFixture(bootstrapForApp(), { 'diagnostics.report': () => null });
+    vi.stubGlobal('assistant', native.api);
+    const disconnect = vi.fn();
+    const observe = vi.fn();
+    vi.stubGlobal(
+      'PerformanceObserver',
+      class {
+        static supportedEntryTypes = ['longtask'];
+        observe = observe;
+        disconnect = disconnect;
+      },
+    );
+    const content = (visible: boolean) => (
+      <PanelVisibility.Provider value={visible}>
+        <SectionView section="timeline_map" />
+      </PanelVisibility.Provider>
+    );
+    const mounted = render(content(true), { wrapper: wrapper(native.api) });
+    const consent = async (enabled: boolean) => {
+      await act(async () => {
+        await native.api.invoke('config.update', {
+          analyticsEnabled: enabled,
+          analyticsChoiceSaved: true,
+        });
+      });
+    };
+    await waitFor(() => expect(native.activeSubscriptions).toBe(1));
+    expect(observe).not.toHaveBeenCalled();
+    expect(native.callsFor('diagnostics.report')).toHaveLength(0);
+    await consent(true);
+    expect(observe).toHaveBeenCalledTimes(1);
+    mounted.rerender(content(true));
+    mounted.rerender(content(false));
+    expect(native.callsFor('diagnostics.report')).toHaveLength(1);
+    mounted.rerender(content(true));
+    expect(native.callsFor('diagnostics.report')).toHaveLength(2);
+    await consent(false);
+    expect(disconnect).toHaveBeenCalledTimes(1);
+    mounted.rerender(content(false));
+    mounted.rerender(content(true));
+    expect(native.callsFor('diagnostics.report')).toHaveLength(2);
+    await consent(true);
+    expect(observe).toHaveBeenCalledTimes(2);
+    expect(native.callsFor('diagnostics.report')).toHaveLength(3);
+  });
   it.each([true, false])(
     'persists an explicit %s decision and does not prompt again',
     async (enabled) => {

@@ -1,3 +1,4 @@
+import { useAnalyticsSection } from '@/app/analytics';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, Menu, X } from 'lucide-react';
 import { useApp } from '@/app/state';
@@ -33,6 +34,7 @@ export function SettingsPage() {
   const destination = useRef<string | null>(null);
   const tab = settingsTab ?? 'general';
   const showMenu = mobile && menu;
+  useAnalyticsSection(showMenu ? null : `settings_${tab}`);
   const { flush, status, error } = settings;
   const current = sectionFor(tab, recordingRetired);
   const close = async () => {
