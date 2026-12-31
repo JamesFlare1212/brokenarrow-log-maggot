@@ -373,9 +373,9 @@ test('deployment identity stays separate from combat role, including friendly fi
     .getByTestId('kill-attacker')
     .locator('[data-team]')
     .getAttribute('data-team');
-  await expect(
-    friendly.getByTestId('kill-detail').filter({ hasText: '友伤' }).locator('[data-team]'),
-  ).toHaveAttribute('data-team', team!);
+  const targets = friendly.getByTestId('kill-detail');
+  await expect(targets.locator(`[data-team="${team}"]`)).toHaveCount(1);
+  await expect(targets.filter({ hasText: '友伤' })).toHaveCount(0);
 });
 
 test.describe('touch interaction and sticky time labels', () => {

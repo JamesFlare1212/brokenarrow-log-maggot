@@ -3,7 +3,6 @@ import { inheritedShapeClasses } from '@/lib/surfaces';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ArrowRight, ChevronDown, CornerDownRight } from 'lucide-react';
-import { Badge } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { clock, fmt, unitEnd, unitState, type Death, type Unit } from './model';
 import { useI18n } from '@/hooks/useI18n';
@@ -192,10 +191,7 @@ function Target({
         <span className={lossColumnClass}>
           <Price unit={event.victim} />
         </span>
-        <span className="grid min-w-0 grid-cols-1 gap-1">
-          <Identity unit={event.victim} />
-          {event.friendly && <Badge tone="warning">{t('timeline.friendly')}</Badge>}
-        </span>
+        <Identity unit={event.victim} />
       </button>
       {seek ? (
         <button
