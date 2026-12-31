@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
+import { setFixtureConfig } from './fixture-config';
 
 const fixturePath = fileURLToPath(new URL('./submenu-fixture.tsx', import.meta.url)).replaceAll(
   '\\',
@@ -21,18 +22,12 @@ async function expectPaintedItem(item: Locator) {
 }
 
 async function mount(page: Page, mode: 'light' | 'dark', opacity: number) {
-  await page.route('**/__fixtures/rpc', async (route) => {
-    if (route.request().postDataJSON().method !== 'app.bootstrap') return route.continue();
-    const response = await route.fetch();
-    const body = await response.json();
-    Object.assign(body.value.config, {
-      lang: 'en',
-      themeMode: mode,
-      lightTheme: 'dark',
-      darkTheme: 'dark',
-      glassOpacity: opacity,
-    });
-    await route.fulfill({ response, json: body });
+  await setFixtureConfig(page, {
+    lang: 'en',
+    themeMode: mode,
+    lightTheme: 'dark',
+    darkTheme: 'dark',
+    glassOpacity: opacity,
   });
   await page.goto('/');
   await expect(page.locator('[data-ready=true]')).toBeVisible();
@@ -43,7 +38,7 @@ async function mount(page: Page, mode: 'light' | 'dark', opacity: number) {
     )
     .toBe(`${opacity}%`);
   await page.evaluate(
-    async (url) => (await import(/* @vite-ignore */ url)).mountSubmenuFixture(),
+    async (url) => (await import(url)).mountSubmenuFixture(),
     `/@fs/${fixturePath}`,
   );
 }
@@ -62,7 +57,7 @@ for (const mode of ['light', 'dark'] as const) {
         const item = page.getByRole('menuitem', { name: 'Open report', exact: true });
         await expectPaintedItem(item);
         await item.click();
-        await expect(page.getByRole('status')).toHaveText('Selections: 1');
+        await expect(page.getByRole('status', { name: 'Selections' })).toHaveText('Selections: 1');
         await expect(trigger).toBeFocused();
       });
 
@@ -77,6 +72,9 @@ for (const mode of ['light', 'dark'] as const) {
         const content = page.locator('[data-slot="dropdown-menu-content"]');
         await page.keyboard.press('Enter');
         await expect(first).toBeFocused();
+        for (const surface of [content, first]) {
+          await expect(surface).toHaveCSS('corner-shape', 'superellipse(2)');
+        }
         await page.keyboard.press('ArrowDown');
         const more = page.getByRole('menuitem', { name: 'More actions', exact: true });
         await expect(more).toBeFocused();
@@ -90,6 +88,9 @@ for (const mode of ['light', 'dark'] as const) {
         await page.keyboard.press('ArrowRight');
         await expect(item).toBeFocused();
         await page.keyboard.press('Escape');
+        await expect(more).toBeFocused();
+        await expect(item).toBeHidden();
+        await page.keyboard.press('Escape');
         await expect(trigger).toBeFocused();
         await expect(content).toBeHidden();
         await page.keyboard.press('Enter');
@@ -99,7 +100,7 @@ for (const mode of ['light', 'dark'] as const) {
         await page.keyboard.press('ArrowRight');
         await expect(item).toBeFocused();
         await page.keyboard.press('Enter');
-        await expect(page.getByRole('status')).toHaveText('Selections: 1');
+        await expect(page.getByRole('status', { name: 'Selections' })).toHaveText('Selections: 1');
         await expect(trigger).toBeFocused();
       });
     });

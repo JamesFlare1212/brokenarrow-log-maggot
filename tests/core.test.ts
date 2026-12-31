@@ -7,6 +7,7 @@ import {
   mapId,
   mapName,
   mergeMatch,
+  miniInfoFromReport,
   normalizeMatch,
   playersFromData,
   summarizeMaggot,
@@ -27,7 +28,6 @@ afterEach(() => {
   for (const db of databases.splice(0)) db.close();
 });
 
-// PascalCase match DTO and camelCase analysis DTO mirror the existing BATrace adapters.
 const matchInfo = {
   MapId: 7,
   EndTime: 1_700_000_000,
@@ -532,7 +532,13 @@ describe('player reports and Maggot Index', () => {
       endTime: Date.parse('2023-11-15T00:00:00.000Z'),
     });
     expect(report.recentMatches[1]?.endTime).toBe(1_700_000_000_000);
-    expect(report.favUnits[0]).toEqual({ name: 'Tank', value: 0, spawn: 0, roi: 0 });
+    expect(report.favUnits[0]).toEqual({
+      name: 'BTR-82',
+      icon: 'RuBtr82Icon',
+      value: 0,
+      spawn: 0,
+      roi: 0,
+    });
     expect(report.categories).toEqual([{ key: 'tanks', pct: 42, totalCost: null }]);
     expect(report.mapStats).toEqual([
       {
@@ -544,7 +550,7 @@ describe('player reports and Maggot Index', () => {
         avgDestructionScore: 5347,
       },
     ]);
-    expect(db.snapshot('8863')).toEqual(analyzer.mini(report));
+    expect(db.snapshot('8863')).toEqual(miniInfoFromReport(report));
   });
 
   it('retains every highlight unit and category, including small preferences and missing metrics', async () => {
@@ -584,7 +590,13 @@ describe('player reports and Maggot Index', () => {
       spawn: null,
       roi: null,
     });
-    expect(report.favUnits.at(-1)).toEqual({ name: 'Unit 16', value: 1600, spawn: 16, roi: 0.16 });
+    expect(report.favUnits.at(-1)).toEqual({
+      name: 'M2A3 Bradley',
+      icon: 'UsBradleyA3Icon',
+      value: 1600,
+      spawn: 16,
+      roi: 0.16,
+    });
     expect(report.categories).toHaveLength(8);
     expect(report.categories.slice(-2)).toEqual([
       { key: 'logistic', pct: 0.1, totalCost: 300 },

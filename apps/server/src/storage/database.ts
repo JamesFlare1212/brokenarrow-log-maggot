@@ -16,6 +16,8 @@ import type {
 } from '@ba/contracts';
 import { configSchema, legacyThemeMode, PANELS } from '@ba/contracts';
 import {
+  array,
+  boolean,
   object,
   text,
   number,
@@ -26,6 +28,28 @@ import {
   normalizeRecordingQualityScore,
 } from '@ba/shared';
 import { projectConfig } from '../config';
+import { searchPlayers } from '../players/search';
+import { MatchListCache, readMatchRow, type MatchListRow } from './match-list-cache';
+
+export function readEncounterStatus(row: Record<string, unknown>, previouslyMet: boolean) {
+  const observed = Number(row.observed) === 1;
+  const lastEncounterAt =
+    Math.max(observed ? (number(row.last_seen) ?? 0) : 0, number(row.encounter_at) ?? 0) || null;
+  return {
+    encountered: previouslyMet || observed || row.legacy_player_id != null,
+    lastEncounterAt,
+  };
+}
+
+export function normalizeStoredSettings(raw: Record<string, unknown>) {
+  return {
+    ...raw,
+    lang: raw.lang === 'ja' || raw.lang === 'ru' ? 'zh' : raw.lang,
+    replayQuality: normalizeQuality(raw.replayQuality),
+    replayFps: normalizeFps(raw.replayFps),
+    replayQualityScore: normalizeRecordingQualityScore(raw.replayQualityScore),
+  };
+}
 
 function includeRadar(order: PublicConfig['panelOrder']): PublicConfig['panelOrder'] {
   if (order.includes('radar')) return order;
@@ -38,6 +62,7 @@ function includeRadar(order: PublicConfig['panelOrder']): PublicConfig['panelOrd
 export class Database {
   readonly sql: DatabaseSync;
   private statements = new Map<string, StatementSync>();
+  private matchListCache?: MatchListCache;
   private depth = 0;
   constructor(file: string) {
     if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
@@ -53,6 +78,7 @@ export class Database {
       CREATE TABLE IF NOT EXISTS deleted_log_matches(id TEXT PRIMARY KEY) STRICT;
       CREATE TABLE IF NOT EXISTS match_players(match_id TEXT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,player_id TEXT NOT NULL REFERENCES players(id),team_id INTEGER,payload TEXT NOT NULL,PRIMARY KEY(match_id,player_id)) STRICT;
       CREATE TABLE IF NOT EXISTS match_views(match_id TEXT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,payload TEXT NOT NULL,PRIMARY KEY(match_id,account_id)) STRICT;
+      CREATE TABLE IF NOT EXISTS community_traces(player_id TEXT PRIMARY KEY, count INTEGER CHECK(count >= 0), checked_at INTEGER, failed_at INTEGER) STRICT;
       CREATE TABLE IF NOT EXISTS bans(player_id TEXT PRIMARY KEY REFERENCES players(id),payload TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS player_snapshots(player_id TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,at INTEGER NOT NULL,payload TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS api_cache(key TEXT PRIMARY KEY,at INTEGER NOT NULL,expires_at INTEGER NOT NULL,payload TEXT NOT NULL) STRICT;
@@ -71,6 +97,59 @@ export class Database {
       UPDATE settings SET value=json_remove(value,'$.inputHookEnabled')
         WHERE key='public' AND json_valid(value) AND json_type(value,'$.inputHookEnabled') IS NOT NULL;
       DELETE FROM app_state WHERE key='apiAttemptTotal';`);
+    if (!this.prepare('SELECT 1 FROM migrations WHERE version=2').get())
+      this.transaction(() => {
+        this.detachUnsupportedApiViews();
+        this.prepare('INSERT OR IGNORE INTO migrations VALUES(2,unixepoch()*1000)').run();
+      });
+  }
+  private detachUnsupportedApiViews(): void {
+    const rows = this.prepare(
+      `SELECT m.id,v.account_id FROM matches m JOIN match_views v ON v.match_id=m.id
+      WHERE m.id=m.fid AND json_extract(m.payload,'$.sessionId')=m.id AND json_extract(m.payload,'$.source')='api'
+        AND json_array_length(m.payload,'$.players')>0 AND json_extract(m.payload,'$.startedAt') IS NULL
+        AND COALESCE(json_extract(v.payload,'$.localPersona'),'')='' AND json_extract(v.payload,'$.outcome')='unknown'
+        AND json_extract(v.payload,'$.eloBefore') IS NULL AND json_extract(v.payload,'$.eloAfter') IS NULL
+        AND NOT EXISTS (SELECT 1 FROM match_players p WHERE p.match_id=m.id AND p.player_id=v.account_id)
+        AND NOT EXISTS (SELECT 1 FROM json_each(m.payload,'$.players') p WHERE CAST(p.value->>'id' AS TEXT)=v.account_id)`,
+    ).all();
+    const affected = new Set<string>();
+    for (const row of rows) {
+      const id = String(row.id),
+        account = String(row.account_id);
+      const recent = this.cache(`myMatches:${account}:10`, true);
+      if (array(object(recent?.value).matches).some((entry) => text(object(entry).matchId) === id))
+        continue;
+      this.prepare('DELETE FROM match_views WHERE match_id=? AND account_id=?').run(id, account);
+      affected.add(id);
+    }
+    for (const id of affected) {
+      const match = this.match(id)!;
+      if (
+        !match.localPlayerId ||
+        this.prepare('SELECT 1 FROM match_views WHERE match_id=? AND account_id=?').get(
+          id,
+          match.localPlayerId,
+        )
+      )
+        continue;
+      const remaining = this.prepare(
+        'SELECT payload FROM match_views WHERE match_id=? ORDER BY account_id LIMIT 1',
+      ).get(id);
+      Object.assign(
+        match,
+        remaining
+          ? JSON.parse(String(remaining.payload))
+          : {
+              localPlayerId: null,
+              localPersona: '',
+              outcome: 'unknown',
+              eloBefore: null,
+              eloAfter: null,
+            },
+      );
+      this.prepare('UPDATE matches SET payload=? WHERE id=?').run(JSON.stringify(match), id);
+    }
   }
   private prepare(query: string): StatementSync {
     let statement = this.statements.get(query);
@@ -82,6 +161,7 @@ export class Database {
   }
   close(): void {
     this.sql.close();
+    this.matchListCache = undefined;
     this.statements.clear();
   }
   transaction<T>(run: () => T): T {
@@ -113,11 +193,7 @@ export class Database {
     const stored = row ? JSON.parse(String(row.value)) : {};
     const config = configSchema.parse({
       themeMode: legacyThemeMode(stored.theme),
-      ...stored,
-      lang: stored.lang === 'ja' || stored.lang === 'ru' ? 'zh' : stored.lang,
-      replayQuality: normalizeQuality(stored.replayQuality),
-      replayFps: normalizeFps(stored.replayFps),
-      replayQualityScore: normalizeRecordingQualityScore(stored.replayQualityScore),
+      ...normalizeStoredSettings(stored),
     });
     config.panelOrder = includeRadar(config.panelOrder);
     return config;
@@ -150,7 +226,7 @@ export class Database {
   }
   observeAccount(id: string, name: string, persona = name, at = Date.now()): void {
     this.prepare(
-      'INSERT INTO accounts VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=CASE WHEN excluded.last_seen>=accounts.last_seen THEN excluded.name ELSE accounts.name END,persona=CASE WHEN excluded.last_seen>=accounts.last_seen THEN excluded.persona ELSE accounts.persona END,first_seen=MIN(accounts.first_seen,excluded.first_seen),last_seen=MAX(accounts.last_seen,excluded.last_seen)',
+      'INSERT INTO accounts VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=CASE WHEN excluded.name!=accounts.id AND (excluded.last_seen>=accounts.last_seen OR accounts.name=accounts.id) THEN excluded.name ELSE accounts.name END,persona=CASE WHEN excluded.persona!=accounts.id AND (excluded.last_seen>=accounts.last_seen OR accounts.persona=accounts.id) THEN excluded.persona ELSE accounts.persona END,first_seen=MIN(accounts.first_seen,excluded.first_seen),last_seen=MAX(accounts.last_seen,excluded.last_seen)',
     ).run(id, name, persona, at, at);
   }
   accounts(): Account[] {
@@ -167,16 +243,23 @@ export class Database {
         matchCount: Number(r.match_count),
       }));
   }
-  saveMatch(match: Match, observe = true): void {
-    if (
-      match.source === 'log' &&
-      this.prepare('SELECT 1 FROM deleted_log_matches WHERE id IN (?,?)').get(
+  restoreMatch(match: Match): void {
+    this.transaction(() => {
+      this.prepare('DELETE FROM deleted_log_matches WHERE id IN (?,?)').run(
         match.id,
         'local:' + match.sessionId,
-      )
-    )
-      return;
+      );
+      this.saveMatch(match);
+    });
+  }
+  saveMatch(match: Match, observe = match.source !== 'api' || !!match.localPlayerId): void {
     this.transaction(() => {
+      if (
+        this.prepare(
+          'SELECT 1 FROM deleted_log_matches WHERE id=? OR (id=? AND NOT EXISTS (SELECT 1 FROM matches WHERE id=?))',
+        ).get(match.id, 'local:' + match.sessionId, match.id)
+      )
+        return;
       const incoming = match;
       const temporary = this.prepare(
         "SELECT id,payload FROM matches WHERE json_extract(payload,'$.sessionId')=?",
@@ -187,7 +270,8 @@ export class Database {
       if (previous) match = mergeMatch(previous, match);
       if (temporary && String(temporary.id) !== match.id)
         this.prepare('DELETE FROM matches WHERE id=?').run(String(temporary.id));
-      if (observe) this.observe(match.players, match.endedAt ?? match.updatedAt);
+      const at = match.endedAt ?? match.startedAt ?? (match.source === 'api' ? 0 : match.updatedAt);
+      if (observe) this.observe(match.players, at);
       for (const p of match.players) this.ensurePlayer(p.id, p.name);
       this.prepare(
         'INSERT INTO matches VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET fid=excluded.fid,end_time=excluded.end_time,payload=excluded.payload',
@@ -203,7 +287,7 @@ export class Database {
           localId,
           me?.name || incoming.localPersona || localId,
           incoming.localPersona || me?.name || localId,
-          match.endedAt ?? match.updatedAt,
+          at,
         );
         const result = determineOutcome(match.players, localId, match.mode, match.winnerTeamId);
         this.prepare(
@@ -234,19 +318,34 @@ export class Database {
     }
     return match;
   }
-  matches(accountId?: string): Match[] {
+  private matchRows(accountId?: string) {
     const rows = accountId
       ? this.prepare(
-          "SELECT m.payload,v.payload AS view FROM matches m JOIN match_views v ON m.id=v.match_id WHERE v.account_id=? ORDER BY COALESCE(m.end_time,json_extract(m.payload,'$.startedAt'),0) DESC,m.id DESC",
+          "SELECT m.fid,m.payload,v.payload AS view FROM matches m JOIN match_views v ON m.id=v.match_id WHERE v.account_id=? ORDER BY COALESCE(m.end_time,json_extract(m.payload,'$.startedAt'),0) DESC,m.id DESC",
         ).all(accountId)
       : this.prepare(
-          "SELECT payload FROM matches ORDER BY COALESCE(end_time,json_extract(payload,'$.startedAt'),0) DESC,id DESC",
+          "SELECT fid,payload FROM matches ORDER BY COALESCE(end_time,json_extract(payload,'$.startedAt'),0) DESC,id DESC",
         ).all();
-    return rows.map((row) => {
-      const match = JSON.parse(String(row.payload)) as Match;
-      if (row.view) Object.assign(match, JSON.parse(String(row.view)));
-      return match;
-    });
+    return rows as MatchListRow[];
+  }
+  matches(accountId?: string): Match[] {
+    return this.matchRows(accountId).map(readMatchRow);
+  }
+  matchesEndedSince(since: number): Match[] {
+    return this.prepare(
+      'SELECT payload FROM matches WHERE end_time > ? AND fid IS NOT NULL ORDER BY end_time DESC',
+    )
+      .all(since)
+      .map((row) => JSON.parse(String(row.payload)) as Match);
+  }
+  projectedMatches(
+    accountId: string | undefined,
+    overlay: boolean,
+    project: (match: Match) => Match,
+  ): Match[] {
+    if (this.sql.isTransaction !== false) return this.matches(accountId).map(project);
+    this.matchListCache ??= new MatchListCache(this.sql);
+    return this.matchListCache.read(() => this.matchRows(accountId), overlay, project);
   }
   deleteMatch(id: string): boolean {
     return this.transaction(() => {
@@ -303,12 +402,21 @@ export class Database {
       return { removedMatches };
     });
   }
+  private *cachedSearchPlayers(): Generator<SearchPlayer> {
+    const rows = this.prepare(
+      "SELECT payload FROM api_cache WHERE key GLOB 'search:*:20' ORDER BY at DESC,key",
+    ).iterate();
+    for (const row of rows) yield* searchPlayers(JSON.parse(String(row.payload)));
+  }
+  cachedSearchName(id: string): string | undefined {
+    for (const p of this.cachedSearchPlayers()) if (p.id === id && p.name) return p.name;
+  }
   localSearch(query: string, includeRecorded = false): SearchPlayer[] {
     const q = query.toLocaleLowerCase();
     const rows = this.prepare(
       'SELECT p.id,p.name,p.last_seen,GROUP_CONCAT(n.name,char(31)) aliases FROM players p LEFT JOIN player_names n ON n.player_id=p.id WHERE p.observed=1 OR ? GROUP BY p.id ORDER BY p.last_seen DESC',
     ).all(includeRecorded ? 1 : 0);
-    return rows
+    const local = rows
       .filter(
         (r) =>
           String(r.id).startsWith(query) ||
@@ -329,6 +437,17 @@ export class Database {
           rating: number(info.rating),
         };
       });
+    if (local.length < 20) {
+      const ids = new Set(local.map((p) => p.id));
+      for (const p of this.cachedSearchPlayers()) {
+        if (ids.has(p.id) || !(p.id.startsWith(query) || p.name.toLocaleLowerCase().includes(q)))
+          continue;
+        local.push(p);
+        ids.add(p.id);
+        if (local.length === 20) break;
+      }
+    }
+    return local;
   }
   player(
     id: string,
@@ -382,21 +501,15 @@ export class Database {
   }
   bans(metOnly = false): Ban[] {
     return this.prepare(
-      "SELECT b.payload,p.observed,p.last_seen,e.encounter_at FROM bans b JOIN players p ON b.player_id=p.id LEFT JOIN (SELECT player_id,MAX(at) encounter_at FROM legacy_encounters GROUP BY player_id) e ON e.player_id=b.player_id ORDER BY json_extract(b.payload,'$.firstSeenAt') DESC",
+      `SELECT b.payload,p.observed,p.last_seen,e.player_id AS legacy_player_id,e.encounter_at
+      FROM bans b JOIN players p ON b.player_id=p.id
+      LEFT JOIN (SELECT player_id,MAX(at) encounter_at FROM legacy_encounters GROUP BY player_id) e ON e.player_id=b.player_id
+      ORDER BY json_extract(b.payload,'$.firstSeenAt') DESC`,
     )
       .all()
       .map((r) => {
         const b = JSON.parse(String(r.payload)) as Ban;
-        const lastEncounterAt =
-          Math.max(
-            Number(r.observed) === 1 ? (number(r.last_seen) ?? 0) : 0,
-            number(r.encounter_at) ?? 0,
-          ) || null;
-        return {
-          ...b,
-          encountered: b.encountered || Number(r.observed) === 1 || lastEncounterAt !== null,
-          lastEncounterAt,
-        };
+        return { ...b, ...readEncounterStatus(r, b.encountered) };
       })
       .filter((b) => !metOnly || b.encountered);
   }
@@ -406,8 +519,13 @@ export class Database {
       for (const b of list) {
         this.ensurePlayer(b.id, b.name);
         const old = this.prepare('SELECT payload FROM bans WHERE player_id=?').get(b.id);
-        const value = old
-          ? { ...b, firstSeenAt: (JSON.parse(String(old.payload)) as Ban).firstSeenAt }
+        const previous: Ban | undefined = old && JSON.parse(String(old.payload));
+        const value = previous
+          ? {
+              ...b,
+              firstSeenAt: previous.firstSeenAt,
+              encountered: previous.encountered || b.encountered,
+            }
           : b;
         if (!old && this.player(b.id)) newly.push({ ...value, encountered: true });
         this.prepare(
@@ -488,7 +606,7 @@ export class Database {
                 ? 'same'
                 : 'opponent'
               : 'unknown',
-        won: typeof p.won === 'boolean' ? p.won : null,
+        won: boolean(p.won),
         custom: p.custom === true,
       });
     }

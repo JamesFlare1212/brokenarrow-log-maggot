@@ -1,14 +1,12 @@
-import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { isDeepStrictEqual } from 'node:util';
+import { golden, hash, withHistoryClient } from './title-fixtures.mjs';
 
-const { BatraceClient, Database, summarizeTitleHistory } = createRequire(import.meta.url)(
-  '../apps/server/dist/index.cjs',
-);
+const { summarizeTitleHistory } = createRequire(import.meta.url)('../apps/server/dist/index.cjs');
 const option = (name) => {
   const index = process.argv.indexOf(name);
   if (index < 0) return undefined;
@@ -17,14 +15,6 @@ const option = (name) => {
   return value;
 };
 const directory = resolve(option('--out') || 'tests/fixtures/batrace/history');
-const hash = (value) => createHash('sha256').update(value).digest('hex');
-const golden = (report) => ({
-  ...report,
-  matches: report.matches.map(({ awards, ...match }) => ({
-    ...match,
-    ...(awards ? { awardsSha256: hash(JSON.stringify(awards)) } : {}),
-  })),
-});
 
 async function capture() {
   const userDirectory = resolve(
@@ -70,35 +60,7 @@ async function capture() {
       fixture.responses.push({ id, at: row.at, source: 'cache', value: JSON.parse(row.payload) });
   }
   const recorded = new Set(fixture.responses.map((response) => response.id));
-  const db = new Database(':memory:');
-  const version = JSON.parse(await readFile('package.json', 'utf8')).version;
-  const client = new BatraceClient(
-    db,
-    {
-      fetch: async (url, options) => {
-        const record = {
-          path: new URL(String(url)).pathname + new URL(String(url)).search,
-          at: Date.now(),
-          status: null,
-          contentType: null,
-          body: null,
-        };
-        fixture.requests.push(record);
-        try {
-          const response = await fetch(url, options);
-          record.status = response.status;
-          record.contentType = response.headers.get('content-type');
-          record.body = await response.clone().text();
-          return response;
-        } catch (error) {
-          record.error = error.message;
-          throw error;
-        }
-      },
-    },
-    version,
-  );
-  try {
+  await withHistoryClient(fixture.requests, async (client) => {
     for (const match of fixture.matches) {
       if (recorded.has(match.id)) continue;
       try {
@@ -115,10 +77,7 @@ async function capture() {
         console.log(`Unavailable ${match.id}: ${error.message}`);
       }
     }
-  } finally {
-    await client.close();
-    db.close();
-  }
+  });
   fixture.responses.sort((a, b) => Number(a.id) - Number(b.id));
   const bytes = gzipSync(Buffer.from(JSON.stringify(fixture)), { level: 9 });
   const report = summarizeTitleHistory(fixture);

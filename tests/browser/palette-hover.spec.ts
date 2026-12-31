@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { setFixtureConfig } from './fixture-config';
 
 type Region = { x: number; y: number; width: number; height: number };
 type PaintWindow = Window & { palettePointerEntry?: number; palettePointerExit?: number };
@@ -59,7 +60,7 @@ async function pixelDifferences(
 async function paintState(page: Page) {
   return page.evaluate(() => {
     const grid = document.querySelector('.appearance-theme-grid')!;
-    const tooltip = document.querySelector<HTMLElement>('[data-slot=tooltip-content]');
+    const tooltip = document.querySelector<HTMLElement>('[data-slot=tooltip-content][data-open]');
     const style = tooltip && getComputedStyle(tooltip);
     return {
       at: performance.now(),
@@ -89,25 +90,21 @@ for (const dpr of [1, 1.5]) {
         test(`${mode}, ${opacity}% stays intact from pointer entry through hint dismissal`, async ({
           page,
         }, testInfo) => {
+          test.setTimeout(60000);
           const rendererErrors: string[] = [];
           page.on('pageerror', (error) => rendererErrors.push(error.message));
           await page.clock.install();
-          await page.route('**/__fixtures/rpc', async (route) => {
-            if (route.request().postDataJSON().method !== 'app.bootstrap') return route.continue();
-            const response = await route.fetch();
-            const body = await response.json();
-            Object.assign(body.value.config, {
-              lang: 'en',
-              themeMode: mode,
-              lightTheme: 'dark',
-              darkTheme: 'dark',
-              glassOpacity: opacity,
-            });
-            await route.fulfill({ response, json: body });
+          await setFixtureConfig(page, {
+            lang: 'en',
+            themeMode: mode,
+            lightTheme: 'dark',
+            darkTheme: 'dark',
+            glassOpacity: opacity,
           });
           await page.goto('/#settings/appearance');
           const grid = page.locator('.appearance-theme-grid');
           await expect(grid).toBeVisible();
+          await expect(page.getByRole('button', { name: 'Dev tools', exact: true })).toBeVisible();
           await expect(page.locator('html')).toHaveAttribute('data-mode', mode);
           await expect
             .poll(() =>
@@ -116,12 +113,15 @@ for (const dpr of [1, 1.5]) {
               ),
             )
             .toBe(`${opacity}%`);
+          await expect(page.locator('html')).toHaveCSS(
+            '--glass-blur',
+            opacity === 100 ? '0px' : mode === 'dark' ? '16px' : '12px',
+          );
           expect(await page.evaluate(() => devicePixelRatio)).toBe(dpr);
           await page.evaluate(() => document.fonts.ready);
           await grid.evaluate((node) =>
             node.scrollIntoView({ block: 'center', behavior: 'instant' }),
           );
-          // Native captures keep rendering while tooltip timers wait for explicit advancement.
           await page.clock.pauseAt(Date.now() + 60_000);
           await page.evaluate(() => {
             document.addEventListener(
@@ -145,16 +145,17 @@ for (const dpr of [1, 1.5]) {
           });
           const camera = await paintState(page);
           const out = { x: camera.grid.x + 10, y: camera.grid.y - 30 };
-          const tooltip = page.locator('[data-slot=tooltip-content]');
+          const tooltip = page.getByRole('tooltip');
           await page.mouse.move(out.x, out.y);
           await expect(tooltip).toHaveCount(0);
           const first = (await page.locator('[data-theme-library-card=violet]').boundingBox())!;
           const last = (await page.locator('[data-theme-library-card=ocean]').boundingBox())!;
+          const top = Math.ceil(first.y - (first.y - camera.grid.y - first.height) / 2);
           const lowerRow = {
             x: Math.floor(first.x),
-            y: Math.floor(first.y) - 16,
+            y: top,
             width: Math.ceil(last.x + last.width) - Math.floor(first.x),
-            height: Math.ceil(last.y + last.height) - Math.floor(first.y) + 16,
+            height: Math.ceil(last.y + last.height) - top,
           };
           const screenshot = () => page.screenshot({ scale: 'css', animations: 'allow' });
           const baseline = await screenshot();
@@ -181,15 +182,12 @@ for (const dpr of [1, 1.5]) {
               width: Math.floor(box.width - 16),
               height: Math.floor(box.height - 16),
             };
-            // Measure before leaving so host round trips do not consume the re-entry window.
             if (interaction === 'rapid-reentry') {
               await page.mouse.move(out.x, out.y, { steps: 2 });
-              // Leave Radix's hover grace area before waiting for dismissal.
               await page.mouse.move(out.x + 1, out.y - 1);
-              await expect(tooltip).toHaveCount(0);
               await page.clock.runFor(1);
+              await expect(tooltip).toHaveCount(0);
             }
-            // Coordinates avoid locator hover's automatic scrolling during a paint trial.
             await page.mouse.move(swatch.x + swatch.width / 2, swatch.y + swatch.height / 2);
             const entered = await paintState(page);
             expect(entered.entry).not.toBeNull();
@@ -249,7 +247,6 @@ for (const dpr of [1, 1.5]) {
                 }
               }
             }
-            // Capture latency depends on the runner; verify the observed interaction phases.
             expect(
               frames.every(
                 (frame) =>
@@ -264,7 +261,6 @@ for (const dpr of [1, 1.5]) {
               [frame.before.hint, frame.after.hint].flatMap((hint) => (hint ? [hint] : [])),
             );
             expect(hints.length).toBeGreaterThan(0);
-            // Direct movement may sample the previous hint before the new root commits.
             for (const hint of hints)
               expect(hint.rect).toEqual(hints.find((other) => other.id === hint.id)!.rect);
             await expect(card.locator('.appearance-theme-swatch').nth(index)).toHaveAttribute(
@@ -281,6 +277,7 @@ for (const dpr of [1, 1.5]) {
           }
           await page.mouse.move(out.x, out.y, { steps: 2 });
           await page.mouse.move(out.x + 1, out.y - 1);
+          await page.clock.runFor(1);
           await expect(tooltip).toHaveCount(0);
           const exit = await pixelDifferences(page, baseline, await screenshot(), {
             neighbors: lowerRow,

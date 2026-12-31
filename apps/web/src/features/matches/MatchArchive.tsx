@@ -1,3 +1,4 @@
+import { dataTableFrameClasses } from '@/components/ui/table';
 import {
   getCoreRowModel,
   getSortedRowModel,
@@ -16,28 +17,54 @@ import {
   FieldLabel,
 } from '@/components/ui/field';
 import { Spinner } from '@/components/ui/spinner';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import {
   Archive as faBoxArchive,
   Plus as faPlus,
   RefreshCw as faArrowsRotate,
-  LayoutGrid,
-  List,
   SlidersHorizontal,
 } from 'lucide-react';
 import { Icon } from '../../components/Icon';
 import type { Match, Account } from '@ba/contracts';
-import { formatTime, formatDelta, formatDuration, outcomeTone } from '@ba/shared';
-import { eloChangeClass } from '@/lib/elo';
+import { awaitingMatchReport, formatTime, formatDuration, outcomeTone } from '@ba/shared';
+import { archiveSummaryColumns } from './archive-summary-columns';
+import { cn } from '@/lib/utils';
 import { useApp } from '../../app/state';
+import { usePanelVisible } from '../../app/panel-visibility';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useI18n } from '../../hooks/useI18n';
 import { useRequest } from '../../hooks/useRequest';
-import { Button, Badge, Field, Notice, Empty, Toggle, Dialog } from '../../components/ui';
+import {
+  Button,
+  Badge,
+  Field,
+  Notice,
+  Empty,
+  Toggle,
+  ViewToggle,
+  type ListView,
+  Dialog,
+  DialogActions,
+} from '../../components/ui';
 import { Pagination } from '../../components/Pagination';
 import { OverflowHint } from '../../components/OverflowHint';
-import { Tooltip } from '@/components/Tooltip';
 import { useIsMobile } from '@/hooks/use-mobile';
 import {
   Popover,
@@ -52,11 +79,27 @@ import { MatchArchiveActions } from './MatchArchiveActions';
 import { LoadingStatus } from '../../components/LoadingState';
 import { Skeleton } from '@/components/ui/skeleton';
 import { MatchDetails } from './MatchDetails';
+import { PendingReport, usePendingReports } from './PendingReport';
 import { archiveMatchFromHash, archiveMatchHash } from './routes';
 import { usePageBreadcrumb } from '../../hooks/usePageBreadcrumb';
+function ArchiveTableHints({ children }: { children: ReactNode }) {
+  const [hint, setHint] = useState('');
+  return (
+    <Tooltip
+      delay={400}
+      type="description"
+      onPayloadChange={(value) => setHint(String(value ?? ''))}
+    >
+      {children}
+      <TooltipContent>{hint}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 const PAGE_SIZE = 50;
-export function MatchArchive() {
-  const { api, state, notify } = useApp(),
+export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null }) {
+  const visible = usePanelVisible();
+  const { api, state, notify, openModal, readMatches } = useApp(),
     { t, locale } = useI18n(),
     matches = useRequest<Match[]>(),
     [accounts, setAccounts] = useState<Account[]>([]),
@@ -67,11 +110,13 @@ export function MatchArchive() {
     [addDialog, setAddDialog] = useState(false),
     [scanning, setScanning] = useState(false),
     [hideUnknown, setHideUnknown] = useState(true),
-    [view, setView] = useState<'grid' | 'list'>('grid'),
+    [view, setView] = useState<ListView>('grid'),
     [page, setPage] = useState(1),
     [sorting, setSorting] = useState<SortingState>([{ id: 'time', desc: true }]),
     [outcome, setOutcome] = useState<'all' | 'win' | 'loss'>('all');
   const compact = useIsMobile();
+  const gridEdgeSpacing =
+    view === 'grid' && '-my-1 shrink-0 overflow-hidden p-1 [scrollbar-gutter:stable]';
   const table = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const detailPage = useRef<HTMLDivElement>(null);
@@ -133,6 +178,7 @@ export function MatchArchive() {
         : `${t('matchDetail')} · ${t('matchLocalOnly')}`
       : null,
     returnToArchive,
+    detailId && /^\d+$/.test(detailId) ? `#${detailId}` : t('matchLocalOnly'),
   );
   const navigateMatch = (matchId: string) => {
     history.replaceState(history.state, '', archiveMatchHash(matchId));
@@ -140,16 +186,18 @@ export function MatchArchive() {
   };
   const validFid = /^\d+$/.test(fid.trim());
   const fidError = addError || (fid.trim() && !validFid ? t('matchIdInvalid') : null);
+  const gridData = matches.data ?? matches.previewData;
+  const pendingReports = usePendingReports(gridData);
   const filtered = useMemo(
     () =>
-      [...(matches.data || [])]
+      [...(gridData || [])]
         .sort((a, b) => (b.endedAt || b.startedAt || 0) - (a.endedAt || a.startedAt || 0))
         .filter(
           (m) =>
             (outcome === 'all' || m.outcome === outcome) &&
-            (!hideUnknown || m.outcome !== 'unknown'),
+            (!hideUnknown || m.outcome !== 'unknown' || pendingReports.has(m.id)),
         ),
-    [matches.data, outcome, hideUnknown],
+    [gridData, outcome, hideUnknown, pendingReports],
   );
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pages);
@@ -157,8 +205,14 @@ export function MatchArchive() {
   useLayoutEffect(() => {
     if (table.current) table.current.scrollTop = 0;
   }, [currentPage, account, outcome, hideUnknown, sorting, view]);
-  const refresh = () =>
-    matches.load(() => api.invoke('matches.list', account ? { accountId: account } : {}), true);
+  const source = useRef({ readMatches, account });
+  useLayoutEffect(() => {
+    source.current = { readMatches, account };
+  }, [readMatches, account]);
+  const refresh = useCallback(
+    () => matches.load(() => source.current.readMatches(source.current.account, true), true),
+    [matches.load],
+  );
   const scan = async () => {
     setScanning(true);
     try {
@@ -171,12 +225,16 @@ export function MatchArchive() {
     }
   };
   useEffect(() => {
-    refresh();
+    if (!visible) return;
+    void matches.load(() => readMatches(account), true);
+  }, [visible, readMatches, account, matches.load]);
+  useEffect(() => {
+    if (!visible) return;
     void api
       .invoke('accounts.list', null)
       .then(setAccounts)
       .catch((e) => notify(String(e), true));
-  }, [api, state.matchesRevision, account]);
+  }, [api, visible, state.matchesRevision]);
   const columns = useMemo<ColumnDef<Match>[]>(
     () => [
       {
@@ -184,63 +242,22 @@ export function MatchArchive() {
         accessorKey: 'outcome',
         header: t('result'),
         size: locale === 'en' ? 120 : 84,
-        cell: ({ row }) => (
-          <Badge tone={outcomeTone(row.original.outcome)}>
-            {t(
-              row.original.restarted
-                ? 'restarted'
-                : !row.original.fid && row.original.outcome === 'unknown'
-                  ? 'matchUnrecorded'
-                  : row.original.outcome,
-            )}
-          </Badge>
-        ),
+        cell: ({ row }) =>
+          awaitingMatchReport(row.original) ? (
+            <PendingReport compact />
+          ) : (
+            <Badge tone={outcomeTone(row.original.outcome)}>
+              {t(
+                row.original.restarted
+                  ? 'restarted'
+                  : !row.original.fid && row.original.outcome === 'unknown'
+                    ? 'matchUnrecorded'
+                    : row.original.outcome,
+              )}
+            </Badge>
+          ),
       },
-      {
-        id: 'mode',
-        accessorKey: 'mode',
-        header: t('mode'),
-        size: locale === 'en' ? 120 : 84,
-        cell: ({ row }) => (
-          <Badge>
-            {t(
-              !row.original.fid && row.original.mode === 'unknown'
-                ? 'matchUnrecorded'
-                : row.original.mode,
-            )}
-          </Badge>
-        ),
-      },
-      {
-        id: 'map',
-        accessorKey: 'map',
-        header: t('map'),
-        size: 160,
-        cell: ({ row }) => (
-          <span className="archive-map-name whitespace-normal wrap-anywhere">
-            {row.original.map || (row.original.fid ? '#' + row.original.fid : t('matchUnrecorded'))}
-          </span>
-        ),
-      },
-      {
-        id: 'eloDelta',
-        accessorFn: (match) =>
-          match.eloAfter !== null && match.eloBefore !== null
-            ? match.eloAfter - match.eloBefore
-            : undefined,
-        header: t('eloDelta'),
-        size: locale === 'en' ? 128 : 112,
-        meta: { align: 'right' },
-        sortUndefined: 'last',
-        cell: ({ row }) => {
-          const match = row.original,
-            delta =
-              match.eloAfter !== null && match.eloBefore !== null
-                ? match.eloAfter - match.eloBefore
-                : null;
-          return <span className={eloChangeClass(delta)}>{formatDelta(delta)}</span>;
-        },
-      },
+      ...archiveSummaryColumns(locale),
       {
         id: 'duration',
         accessorKey: 'durationSec',
@@ -262,11 +279,19 @@ export function MatchArchive() {
         size: 120,
         cell: ({ row }) =>
           row.original.localPersona ? (
-            <Tooltip content={row.original.localPersona}>
-              <span className="block truncate" tabIndex={0}>
-                {row.original.localPersona}
-              </span>
-            </Tooltip>
+            <TooltipTrigger
+              payload={row.original.localPersona}
+              render={
+                <span
+                  role="group"
+                  className="block truncate"
+                  tabIndex={0}
+                  aria-label={row.original.localPersona}
+                />
+              }
+            >
+              {row.original.localPersona}
+            </TooltipTrigger>
           ) : (
             '—'
           ),
@@ -313,13 +338,15 @@ export function MatchArchive() {
   const detailIndex = sequence.findIndex((match) => (match.fid || match.id) === detailId);
   const previous = sequence[detailIndex - 1];
   const next = detailIndex >= 0 ? sequence[detailIndex + 1] : undefined;
-  const detailSummary = matches.data?.find((match) => (match.fid || match.id) === detailId);
+  const detailSummary = gridData?.find((match) => (match.fid || match.id) === detailId);
+  const activeFilterCount =
+    Number(Boolean(account)) + Number(outcome !== 'all') + Number(hideUnknown);
   const empty = (
     <Empty
       icon={<Icon icon={faBoxArchive} size={26} />}
       description={t('noMatchesHint')}
       action={
-        outcome !== 'all' || account || hideUnknown ? (
+        activeFilterCount > 0 ? (
           <Button
             onClick={() => {
               setOutcome('all');
@@ -333,46 +360,44 @@ export function MatchArchive() {
         ) : undefined
       }
     >
-      {t(outcome !== 'all' || account || hideUnknown ? 'noFilteredMatches' : 'empty')}
+      {t(activeFilterCount > 0 ? 'noFilteredMatches' : 'empty')}
     </Empty>
   );
+  const accountOptions = [
+    { value: 'all', label: t('allAccounts') },
+    ...accounts.map((a) => ({ value: a.id, label: `${a.name} · #${a.id}` })),
+  ];
   const filters = (
     <div className="archive-filters flex flex-wrap items-center gap-3 min-w-0 max-w-full [&>[data-slot='field-group']]:[container-type:normal] [&>[data-slot='field-group']]:w-auto [&>[data-slot='field-group']]:max-w-full [&>[data-slot='field-group']]:flex-none [&>[data-slot='field-group']:has(#archive-account)]:w-44 [&_[data-slot='field-content']]:flex-none [.archive-filter-popover_&]:flex-col [.archive-filter-popover_&]:items-stretch [.archive-filter-popover_&]:gap-4 [.archive-filter-popover_&>[data-slot='field-group']:has(#archive-account)]:w-full viewport-max-479:w-full viewport-max-479:[&>[data-slot='field-group']:has(#archive-account)]:w-full">
       <Field id="archive-account" label={t('account')} labelHidden>
-        <NativeSelect
-          id="archive-account"
-          value={account}
-          onChange={(e) => {
-            setAccount(e.target.value);
+        <Select
+          items={accountOptions}
+          value={account || 'all'}
+          onValueChange={(value) => {
+            if (value === null) return;
+            setAccount(value === 'all' ? '' : value);
             setPage(1);
           }}
         >
-          <NativeSelectOption value="">{t('allAccounts')}</NativeSelectOption>
-          {accounts.map((a) => (
-            <NativeSelectOption key={a.id} value={a.id}>
-              {a.name} · #{a.id}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+          <SelectTrigger size="lg" id="archive-account">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              {accountOptions.map(({ value, label }) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
       </Field>
-      <ToggleGroup
-        type="single"
-        variant="outline"
-        value={outcome}
-        onValueChange={(value) => {
-          if (value) {
-            setOutcome(value as typeof outcome);
-            setPage(1);
-          }
-        }}
-        aria-label={t('result')}
-      >
-        {(['all', 'win', 'loss'] as const).map((value) => (
-          <ToggleGroupItem value={value} key={value}>
-            {t(value === 'all' ? 'allResults' : value === 'win' ? 'winsOnly' : 'lossesOnly')}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+      <TabsList size="lg" aria-label={t('result')} className="w-full md:w-fit">
+        <TabsTrigger value="all">{t('allResults')}</TabsTrigger>
+        <TabsTrigger value="win">{t('winsOnly')}</TabsTrigger>
+        <TabsTrigger value="loss">{t('lossesOnly')}</TabsTrigger>
+      </TabsList>
       <Toggle
         id="archive-hide-unknown"
         label={t('hideUnknownResults')}
@@ -385,46 +410,53 @@ export function MatchArchive() {
     </div>
   );
   const addButton = (
-    <Button variant="default" onClick={() => setAddDialog(true)}>
+    <Button size="lg" variant="default" onClick={() => setAddDialog(true)}>
       <Icon icon={faPlus} />
       {t('addMatch')}
     </Button>
   );
   return (
     <>
-      <section
-        className="archive-panel flex flex-1 flex-col min-h-0 gap-3.5"
+      <Tabs
+        render={<section ref={panel} />}
+        value={outcome}
+        onValueChange={(value) => {
+          if (value === 'all' || value === 'win' || value === 'loss') {
+            setOutcome(value);
+            setPage(1);
+          }
+        }}
+        className="archive-panel mx-auto flex min-h-0 w-full max-w-360 flex-1 flex-col gap-3.5 p-6 viewport-max-767:p-5"
         aria-label={t('archive')}
         hidden={Boolean(detailId)}
-        ref={panel}
         tabIndex={-1}
       >
-        <div className="archive-toolbar flex flex-wrap items-center gap-3 justify-between viewport-max-479:w-full">
+        <div
+          className={cn(
+            'archive-toolbar flex flex-wrap items-center gap-3 justify-between viewport-max-479:w-full',
+            gridEdgeSpacing,
+          )}
+        >
           {compact ? (
             <div className="archive-compact-actions flex w-full items-center justify-between gap-3">
               <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    aria-label={t('archiveFilters')}
-                    aria-description={t('activeFilters', {
-                      count:
-                        Number(Boolean(account)) + Number(outcome !== 'all') + Number(hideUnknown),
-                    })}
-                  >
-                    <SlidersHorizontal data-icon="inline-start" aria-hidden="true" />
-                    {t('archiveFilters')}
-                    <Badge>
-                      {Number(Boolean(account)) + Number(outcome !== 'all') + Number(hideUnknown)}
-                    </Badge>
-                  </Button>
-                </PopoverTrigger>
+                <Button
+                  render={<PopoverTrigger />}
+                  size="lg"
+                  aria-label={t('archiveFilters')}
+                  aria-description={t('activeFilters', { count: activeFilterCount })}
+                >
+                  <SlidersHorizontal data-icon="inline-start" aria-hidden="true" />
+                  {t('archiveFilters')}
+                  <Badge>{activeFilterCount}</Badge>
+                </Button>
                 <PopoverContent
+                  keepMounted
                   align="start"
                   className="archive-filter-popover w-80 max-w-[calc(100vw-2rem)]"
-                  aria-labelledby="archive-filter-title"
                 >
                   <PopoverHeader>
-                    <PopoverTitle id="archive-filter-title">{t('archiveFilters')}</PopoverTitle>
+                    <PopoverTitle>{t('archiveFilters')}</PopoverTitle>
                     <PopoverDescription>{t('archiveFilterHint')}</PopoverDescription>
                   </PopoverHeader>
                   {filters}
@@ -436,27 +468,17 @@ export function MatchArchive() {
             filters
           )}
           <div className="archive-results-actions flex flex-wrap items-center gap-3 shrink-0 max-w-full ml-auto [&_small]:whitespace-nowrap viewport-max-479:ml-0 viewport-max-479:w-full viewport-max-479:justify-end">
-            <small className="muted text-muted-foreground inline-flex items-center gap-2">
+            <small className="muted text-muted-foreground inline-flex items-center gap-1 tabular-nums">
               {t('samples')}:{' '}
-              {loading ? <Skeleton className="h-4 w-8" aria-hidden="true" /> : filtered.length}
+              {loading && !gridData ? (
+                <Skeleton className="h-3 w-[3ch]" aria-hidden="true" />
+              ) : (
+                filtered.length
+              )}
             </small>
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              aria-label={t('archiveView')}
-              value={view}
-              onValueChange={(value) => {
-                if (value === 'grid' || value === 'list') setView(value);
-              }}
-            >
-              <ToggleGroupItem value="grid" aria-label={t('gridView')}>
-                <LayoutGrid aria-hidden="true" />
-              </ToggleGroupItem>
-              <ToggleGroupItem value="list" aria-label={t('listView')}>
-                <List aria-hidden="true" />
-              </ToggleGroupItem>
-            </ToggleGroup>
+            <ViewToggle label={t('archiveView')} value={view} onChange={setView} />
             <Button
+              size="lg"
               disabled={matches.pending || scanning}
               onClick={() => void scan()}
               aria-busy={scanning}
@@ -472,73 +494,99 @@ export function MatchArchive() {
             {!compact && addButton}
           </div>
         </div>
-        {matches.error && <Notice error>{matches.error}</Notice>}
-        {view === 'grid' ? (
+        <TabsContent value={outcome} className="flex min-h-0 min-w-0 flex-col gap-3.5">
+          {matches.error && <Notice error>{matches.error}</Notice>}
+          {view === 'grid' ? (
+            <div
+              className="archive-grid-viewport flex-1 min-h-0 overflow-auto [scrollbar-gutter:stable] [scroll-padding-block:var(--scroll-fade-size,_1rem)] p-1 scroll-fade scroll-fade-4"
+              ref={table}
+              tabIndex={0}
+              aria-busy={matches.pending}
+            >
+              {dataTable.getRowModel().rows.length ? (
+                <Tooltip delay={400} type="description">
+                  <ul
+                    className="archive-grid grid grid-cols-[repeat(auto-fill,_minmax(min(100%,_25rem),_1fr))] [align-items:start] gap-4 [&>li]:min-w-0"
+                    aria-label={t('archive')}
+                  >
+                    {dataTable.getRowModel().rows.map((row) => (
+                      <li
+                        key={row.id}
+                        className="[content-visibility:auto] [contain-intrinsic-block-size:auto_22rem]"
+                      >
+                        {loading ? (
+                          <MatchArchiveCardSkeleton match={row.original} />
+                        ) : (
+                          <MatchArchiveCard
+                            match={row.original}
+                            waiting={pendingReports.has(row.original.id)}
+                            onOpen={openMatch}
+                            openModal={openModal}
+                          />
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  <TooltipContent>{t('ELO')}</TooltipContent>
+                </Tooltip>
+              ) : loading ? (
+                <>
+                  <LoadingStatus />
+                  <ul
+                    className="archive-grid grid grid-cols-[repeat(auto-fill,_minmax(min(100%,_25rem),_1fr))] [align-items:start] gap-4 [&>li]:min-w-0"
+                    aria-label={t('archive')}
+                    aria-busy="true"
+                  >
+                    {Array.from({ length: 6 }, (_, index) => (
+                      <li key={index}>
+                        <MatchArchiveCardSkeleton />
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                empty
+              )}
+            </div>
+          ) : (
+            <div className={dataTableFrameClasses}>
+              <ArchiveTableHints>
+                <DataTable
+                  table={dataTable}
+                  label={t('archive')}
+                  pending={matches.pending || loading}
+                  loading={loading}
+                  loadingRows={dataTable.getRowModel().rows.length || PAGE_SIZE}
+                  scrollRef={table}
+                  className="archive-table [&_table]:table-fixed"
+                  fillColumn="map"
+                  empty={empty}
+                  onRowOpen={openMatch}
+                />
+              </ArchiveTableHints>
+              <OverflowHint viewport={table} />
+            </div>
+          )}
           <div
-            className="archive-grid-viewport flex-1 min-h-0 overflow-auto [scrollbar-gutter:stable] [scroll-padding-block:var(--scroll-fade-size,_1rem)] p-1 scroll-fade scroll-fade-4"
-            ref={table}
-            tabIndex={0}
-            aria-busy={matches.pending}
-          >
-            {dataTable.getRowModel().rows.length ? (
-              <ul
-                className="archive-grid grid grid-cols-[repeat(auto-fill,_minmax(min(100%,_25rem),_1fr))] [align-items:start] gap-4 [&>li]:min-w-0"
-                aria-label={t('archive')}
-              >
-                {dataTable.getRowModel().rows.map((row) => (
-                  <li key={row.id}>
-                    <MatchArchiveCard match={row.original} onOpen={() => openMatch(row.original)} />
-                  </li>
-                ))}
-              </ul>
-            ) : loading ? (
-              <>
-                <LoadingStatus />
-                <ul
-                  className="archive-grid grid grid-cols-[repeat(auto-fill,_minmax(min(100%,_25rem),_1fr))] [align-items:start] gap-4 [&>li]:min-w-0"
-                  aria-label={t('archive')}
-                  aria-busy="true"
-                >
-                  {Array.from({ length: 6 }, (_, index) => (
-                    <li key={index}>
-                      <MatchArchiveCardSkeleton />
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : (
-              empty
+            className={cn(
+              "results-pagination shrink-0 mt-auto [&_[data-slot='pagination']]:py-0.5",
+              gridEdgeSpacing,
             )}
-          </div>
-        ) : (
-          <div className="data-table-surface flex min-h-0 flex-1 flex-col overflow-hidden border border-border rounded-lg">
-            <DataTable
-              table={dataTable}
-              label={t('archive')}
-              pending={matches.pending || loading}
-              loading={loading}
-              scrollRef={table}
-              className="archive-table flex-1 min-h-0 overflow-auto [&>[data-slot='table-container']]:overflow-visible [&_table]:table-fixed [&_[data-slot='table-head']:first-child]:pl-4 [&_[data-slot='table-cell']:first-child]:pl-4"
-              fillColumn="map"
-              empty={empty}
-              onRowOpen={openMatch}
+          >
+            <Pagination
+              page={currentPage}
+              pageSize={PAGE_SIZE}
+              total={filtered.length}
+              label={t('archivePagination')}
+              onPageChange={(value) => dataTable.setPageIndex(value - 1)}
+              showSinglePage
+              pending={loading}
             />
-            <OverflowHint viewport={table} />
           </div>
-        )}
-        <div className="results-pagination shrink-0 mt-auto [&_[data-slot='pagination']]:py-0.5">
-          <Pagination
-            page={currentPage}
-            pageSize={PAGE_SIZE}
-            total={filtered.length}
-            label={t('archivePagination')}
-            onPageChange={(value) => dataTable.setPageIndex(value - 1)}
-            showSinglePage
-            pending={loading}
-          />
-        </div>
+        </TabsContent>
         <Dialog
           open={addDialog}
+          initialFocus="#match-id"
           title={t('addMatch')}
           dismissible={!adding}
           onClose={() => {
@@ -576,7 +624,6 @@ export function MatchArchive() {
                 <FieldLabel htmlFor="match-id">{t('matchId')}</FieldLabel>
                 <Input
                   id="match-id"
-                  autoFocus
                   autoComplete="off"
                   disabled={adding}
                   inputMode="numeric"
@@ -597,7 +644,7 @@ export function MatchArchive() {
                 )}
               </FormField>
             </FieldGroup>
-            <div className="actions flex items-center gap-2 flex-wrap [.add-match-form_&]:justify-end [.dialog-body>&:last-child]:justify-end viewport-max-767:[.profile-toolbar>&]:gap-1.5">
+            <DialogActions>
               <Button
                 variant="default"
                 type="submit"
@@ -620,10 +667,10 @@ export function MatchArchive() {
               >
                 {t('cancel')}
               </Button>
-            </div>
+            </DialogActions>
           </form>
         </Dialog>
-      </section>
+      </Tabs>
       {detailId && (
         <div
           className="match-detail-page flex-1 min-h-0 overflow-auto px-6 [scrollbar-gutter:stable] viewport-max-767:px-5"
@@ -633,7 +680,7 @@ export function MatchArchive() {
             key={detailId}
             matchId={detailId}
             summary={detailSummary}
-            onBack={returnToArchive}
+            actionsHost={actionsHost}
             onPrevious={previous ? () => navigateMatch(previous.fid || previous.id) : undefined}
             onNext={next ? () => navigateMatch(next.fid || next.id) : undefined}
             position={detailIndex + 1}

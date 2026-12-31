@@ -5,19 +5,17 @@ import { configSchema, legacyThemeMode, PANELS } from '@ba/contracts';
 import type { Ban, MigrationStatus, MiniInfo, PublicConfig } from '@ba/contracts';
 import {
   array,
+  errorMessage,
   object,
   number,
   text,
   normalizeMatch,
-  normalizeQuality,
-  normalizeFps,
-  normalizeRecordingQualityScore,
   emptyMatch,
   emptyPlayer,
   mergeMatch,
   team,
 } from '@ba/shared';
-import { Database } from './database';
+import { normalizeStoredSettings, type Database } from './database';
 import { projectConfig } from '../config';
 
 const FILES = [
@@ -139,7 +137,6 @@ function validateSource(file: SourceFile, value: unknown): void {
 }
 
 async function backupSource(dir: string, source: Source): Promise<void> {
-  // Never re-read the source: the backup must represent the bytes being imported.
   for (const name of [source.file, `${source.file}.${hash(source.bytes)}`]) {
     const destination = join(dir, name);
     try {
@@ -158,17 +155,10 @@ function importSettings(db: Database, raw: Record<string, unknown>, warnings: st
     maggot: 'players',
     deck: 'decks',
     ban: 'bans',
-    archive: 'archive',
-    current: 'current',
-    about: 'about',
   };
   const candidate = {
-    ...raw,
-    lang: raw.lang === 'ja' || raw.lang === 'ru' ? 'zh' : raw.lang,
+    ...normalizeStoredSettings(raw),
     themeMode: raw.themeMode ?? legacyThemeMode(raw.theme),
-    replayQuality: normalizeQuality(raw.replayQuality),
-    replayFps: normalizeFps(raw.replayFps),
-    replayQualityScore: normalizeRecordingQualityScore(raw.replayQualityScore),
     panelOrder: array(raw.panelOrder)
       .map((p) => aliases[text(p)] || text(p))
       .filter((p) => PANELS.some((k) => k === p)),
@@ -280,7 +270,6 @@ function importTracker(db: Database, raw: Record<string, unknown>): number {
           ...emptyPlayer(id, name),
           teamId: e.spectator === true ? 100 : team(e.theirTeam),
         });
-      // A v1 encounter does not establish which local account owned the match.
       db.saveMatch(m, false);
     }
   }
@@ -380,7 +369,7 @@ export async function migrateLegacy(db: Database, dir: string): Promise<Migratio
       bytes = await readFile(join(dir, file));
     } catch (error) {
       if (object(error).code !== 'ENOENT') {
-        warnings.push(`${file}: ${error instanceof Error ? error.message : String(error)}`);
+        warnings.push(`${file}: ${errorMessage(error)}`);
         blocked = true;
       }
       continue;
@@ -393,7 +382,7 @@ export async function migrateLegacy(db: Database, dir: string): Promise<Migratio
       validateSource(file, source.value);
       pending.push(source);
     } catch (error) {
-      warnings.push(`${file}: ${error instanceof Error ? error.message : String(error)}`);
+      warnings.push(`${file}: ${errorMessage(error)}`);
       blocked = true;
     }
   }
@@ -457,7 +446,6 @@ export async function migrateLegacy(db: Database, dir: string): Promise<Migratio
       db.sql
         .prepare('INSERT INTO legacy_imports VALUES(?,?,?,?)')
         .run(source.file, Date.now(), hash(source.bytes), source.bytes.toString('utf8'));
-      // Count logical source records; derived placeholders and v1 match groups are not counted twice.
       imported[source.file] = count;
     }
     db.setState('migration', { completed: !blocked, imported, warnings, backupDir });

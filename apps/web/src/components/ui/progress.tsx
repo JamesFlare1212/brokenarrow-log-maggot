@@ -1,30 +1,32 @@
 'use client';
 
 import * as React from 'react';
+import { ProgressIndicator, Progress as ProgressRoot, ProgressTrack } from '@ui-sdk/react/progress';
 import { cn } from '@/lib/utils';
-import { Progress as ProgressPrimitive } from 'radix-ui';
 
 function Progress({
   className,
+  children,
   value,
   ...props
-}: React.ComponentProps<typeof ProgressPrimitive.Root>) {
+}: Omit<React.ComponentProps<typeof ProgressRoot>, 'children'> & {
+  children?: React.ReactNode;
+}) {
   return (
-    <ProgressPrimitive.Root
+    <ProgressRoot
       value={value}
       data-slot="progress"
-      className={cn(
-        'relative flex h-1 w-full items-center overflow-x-hidden rounded-full bg-muted',
-        className,
-      )}
+      className={cn('flex flex-wrap gap-3', className)}
       {...props}
     >
-      <ProgressPrimitive.Indicator
-        data-slot="progress-indicator"
-        className="size-full flex-1 bg-primary transition-all"
-        style={{ transform: `translateX(-${100 - ((value || 0) / (props.max || 100)) * 100}%)` }}
-      />
-    </ProgressPrimitive.Root>
+      {children}
+      <ProgressTrack
+        className="relative flex h-1 w-full items-center overflow-x-hidden rounded-full bg-muted"
+        data-slot="progress-track"
+      >
+        <ProgressIndicator className="h-full bg-primary transition-all" />
+      </ProgressTrack>
+    </ProgressRoot>
   );
 }
 

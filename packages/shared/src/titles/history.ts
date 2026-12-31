@@ -1,5 +1,6 @@
 import type { MatchTitleId } from '@ba/contracts';
 import { normalizeMatch } from '../matches';
+import { awardCounts } from './counts';
 import { TITLES } from './engine';
 import { matchTitleAwards } from './index';
 
@@ -25,23 +26,8 @@ export interface TitleHistoryFixture {
   failures: Array<{ id: string; error: string }>;
 }
 
-/** Count player-title occurrences; each FID is evaluated once, including every participant. */
 export function summarizeTitleHistory(fixture: TitleHistoryFixture) {
-  const counts = Object.fromEntries(
-    (Object.keys(TITLES) as MatchTitleId[]).map((id) => [
-      id,
-      { candidates: 0, awarded: 0, matches: 0, localCandidates: 0, localAwarded: 0 },
-    ]),
-  ) as Record<
-    MatchTitleId,
-    {
-      candidates: number;
-      awarded: number;
-      matches: number;
-      localCandidates: number;
-      localAwarded: number;
-    }
-  >;
+  const counts = awardCounts(Object.keys(TITLES) as MatchTitleId[]);
   const responses = new Map(fixture.responses.map((response) => [response.id, response]));
   if (
     responses.size !== fixture.responses.length ||
@@ -61,7 +47,7 @@ export function summarizeTitleHistory(fixture: TitleHistoryFixture) {
     if (!Object.keys(awards).length) return { id: entry.id, status: 'incomplete' as const };
     const awardedIds = new Set<MatchTitleId>();
     for (const [playerId, award] of Object.entries(awards)) {
-      for (const id of award.candidates as MatchTitleId[]) {
+      for (const id of award.candidates) {
         counts[id].candidates++;
         if (playerId === entry.localPlayerId) counts[id].localCandidates++;
       }

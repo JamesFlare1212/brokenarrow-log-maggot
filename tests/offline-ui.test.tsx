@@ -1,27 +1,32 @@
-// @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+'@vitest-environment jsdom';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { rm } from 'node:fs/promises';
-import { resolve, sep } from 'node:path';
-import type { AppEvent, Bridge, RpcInputs, RpcMethod, RpcOutputs } from '@ba/contracts';
+import { resolve } from 'node:path';
+import {
+  browserFixtureAccess,
+  type AppEvent,
+  type Bridge,
+  type RpcInputs,
+  type RpcMethod,
+  type RpcOutputs,
+} from '@ba/contracts';
 import { AppProvider } from '../apps/web/src/app/state';
+import { App } from '../apps/web/src/app/App';
 import { MatchDialog } from '../apps/web/src/features/matches/MatchDialog';
 import { ProfileDialog } from '../apps/web/src/features/players/ProfileDialog';
-import { createBrowserFixtures } from '../apps/server/src/dev/browser';
+import { createBrowserProfile } from './fixtures/real-profile';
 import { loadRealData } from '../apps/server/src/dev/real-data';
 import { formatMetric } from '@ba/shared';
 import { translate } from '../apps/web/src/hooks/useI18n';
+import { explanation } from './fixtures/explanation';
 
-const root = resolve('.test-data/offline-ui-tests');
 const source = resolve(process.env.BA_TEST_FIXTURE_DIRECTORY || 'tests/fixtures/real');
-const services: Awaited<ReturnType<typeof createBrowserFixtures>>[] = [];
 const t = (key: string) => translate('zh', key);
 async function setup() {
   const listeners = new Set<(event: AppEvent) => void>();
-  const service = await createBrowserFixtures(source, root, '4.3.0', (event) => {
+  const service = await createBrowserProfile(source, '4.3.0', (event) => {
     for (const listener of listeners) listener(event);
   });
-  services.push(service);
   await service.invoke('config.update', { lang: 'zh' });
   const calls: Array<{ method: RpcMethod; input: unknown }> = [];
   const completed: Array<{ method: RpcMethod; input: unknown }> = [];
@@ -41,17 +46,86 @@ async function setup() {
   };
   return { api, calls, completed };
 }
-afterEach(async () => {
+afterEach(() => {
   cleanup();
-  for (const service of services.splice(0)) {
-    await service.stop();
-    if (!service.directory.startsWith(root + sep))
-      throw new Error('Unsafe offline UI cleanup path');
-    await rm(service.directory, { recursive: true, force: true });
-  }
+  history.replaceState(null, '', '/');
 });
 
 describe('UI backed by the complete recorded BATrace service', () => {
+  it('can navigate the captured workspace without denied background requests', async () => {
+    const { api, calls, completed } = await setup();
+    render(
+      <AppProvider api={api} access={browserFixtureAccess}>
+        <App />
+      </AppProvider>,
+    );
+    await waitFor(
+      () => expect(completed).toContainEqual({ method: 'replays.directory', input: null }),
+      { timeout: 10000 },
+    );
+    for (const [panel, method] of [
+      ['radar', null],
+      ['players', null],
+      ['replays', 'replays.list'],
+      ['decks', 'decks.list'],
+      ['bans', 'bans.list'],
+      ['archive', 'accounts.list'],
+    ] as const) {
+      const before = completed.length;
+      fireEvent.click(
+        document.querySelector<HTMLButtonElement>(`.nav-item[aria-label="${t(panel)}"]`)!,
+      );
+      await waitFor(() => {
+        expect(document.querySelector(`.page-${panel}:not([hidden])`)).toBeTruthy();
+        if (panel === 'radar') {
+          expect(
+            document.querySelector('.page-radar .session-actions button[aria-pressed]:enabled'),
+          ).toBeTruthy();
+          expect(calls.filter((call) => call.method === 'matches.list')).toHaveLength(1);
+        }
+        if (method)
+          expect(
+            completed.slice(before).map((call) => call.method),
+            panel,
+          ).toContain(method);
+      });
+    }
+    fireEvent.click(document.querySelector<HTMLButtonElement>('.settings-button')!);
+    await act(() => vi.dynamicImportSettled());
+    const settings = within(
+      await screen.findByRole('dialog', { name: t('settings') }, { timeout: 5000 }),
+    );
+    const openTab = async (key: string) => {
+      const name = t(key);
+      fireEvent.click(settings.getByRole('tab', { name }));
+      return settings.findByRole('tabpanel', { name });
+    };
+    const connection = await openTab('gameConnection');
+    expect(connection.querySelector<HTMLInputElement>('#settings-log')?.readOnly).toBe(true);
+    const general = await openTab('generalSettings');
+    expect(
+      general.querySelector<HTMLButtonElement>('#setting-autoQueryCurrentMatch')?.disabled,
+    ).toBe(true);
+    const accounts = await openTab('accounts');
+    expect(accounts.querySelector<HTMLButtonElement>('#setting-multiAccountBond')?.disabled).toBe(
+      false,
+    );
+    const recording = await openTab('recordingSettings');
+    expect(within(recording).getByText(t('devModeHint.captured'))).toBeTruthy();
+    expect(
+      (within(recording).getByRole('button', { name: t('recordingTest') }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    expect(
+      calls.some(({ method }) => method === 'displays.thumbnail' || method === 'config.update'),
+    ).toBe(false);
+    await waitFor(() =>
+      expect(completed.map((call) => call.method).sort()).toEqual(
+        calls.map((call) => call.method).sort(),
+      ),
+    );
+  }, 30000);
+
   it('renders real match statistics, titles, score labels, and evidence after an offline refresh', async () => {
     const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected network'));
     const { api, completed } = await setup();
@@ -61,7 +135,7 @@ describe('UI backed by the complete recorded BATrace service', () => {
       </AppProvider>,
     );
     await screen.findByRole('heading', { name: 'Dam' });
-    expect(document.querySelector('.match-dialog .match-detail-toolbar')).toBeNull();
+    expect(document.querySelector('.match-dialog .match-detail-navigation')).toBeNull();
     const refresh = screen.getByRole('button', { name: t('refresh') });
     expect(refresh.closest('[data-slot="dialog-header"]')).toBeTruthy();
     await waitFor(() => expect(document.querySelectorAll('.match-player-cell')).toHaveLength(10));
@@ -193,10 +267,3 @@ describe('UI backed by the complete recorded BATrace service', () => {
     expect(fetch).not.toHaveBeenCalled();
   }, 30000);
 });
-
-function explanation() {
-  return (
-    document.querySelector<HTMLElement>('[data-slot="popover-content"]') ??
-    screen.getByRole('tooltip', { hidden: true })
-  );
-}

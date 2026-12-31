@@ -4,12 +4,11 @@ import { createWriteStream, type WriteStream } from 'node:fs';
 import { mkdir, rename, unlink, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Display, Match, PublicConfig, RecorderConfig, RecordingState } from '@ba/contracts';
-import { RECORDING_CODECS, type RecordingCodec } from '@ba/contracts';
+import { idleRecordingState, RECORDING_CODECS, type RecordingCodec } from '@ba/contracts';
 import { errorMessage } from '@ba/shared';
 import { replayName } from '@ba/server';
 interface Capture {
   token: string;
-  generation: number;
   match: Match;
   config: RecorderConfig;
   win: BrowserWindow;
@@ -23,26 +22,21 @@ interface Capture {
   resolve: () => void;
   reject: (error: Error) => void;
   stopped: boolean;
-  hasAudio: boolean;
   test: boolean;
   startedAt: number;
   timer: ReturnType<typeof setTimeout> | null;
+}
+function captureSource(sources: Electron.DesktopCapturerSource[], id: string) {
+  const selected = id && sources.find((s) => s.id === id || s.display_id === id);
+  if (selected) return selected;
+  const cursor = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  return sources.find((s) => s.display_id === String(cursor.id)) ?? sources[0];
 }
 export class RecordingController {
   private generation = 0;
   private lastFileTime = 0;
   private current: Capture | null = null;
-  private state: RecordingState = {
-    phase: 'idle',
-    sessionId: null,
-    fid: null,
-    map: '',
-    sourceId: '',
-    startedAt: null,
-    seconds: 0,
-    hasAudio: false,
-    error: null,
-  };
+  private state = idleRecordingState();
   constructor(
     private preload: string,
     private recorderPage: string,
@@ -69,7 +63,6 @@ export class RecordingController {
       displays = screen.getAllDisplays();
     return sources.map((s) => {
       const d = displays.find((d) => String(d.id) === s.display_id);
-      // Electron display bounds use device-independent pixels, not physical pixels.
       const width = d ? Math.round(d.bounds.width * d.scaleFactor) : 0;
       const height = d ? Math.round(d.bounds.height * d.scaleFactor) : 0;
       return {
@@ -84,13 +77,10 @@ export class RecordingController {
       types: ['screen'],
       thumbnailSize: { width: 640, height: 360 },
     });
-    return (
-      (
-        sources.find((s) => s.id === id || s.display_id === id) || sources[0]
-      )?.thumbnail.toDataURL() || null
-    );
+    return captureSource(sources, id)?.thumbnail.toDataURL() || null;
   }
   async start(match: Match, config: PublicConfig, test = false): Promise<void> {
+    const dir = this.directory();
     const generation = ++this.generation;
     if (this.current?.stopped) await this.current.done.catch(() => {});
     else await this.discardCurrent();
@@ -113,15 +103,8 @@ export class RecordingController {
         thumbnailSize: { width: 1, height: 1 },
       });
       if (generation !== this.generation) return;
-      const cursor = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-      const source =
-        sources.find(
-          (s) => s.id === config.replayDisplayId || s.display_id === config.replayDisplayId,
-        ) ||
-        sources.find((s) => s.display_id === String(cursor.id)) ||
-        sources[0];
+      const source = captureSource(sources, config.replayDisplayId);
       if (!source) throw new Error('No display capture source');
-      const dir = this.directory();
       await mkdir(dir, { recursive: true });
       if (generation !== this.generation) return;
       const part = join(dir, '.rec-part-' + token + '.mp4');
@@ -152,7 +135,6 @@ export class RecordingController {
       });
       const capture: Capture = {
         token,
-        generation,
         match: structuredClone(match),
         config: {
           sessionId: token,
@@ -174,7 +156,6 @@ export class RecordingController {
         resolve,
         reject,
         stopped: false,
-        hasAudio: false,
         test,
         startedAt: 0,
         timer: null,
@@ -227,7 +208,6 @@ export class RecordingController {
     if (c.timer) clearTimeout(c.timer);
     c.timer = c.test ? setTimeout(() => void this.stop(), 60000) : null;
     c.startedAt = Date.now();
-    c.hasAudio = hasAudio;
     this.update({
       phase: 'recording',
       sessionId: token,
@@ -270,14 +250,14 @@ export class RecordingController {
       return;
     this.previewed(token, dataUrl, hasAudio);
   }
-  async finish(sender: number, token: string, duration: number, hasAudio: boolean): Promise<void> {
+  async finish(sender: number, token: string, duration: number, _hasAudio: boolean): Promise<void> {
     const c = this.owner(sender, token);
     if (!Number.isFinite(duration) || duration < 0 || duration > 86400)
       throw new Error('Invalid recording duration');
-    c.finalization ??= this.finalize(c, duration, hasAudio);
+    c.finalization ??= this.finalize(c, duration);
     return c.finalization;
   }
-  private async finalize(c: Capture, duration: number, hasAudio: boolean): Promise<void> {
+  private async finalize(c: Capture, duration: number): Promise<void> {
     try {
       await c.queue;
       if (this.current !== c) return;
@@ -288,7 +268,6 @@ export class RecordingController {
       if (this.current !== c) return;
       if (!(await stat(c.part)).size) throw new Error('No recording data');
       if (this.current !== c) return;
-      // Retired and replacement finalizers must never publish or remove the same destination.
       const fileTime = Math.max(Date.now(), this.lastFileTime + 1);
       this.lastFileTime = fileTime;
       const me = c.match.players.find((p) => p.id === c.match.localPlayerId),
@@ -311,7 +290,6 @@ export class RecordingController {
         await unlink(destination).catch(() => {});
         return;
       }
-      c.hasAudio = hasAudio;
       this.saved(name, duration, c.match);
       this.complete(c);
     } catch (error) {
@@ -323,21 +301,13 @@ export class RecordingController {
   async failure(sender: number, token: string, message: string): Promise<void> {
     await this.failCapture(this.owner(sender, token), message.slice(0, 1000));
   }
+  private resetCapture(): void {
+    this.current = null;
+    this.update({ ...idleRecordingState(), hasAudio: this.state.hasAudio });
+  }
   private complete(c: Capture): void {
     if (c.timer) clearTimeout(c.timer);
-    if (this.current === c) {
-      this.current = null;
-      this.update({
-        phase: 'idle',
-        sessionId: null,
-        fid: null,
-        map: '',
-        sourceId: '',
-        startedAt: null,
-        seconds: 0,
-        error: null,
-      });
-    }
+    if (this.current === c) this.resetCapture();
     if (!c.win.isDestroyed()) c.win.destroy();
     c.resolve();
   }
@@ -375,18 +345,7 @@ export class RecordingController {
   }
   private async discardCurrent(): Promise<void> {
     const c = this.current;
-    this.current = null;
-    // Publish retirement before cleanup yields to a replacement capture.
-    this.update({
-      phase: 'idle',
-      sessionId: null,
-      fid: null,
-      map: '',
-      sourceId: '',
-      startedAt: null,
-      seconds: 0,
-      error: null,
-    });
+    this.resetCapture();
     if (c) {
       if (c.timer) clearTimeout(c.timer);
       if (!c.win.isDestroyed()) {

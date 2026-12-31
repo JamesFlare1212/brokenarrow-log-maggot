@@ -50,6 +50,8 @@ describe('configuration patches', () => {
     { sidebarWidth: 400 },
     { eloColorScheme: 'green-up' },
     { eloColorScheme: 'red-up' },
+    { teamColorScheme: 'relative' },
+    { teamColorScheme: 'fixed' },
     { collapsedPanels: [] },
     { hiddenPanels: ['players', 'decks'] },
     { hiddenPanels: [] },
@@ -88,6 +90,7 @@ describe('configuration patches', () => {
       { sidebarWidth: Number.NaN },
       { eloColorScheme: 'blue-up' },
       { eloColorScheme: null },
+      { teamColorScheme: 'invalid' },
       { logDir: null },
       { replayFps: 10 },
       { replayQuality: 480 },
@@ -113,6 +116,7 @@ describe('configuration patches', () => {
     expect(configSchema.parse({}).glassOpacity).toBe(50);
     expect(configSchema.parse({}).sidebarWidth).toBe(256);
     expect(configSchema.parse({}).eloColorScheme).toBe('green-up');
+    expect(configSchema.parse({}).teamColorScheme).toBe('relative');
     expect(configSchema.parse({}).hiddenPanels).toEqual([]);
     expect(configSchema.parse({ replayAudio: 'default' }).replayMicrophone).toBe(true);
     expect(configSchema.parse({ replayMicrophone: false }).replayMicrophone).toBe(false);
@@ -139,6 +143,7 @@ describe('configuration patches', () => {
         darkTheme: 'violet',
         glassOpacity: 67,
         eloColorScheme: 'red-up',
+        teamColorScheme: 'fixed',
         sidebarCollapsed: true,
         sidebarWidth: 320,
         hiddenPanels: ['players', 'decks'],

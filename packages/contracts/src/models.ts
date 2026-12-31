@@ -1,4 +1,4 @@
-import type { RecordingQuality } from './recording';
+import type { PublicConfig } from './config';
 
 export type Id = string;
 export type Metric = number | null;
@@ -6,10 +6,6 @@ export type TeamId = 0 | 1 | 100 | null;
 export type Outcome = 'win' | 'loss' | 'spectator' | 'unknown';
 export type Mode = 'ranked' | 'custom' | 'pve' | 'unknown';
 export type Locale = 'zh' | 'en';
-export type Theme = 'dark' | 'light' | 'cyan' | 'orange' | 'violet' | 'forest' | 'ocean';
-export type ThemeMode = 'system' | 'light' | 'dark';
-export type ColorScheme = Exclude<Theme, 'light'>;
-export type Panel = 'current' | 'radar' | 'players' | 'archive' | 'replays' | 'decks' | 'bans';
 export interface Player {
   id: Id;
   name: string;
@@ -26,12 +22,19 @@ export interface MatchPlayer extends Player {
   damageReceived: Metric;
   dlRatio: Metric;
   supplyPoints: Metric;
+  lossCount?: Metric;
+  supplyProvided?: Metric;
+  supplyFromAllies?: Metric;
+  supplyDestroyed?: Metric;
+  deployedValue?: Metric;
+  refundedValue?: Metric;
   exp: Metric;
   medals: Metric;
 }
 export interface Match {
   id: Id;
   fid: Id | null;
+  clientVersion?: string;
   sessionId: string;
   mapId: number | null;
   map: string;
@@ -78,6 +81,7 @@ export interface WatcherStatus {
   recovering: boolean;
   error: string | null;
   live?: boolean;
+  staleRecoveredSessionId?: string;
 }
 export interface MiniInfo {
   name?: string;
@@ -105,6 +109,15 @@ export interface RatingTrendPoint {
   ratingAfter: Metric;
 }
 export interface PlayerReport {
+  official?: {
+    rank: Metric;
+    wins: Metric;
+    losses: Metric;
+    kd: Metric;
+    captured: Metric;
+    friendly: Metric;
+    supplies: Metric;
+  };
   id: Id;
   name: string;
   level: Metric;
@@ -131,7 +144,7 @@ export interface PlayerReport {
     objectives: Metric;
     endTime: number | null;
   }>;
-  favUnits: Array<{ name: string; value: Metric; spawn: Metric; roi: Metric }>;
+  favUnits: Array<{ name: string; icon?: string; value: Metric; spawn: Metric; roi: Metric }>;
   categories: Array<{ key: string; pct: Metric; totalCost: Metric }>;
   mapStats: Array<{
     mapId: number | null;
@@ -183,6 +196,24 @@ export interface Encounter {
   won: boolean | null;
   custom: boolean;
 }
+export interface CommunityTrace {
+  id: Id;
+  name: string;
+  count: number | null;
+  checkedAt: number | null;
+  failedAt: number | null;
+  encountered: boolean;
+  lastEncounterAt: number | null;
+  banned: boolean;
+}
+export interface GameStatistics {
+  leaderboard: Array<SearchPlayer & { place: number }>;
+  maps: Array<{ name: string; matches: number | null; alpha: number | null; bravo: number | null }>;
+  specs: Array<{ name: string; count: number }>;
+  countries: Array<{ name: string; count: number }>;
+  updatedAt: number | null;
+  stale: boolean;
+}
 export interface Ban {
   id: Id;
   name: string;
@@ -201,12 +232,15 @@ export interface PlayerProfile {
   lastSeen: number | null;
   encounters: Encounter[];
   banned: Ban | null;
+  trace?: CommunityTrace | null;
   recentMatches: Match[];
   recentError: string | null;
   latestElo: Metric;
   info: MiniInfo | null;
 }
 export interface ApiHealthCheck {
+  endpoint?: import('./health').HealthEndpoint;
+  head?: boolean;
   path: string;
   ok: boolean;
   ms: number;
@@ -215,6 +249,7 @@ export interface ApiHealthCheck {
   rayId?: string;
 }
 export interface ApiHealth {
+  recorded?: boolean;
   state: 'unknown' | 'ok' | 'partial' | 'down';
   at: number;
   checks: Array<ApiHealthCheck & { fallback?: ApiHealthCheck }>;
@@ -277,37 +312,6 @@ export interface MigrationStatus {
   imported: Record<string, number>;
   warnings: string[];
   backupDir: string | null;
-}
-export interface PublicConfig {
-  analyticsEnabled: boolean;
-  analyticsChoiceSaved: boolean;
-  logDir: string;
-  decksDir: string;
-  autoQueryCurrentMatch: boolean;
-  banPollEnabled: boolean;
-  matchSyncEnabled: boolean;
-  banCardVisible: boolean;
-  multiAccountBond: boolean;
-  theme: Theme;
-  themeMode: ThemeMode;
-  lightTheme?: ColorScheme;
-  darkTheme?: ColorScheme;
-  eloColorScheme: 'green-up' | 'red-up';
-  glassOpacity: number;
-  sidebarCollapsed: boolean;
-  sidebarWidth: number;
-  lang: Locale;
-  panelOrder: Panel[];
-  hiddenPanels: Panel[];
-  collapsedPanels: Panel[];
-  replayEnabled: boolean;
-  replayDisplayId: string;
-  replayQuality: RecordingQuality;
-  replayFps: number;
-  replayQualityScore: number;
-  replayAudio: 'default' | 'off';
-  replayMicrophone: boolean;
-  replaySaveDir: string;
 }
 export interface Bootstrap {
   updates: import('./updates').UpdateState;

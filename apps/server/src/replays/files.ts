@@ -1,11 +1,14 @@
 import { join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
-import { createReadStream, type Stats } from 'node:fs';
+import { createReadStream, type Dirent, type Stats } from 'node:fs';
 import { readdir, stat, unlink, mkdir, rename, copyFile, lstat } from 'node:fs/promises';
 import type { Replay, TeamId } from '@ba/contracts';
 import { mapName, recordingExtension, object } from '@ba/shared';
 import type { Database } from '../storage/database';
 import { childPath } from '../files/paths';
+function isRecordingFile(entry: Dirent): boolean {
+  return entry.isFile() && /\.(mp4|webm)$/i.test(entry.name) && !entry.name.startsWith('.');
+}
 function pathKey(path: string): string {
   const absolute = resolve(path);
   return process.platform === 'win32' ? absolute.toLowerCase() : absolute;
@@ -61,6 +64,7 @@ export class ReplayFiles {
   constructor(
     private db: Database,
     private userDir: string,
+    private requireManagement: () => void = () => {},
   ) {}
   dir(): string {
     return this.db.config().replaySaveDir || join(this.userDir, 'replays');
@@ -76,7 +80,7 @@ export class ReplayFiles {
     }
     const out: Replay[] = [];
     for (const f of entries) {
-      if (!f.isFile() || !/\.(mp4|webm)$/i.test(f.name) || f.name.startsWith('.')) continue;
+      if (!isRecordingFile(f)) continue;
       const extension = recordingExtension(f.name);
       const s = await stat(childPath(dir, f.name, extension)),
         parts = f.name.slice(0, -extension.length).split('__'),
@@ -109,11 +113,13 @@ export class ReplayFiles {
     return path;
   }
   async remove(name: string): Promise<{ removed: boolean }> {
+    this.requireManagement();
     await unlink(await this.path(name));
     this.db.sql.prepare('DELETE FROM app_state WHERE key=?').run('replay:' + name);
     return { removed: true };
   }
   async clean(days: number): Promise<{ removed: number }> {
+    this.requireManagement();
     const list = await this.list(),
       cutoff = Date.now() - days * 86400000;
     let removed = 0;
@@ -130,6 +136,7 @@ export class ReplayFiles {
     validate: () => void = () => {},
   ): Promise<{ moved: number; failed: string[] }> {
     const task = this.moves.then(() => {
+      this.requireManagement();
       validate();
       return this.moveFiles(from, to);
     });
@@ -146,7 +153,7 @@ export class ReplayFiles {
     let moved = 0;
     const failed: string[] = [];
     for (const f of entries) {
-      if (!f.isFile() || !/\.(mp4|webm)$/i.test(f.name) || f.name.startsWith('.')) continue;
+      if (!isRecordingFile(f)) continue;
       const extension = recordingExtension(f.name);
       const source = childPath(from, f.name, extension),
         dest = childPath(to, f.name, extension);
@@ -181,7 +188,6 @@ export class ReplayFiles {
             const copied = await verifyCopy(source, dest);
             if (copied.source !== fingerprint(before))
               throw new Error('Recording source changed during migration');
-            // Persist ownership before removing the source, so a locked source can retry after restart.
             this.db.setState(key, copied);
             await unlink(source);
           }

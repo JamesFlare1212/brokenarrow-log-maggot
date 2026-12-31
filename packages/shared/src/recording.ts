@@ -1,9 +1,13 @@
-import { RECORDING_QUALITIES, RECORDING_FPS, RECORDING_QUALITY_SCORE } from '@ba/contracts';
+import {
+  RECORDING_QUALITIES,
+  RECORDING_FPS,
+  RECORDING_QUALITY_SCORE,
+  type RecordingQuality,
+} from '@ba/contracts';
 
-export const QUALITIES = RECORDING_QUALITIES;
-export function normalizeQuality(value: unknown): (typeof QUALITIES)[number] {
+export function normalizeQuality(value: unknown): RecordingQuality {
   const n = Number(value);
-  return QUALITIES.find((q) => q === n) ?? QUALITIES[0];
+  return RECORDING_QUALITIES.find((q) => q === n) ?? RECORDING_QUALITIES[0];
 }
 export function normalizeFps(value: unknown): number {
   const n = Number(value);

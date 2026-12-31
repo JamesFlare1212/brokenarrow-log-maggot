@@ -71,6 +71,13 @@ export function attachRendererDiagnostics(api: Bridge): () => void {
   readiness.observe(rendererDocument.documentElement, { childList: true, subtree: true });
   checkReady();
   cleanups.push(() => readiness.disconnect());
+  return dispose;
+}
+
+export function attachLongTasks(api: Bridge): () => void {
+  const view = window,
+    rendererDocument = view.document;
+  let disposed = false;
   if (
     typeof PerformanceObserver !== 'undefined' &&
     PerformanceObserver.supportedEntryTypes?.includes('longtask')
@@ -102,15 +109,20 @@ export function attachRendererDiagnostics(api: Bridge): () => void {
     });
     observer.observe({ type: 'longtask' });
     const timer = setInterval(flush, 60000);
-    cleanups.push(() => {
+    const dispose = () => {
+      if (disposed) return;
+      disposed = true;
+      view.removeEventListener('pagehide', dispose);
       observer.disconnect();
       clearInterval(timer);
       rendererDocument.removeEventListener('visibilitychange', reset);
       view.removeEventListener('focus', reset);
       view.removeEventListener('blur', reset);
-    });
+    };
+    view.addEventListener('pagehide', dispose, { once: true });
+    return dispose;
   }
-  return dispose;
+  return () => {};
 }
 
 export class LongTaskAggregate {

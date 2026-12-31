@@ -1,3 +1,5 @@
+import { cn } from '@/lib/utils';
+import { controlShapeClasses } from '@/lib/surfaces';
 import {
   AlertDialog,
   AlertDialogContent,
@@ -65,34 +67,27 @@ export function ConfirmationProvider({ children }: { children: ReactNode }) {
       {children}
       <AlertDialog open={options !== null} onOpenChange={(open) => !open && finish(false)}>
         <AlertDialogContent
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            cancel.current?.focus();
-          }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            const target = opener.current;
-            queueMicrotask(() => {
-              if (pending.current) return;
-              (target?.isConnected ? target : document.getElementById('main-content'))?.focus({
-                preventScroll: true,
-              });
-            });
-          }}
+          initialFocus={() => cancel.current}
+          finalFocus={() =>
+            opener.current?.isConnected ? opener.current : document.getElementById('main-content')
+          }
         >
           <AlertDialogHeader>
             <AlertDialogTitle>{options?.title}</AlertDialogTitle>
             <AlertDialogDescription>{options?.description}</AlertDialogDescription>
           </AlertDialogHeader>
           {options?.detail && (
-            <p className="max-h-40 overflow-auto rounded-md bg-muted p-3 text-sm whitespace-pre-wrap wrap-anywhere">
+            <p
+              className={cn(
+                controlShapeClasses,
+                'max-h-40 overflow-auto bg-muted p-3 text-sm whitespace-pre-wrap wrap-anywhere',
+              )}
+            >
               {options.detail}
             </p>
           )}
           <AlertDialogFooter>
-            <AlertDialogCancel ref={cancel} onClick={() => finish(false)}>
-              {t('cancel')}
-            </AlertDialogCancel>
+            <AlertDialogCancel ref={cancel}>{t('cancel')}</AlertDialogCancel>
             <AlertDialogAction
               variant={variant === 'danger' ? 'destructive' : 'default'}
               onClick={() => finish(true)}

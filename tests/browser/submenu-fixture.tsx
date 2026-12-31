@@ -18,8 +18,8 @@ function SubmenuFixture() {
     <main className="fixed inset-0 flex flex-col items-start gap-4 bg-background p-12 text-foreground">
       <Button variant="outline">Before menu</Button>
       <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline">Open actions</Button>
+        <DropdownMenuTrigger render={<Button variant="outline" />}>
+          Open actions
         </DropdownMenuTrigger>
         <DropdownMenuContent className="max-h-40 w-52 overflow-y-auto">
           <DropdownMenuGroup>
@@ -35,7 +35,7 @@ function SubmenuFixture() {
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      <output role="status">Selections: {selections}</output>
+      <output aria-label="Selections">Selections: {selections}</output>
     </main>
   );
 }

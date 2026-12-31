@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Database } from '../apps/server/src/storage/database';
-import { BatraceClient, type HttpPort } from '../apps/server/src/network/client';
+import { describe, expect, it, vi } from 'vitest';
+import { miniInfoFromReport } from '@ba/shared';
+import { batracePageHtml, setupBatracePage } from './fixtures/batrace-page';
 import { parsePlayerPage } from '../apps/server/src/network/player-page';
 import { Analyzer } from '../apps/server/src/players/analyzer';
 import { StatusService } from '../apps/server/src/network/status';
@@ -16,39 +16,9 @@ const capturedData = parsePlayerPage(capturedHtml, '8863') as {
 };
 function page(data: unknown, split = false) {
   const payload = `2:["$","$L3",null,${JSON.stringify({ playerData: data })}]\n`;
-  const chunks = split ? [payload.slice(0, 75), payload.slice(75)] : [payload];
-  return `<html>${chunks.map((chunk) => `<script>self.__next_f.push(${JSON.stringify([1, chunk]).replaceAll('<', '\\u003c')})</script>`).join('')}</html>`;
+  return batracePageHtml(payload, split ? 75 : undefined);
 }
-const resources: Array<{ db: Database; client: BatraceClient }> = [];
-function setup(http: HttpPort) {
-  const db = new Database(':memory:');
-  let now = Date.now();
-  const times: number[] = [];
-  const client = new BatraceClient(
-    db,
-    {
-      ...http,
-      fetch: (url, init) => {
-        times.push(now);
-        return http.fetch(url, init);
-      },
-    },
-    '4.0.0',
-    () => now,
-    async (ms) => {
-      now += ms;
-    },
-    () => 0,
-  );
-  resources.push({ db, client });
-  return { db, client, times, now };
-}
-afterEach(async () => {
-  for (const { db, client } of resources.splice(0)) {
-    await client.close();
-    db.close();
-  }
-});
+const setup = setupBatracePage();
 
 describe('BATrace player page parsing', () => {
   it('reads the captured server payload and preserves exact statistics', () => {
@@ -115,7 +85,11 @@ describe('BATrace player health fallback', () => {
         },
       ]),
     });
-    expect(health.health().checks).toHaveLength(5);
+    expect(
+      health
+        .health()
+        .checks.filter((check) => !check.endpoint && !check.path.startsWith('/api/analysis/')),
+    ).toHaveLength(5);
     expect(db.cache('health:/player/8863', true)?.at).toBe(now);
     available = false;
     expect(await health.probe()).toMatchObject({ state: 'down' });
@@ -300,6 +274,6 @@ describe('BATrace player info fallback', () => {
       winRate: 70,
       kd: null,
     });
-    expect(db.snapshot('8863')).toEqual(analyzer.mini(report));
+    expect(db.snapshot('8863')).toEqual(miniInfoFromReport(report));
   });
 });

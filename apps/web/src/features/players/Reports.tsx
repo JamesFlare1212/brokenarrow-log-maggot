@@ -1,5 +1,6 @@
+import { panelShapeClasses } from '@/lib/surfaces';
 import {
-  Card as ReportCard,
+  Card,
   CardHeader,
   CardTitle,
   CardDescription,
@@ -23,13 +24,17 @@ import {
   TableCaption,
 } from '@/components/ui/table';
 import { BATRACE_ORIGIN } from '@ba/contracts';
+import { Copy } from 'lucide-react';
+import { formatPlayerSummary } from './report-summary';
 import type { PlayerReport } from '@ba/contracts';
-import { useRef, type ReactNode } from 'react';
+import { useRef } from 'react';
 import { formatMetric, formatDelta, formatTime } from '@ba/shared';
 import { eloChangeClass } from '@/lib/elo';
 import { Badge, Button, Notice, Stats } from '../../components/ui';
 import { useI18n } from '../../hooks/useI18n';
+import { useCopyText } from '../../hooks/useCopyText';
 import { useApp } from '../../app/state';
+import { OfficialStats } from './GameStatistics';
 import { PlayerPreferences } from './PlayerPreferences';
 import { MaggotCard } from './MaggotCard';
 import { ProfileTableSkeleton } from './ProfileTableSkeleton';
@@ -37,113 +42,89 @@ import { MapPerformanceGrid } from './MapPerformanceGrid';
 import { Skeleton } from '@/components/ui/skeleton';
 import { OverflowHint } from '../../components/OverflowHint';
 
-export function ReportCopyButton({ report }: { report: PlayerReport | null }) {
-  const { t } = useI18n(),
-    { notify } = useApp();
+export function ReportCopyButton({
+  report,
+  headerAction = false,
+}: {
+  report: PlayerReport | null;
+  headerAction?: boolean;
+}) {
+  const { t, locale } = useI18n();
+  const copyText = useCopyText();
   return (
     <Button
+      variant={headerAction ? 'ghost' : 'outline'}
+      size={headerAction ? 'icon' : 'default'}
+      aria-label={headerAction ? t('copyPlayerSummary') : undefined}
       disabled={!report}
-      onClick={() =>
-        report &&
-        void navigator.clipboard
-          .writeText(
-            `${report.name} · ELO ${formatMetric(report.elo, 0)} · ${t(report.fallback ? 'winRate' : 'recentWinRate')} ${formatMetric(report.winRate, 0)}% (${report.sampleCount}) · ${report.favUnits.map((u) => u.name).join(', ')}`,
-          )
-          .then(() => notify(t('copied')))
-          .catch((e) => notify(String(e), true))
-      }
+      onClick={() => report && void copyText(formatPlayerSummary(report, locale))}
     >
-      {t('copy')}
+      {headerAction ? <Copy aria-hidden="true" /> : t('copy')}
     </Button>
-  );
-}
-function ReportDetails({
-  embedded,
-  label,
-  children,
-}: {
-  embedded: boolean;
-  label: string;
-  children: ReactNode;
-}) {
-  return embedded ? (
-    <Accordion type="single" collapsible className="profile-report-details">
-      <AccordionItem value="details">
-        <AccordionTrigger>{label}</AccordionTrigger>
-        <AccordionContent>{children}</AccordionContent>
-      </AccordionItem>
-    </Accordion>
-  ) : (
-    children
   );
 }
 export function ReportView({
   report,
-  embedded = false,
   pending = false,
   id,
   name,
+  rating,
 }: {
   report: PlayerReport | null;
-  embedded?: boolean;
   pending?: boolean;
   id?: string;
   name?: string;
+  rating?: number | null;
 }) {
   const { t, locale } = useI18n(),
-    { api, openModal, notify } = useApp();
+    { api, access, openModal, notify } = useApp();
   const playerId = report?.id ?? id ?? '';
-  const ReportContainer = embedded ? 'div' : ReportCard;
-  const ReportContent = embedded ? 'div' : CardContent;
   return (
-    <ReportContainer
-      className={cn('report min-w-0', embedded && 'report-embedded')}
-      aria-busy={pending}
-    >
-      {!embedded && (
-        <CardHeader className="report-heading flex flex-wrap items-start justify-between gap-3 [&>[data-slot='card-action']]:ml-auto [&_[data-slot='card-title']]:wrap-anywhere">
-          <div className="min-w-0">
-            <CardTitle
-              role="heading"
-              aria-level={3}
-              aria-label={report ? `${report.name} #${report.id}` : undefined}
-            >
-              {report?.name ?? name ?? <Skeleton className="h-6 w-40" aria-hidden="true" />}
-            </CardTitle>
-            <CardDescription className="report-identity-meta flex flex-wrap gap-y-1 gap-x-3 mt-1">
-              <span>#{playerId}</span>
-              <span>
-                {t('totalMatches')}{' '}
-                {report ? (
-                  report.matchCount
-                ) : (
-                  <Skeleton className="inline-block h-3 w-8" aria-hidden="true" />
-                )}
-              </span>
-              <span>
-                {t('samples')}{' '}
-                {report ? (
-                  report.sampleCount
-                ) : (
-                  <Skeleton className="inline-block h-3 w-8" aria-hidden="true" />
-                )}
-              </span>
-            </CardDescription>
-          </div>
-          <CardAction className="actions flex items-center gap-2 flex-wrap [.add-match-form_&]:justify-end [.dialog-body>&:last-child]:justify-end viewport-max-767:[.profile-toolbar>&]:gap-1.5">
-            <Button
-              disabled={!report}
-              onClick={() =>
-                report && openModal({ type: 'profile', id: report.id, name: report.name })
-              }
-            >
-              {t('investigate')}
-            </Button>
-            <ReportCopyButton report={report} />
-          </CardAction>
-        </CardHeader>
-      )}
-      <ReportContent className="report-content flex min-w-0 flex-col gap-(--content-gap) @container/profile-overview [.report-embedded_&]:p-0">
+    <Card className="report min-w-0" aria-busy={pending}>
+      <CardHeader className="report-heading flex flex-wrap items-start justify-between gap-3 [&>[data-slot='card-action']]:ml-auto [&_[data-slot='card-title']]:wrap-anywhere">
+        <div className="min-w-0">
+          <CardTitle
+            role="heading"
+            aria-level={3}
+            aria-label={report ? `${report.name} #${report.id}` : undefined}
+          >
+            {report?.name ?? name ?? (
+              <Skeleton className="h-lh w-40 max-w-full" aria-hidden="true" />
+            )}
+          </CardTitle>
+          <CardDescription className="report-identity-meta flex flex-wrap gap-y-1 gap-x-3 mt-1">
+            <span>#{playerId}</span>
+            <span className="inline-flex items-center gap-1">
+              {t('totalMatches')}{' '}
+              {report ? (
+                <span className="min-w-[4ch] tabular-nums">{report.matchCount}</span>
+              ) : (
+                <Skeleton className="inline-block h-3 w-[4ch]" aria-hidden="true" />
+              )}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              {t('samples')}{' '}
+              {report ? (
+                <span className="min-w-[2ch] tabular-nums">{report.sampleCount}</span>
+              ) : (
+                <Skeleton className="inline-block h-3 w-[2ch]" aria-hidden="true" />
+              )}
+            </span>
+          </CardDescription>
+        </div>
+        <CardAction className="actions flex items-center gap-2 flex-wrap">
+          <Button
+            disabled={!report}
+            onClick={() =>
+              report && openModal({ type: 'profile', id: report.id, name: report.name })
+            }
+          >
+            {t('investigate')}
+          </Button>
+          <ReportCopyButton report={report} />
+        </CardAction>
+      </CardHeader>
+      <CardContent className="report-content flex min-w-0 flex-col gap-(--content-gap) @container/profile-overview">
         {report?.stale && (
           <Notice>
             {t('stale')} · {formatTime(report.updatedAt, locale)}
@@ -151,7 +132,11 @@ export function ReportView({
         )}
         <Stats
           items={[
-            { label: 'ELO', value: formatMetric(report?.elo ?? null, 0), pending },
+            {
+              label: 'ELO',
+              value: formatMetric(report?.elo ?? rating ?? null, 0),
+              pending: pending && rating == null,
+            },
             { label: t('latestKd'), value: formatMetric(report?.kd ?? null), pending },
             { label: t('latestDmr'), value: formatMetric(report?.dmr ?? null), pending },
             {
@@ -159,47 +144,39 @@ export function ReportView({
               value: report?.winRate == null ? '—' : formatMetric(report.winRate, 0) + '%',
               pending,
             },
-            ...(embedded
-              ? [
-                  { label: t('totalMatches'), value: report?.matchCount ?? '—', pending },
-                  { label: t('samples'), value: report?.sampleCount ?? '—', pending },
-                ]
-              : []),
           ]}
         />
+        <OfficialStats report={report} pending={pending} />
         <PlayerPreferences id={playerId} report={report} pending={pending} showMaggot={false} />
-        {!embedded && <MaggotCard id={playerId} enabled={Boolean(report)} />}
+        <MaggotCard id={playerId} enabled={Boolean(report)} />
         {(pending || Boolean(report?.mapStats.length)) && (
-          <ReportDetails embedded label={t('mapStatistics')}>
-            <MapPerformanceGrid maps={report?.mapStats ?? []} pending={pending} />
-          </ReportDetails>
+          <Accordion collapsible className="profile-report-details">
+            <AccordionItem value="details">
+              <AccordionTrigger>{t('mapStatistics')}</AccordionTrigger>
+              <AccordionContent>
+                <MapPerformanceGrid maps={report?.mapStats ?? []} pending={pending} />
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
         )}
         {(pending || Boolean(report?.recentMatches.length)) && (
-          <ReportDetails embedded={embedded} label={t('matchStatistics')}>
-            <ReportMatchTable
-              report={report}
-              pending={pending}
-              label={t(embedded ? 'matchStatistics' : 'recent')}
-            />
-          </ReportDetails>
+          <ReportMatchTable report={report} pending={pending} label={t('recent')} />
         )}
-        {!embedded && (
-          <Button
-            variant="ghost"
-            className="self-start"
-            disabled={!report}
-            onClick={() =>
-              report &&
-              void api
-                .invoke('external.open', { url: `${BATRACE_ORIGIN}/player/${report.id}` })
-                .catch((error) => notify(String(error), true))
-            }
-          >
-            {t('openBatrace')}
-          </Button>
-        )}
-      </ReportContent>
-    </ReportContainer>
+        <Button
+          variant="ghost"
+          className="self-start"
+          disabled={!report || !access.method('external.open')}
+          onClick={() =>
+            report &&
+            void api
+              .invoke('external.open', { url: `${BATRACE_ORIGIN}/player/${report.id}` })
+              .catch((error) => notify(String(error), true))
+          }
+        >
+          {t('openBatrace')}
+        </Button>
+      </CardContent>
+    </Card>
   );
 }
 export function ReportMatchTable({
@@ -241,7 +218,10 @@ export function ReportMatchTable({
     <div className="report-match-region @container/report-matches min-w-0">
       <div
         ref={scroll}
-        className="table-wrap report-match-table relative min-w-0 overflow-auto [.report_&]:max-h-120 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring focus-visible:-outline-offset-2 [&>[data-slot='table-container']]:overflow-visible"
+        className={cn(
+          panelShapeClasses,
+          "table-wrap report-match-table relative min-w-0 overflow-auto border border-border [.report_&]:max-h-120 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring focus-visible:-outline-offset-2 [&>[data-slot='table-container']]:overflow-visible",
+        )}
         tabIndex={0}
         role="region"
         aria-label={`${label ?? t('matchStatistics')} · ${t('tableScrollHint')}`}
@@ -249,7 +229,7 @@ export function ReportMatchTable({
         <Table
           stickyFirstColumn
           aria-busy={pending}
-          className="table-auto [&_th]:px-2 [&_th]:py-2.5 [&_td]:px-2 [&_td]:py-2.5 [&_[data-slot='skeleton']]:w-full @[60rem]/report-matches:[&_th]:px-3 @[60rem]/report-matches:[&_td]:px-3"
+          className="table-auto [&_th]:px-2 [&_th]:py-2.5 [&_td]:px-2 [&_td]:py-2.5 @[60rem]/report-matches:[&_th]:px-3 @[60rem]/report-matches:[&_td]:px-3 [&_tr>:first-child]:ps-4 @[60rem]/report-matches:[&_tr>:first-child]:ps-5"
         >
           <TableCaption className="sr-only">{label ?? t('matchStatistics')}</TableCaption>
           <colgroup>

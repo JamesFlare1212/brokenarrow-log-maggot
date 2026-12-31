@@ -1,3 +1,4 @@
+import { iconFrameShapeClasses } from '@/lib/surfaces';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
@@ -6,7 +7,7 @@ function Empty({ className, ...props }: React.ComponentProps<'div'>) {
     <div
       data-slot="empty"
       className={cn(
-        'flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 rounded-xl border-dashed p-6 text-center text-balance',
+        'flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 border-dashed p-6 text-center text-balance',
         className,
       )}
       {...props}
@@ -25,16 +26,16 @@ function EmptyHeader({ className, ...props }: React.ComponentProps<'div'>) {
 }
 
 const emptyMediaVariants = cva(
-  'mb-2 flex shrink-0 items-center justify-center [&_svg]:pointer-events-none [&_svg]:shrink-0',
+  'mb-2 flex size-(--icon-frame-size) shrink-0 items-center justify-center [&_svg]:pointer-events-none [&_svg]:shrink-0',
   {
     variants: {
       variant: {
         default: 'bg-transparent',
-        icon: 'rounded-lg bg-muted text-foreground',
+        icon: [iconFrameShapeClasses, 'bg-muted text-foreground'],
       },
       size: {
-        default: "size-8 [&_svg:not([class*='size-'])]:size-4",
-        lg: "size-12 [&_svg:not([class*='size-'])]:size-6",
+        default: "[--icon-frame-size:--spacing(8)] [&_svg:not([class*='size-'])]:size-4",
+        lg: "[--icon-frame-size:--spacing(12)] [&_svg:not([class*='size-'])]:size-5",
       },
     },
     defaultVariants: {

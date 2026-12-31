@@ -1,14 +1,13 @@
 import { object } from '@ba/shared';
 import { findPageData } from './page-data';
 
+export function hasMatchRoster(data: unknown): boolean {
+  return typeof data === 'string' ? /\d+\s*=/.test(data) : Object.keys(object(data)).length > 0;
+}
+
 export function validateMatchInfo(value: unknown): unknown {
   const info = object(object(value).matchInfo);
-  if (
-    typeof info.Data === 'string'
-      ? !/\d+\s*=/.test(info.Data)
-      : Object.keys(object(info.Data)).length === 0
-  )
-    throw new Error('Match not found or incomplete BATrace response');
+  if (!hasMatchRoster(info.Data)) throw new Error('Match not found or incomplete BATrace response');
   return value;
 }
 

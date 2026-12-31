@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { MatchScoreLabel, MatchTitle } from '@ba/contracts';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
@@ -12,7 +13,7 @@ const awardColors: Record<MatchAward['tone'], string> = {
   secondary: 'text-foreground',
 };
 
-export function MatchAwards({
+export const MatchAwards = memo(function MatchAwards({
   titles,
   scoreLabels = [],
 }: {
@@ -27,7 +28,7 @@ export function MatchAwards({
       {groups.map((group) => (
         <div
           key={group.source}
-          className="match-awards [.match-player-labels_&]:max-w-none [.match-player-labels_&]:shrink-0 [.match-player-labels_&]:flex-nowrap inline-flex items-center flex-wrap gap-1 min-w-0 max-w-full"
+          className="match-awards inline-flex items-center flex-wrap gap-1 min-w-0 max-w-full"
           data-award-source={group.source}
           role="group"
           aria-label={group.name}
@@ -50,7 +51,7 @@ export function MatchAwards({
       ))}
     </>
   );
-}
+});
 
 function AwardDetails({ award }: { award: MatchAward }) {
   const { t } = useI18n();

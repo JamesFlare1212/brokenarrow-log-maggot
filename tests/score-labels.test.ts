@@ -1,4 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 import { MATCH_SCORE_LABEL_IDS, type MatchScoreLabel } from '@ba/contracts';
@@ -219,6 +222,76 @@ describe('completed-match score labels', () => {
     }
   });
 
+  it('invalidates the list on cache overwrite, rollback and expiry clearing, without exposing mutable projections', async () => {
+    const db = new Database(':memory:');
+    const client = new BatraceClient(db, { fetch: vi.fn<typeof fetch>(), offline: true }, '4.3.0');
+    const tracker = new TrackerService(db, client, new Analyzer(client, db));
+    try {
+      const match = completed(),
+        expected = matchScoreLabels(match, analysis, raw);
+      db.saveMatch(match);
+      db.saveCache('match:' + id, raw, 1, 1);
+      db.saveCache('amatch:' + id, analysis, 1, 1);
+      const list = () => tracker.list()[0]!;
+      expect(list().scoreLabels).toEqual(expected);
+      list().players.length = 0;
+      expect(list().players).toEqual(match.players);
+      expect(() =>
+        db.transaction(() => {
+          db.saveCache('amatch:' + id, {}, 1, 1);
+          expect(list().scoreLabels).toEqual({});
+          throw new Error('rollback');
+        }),
+      ).toThrow('rollback');
+      expect(list().scoreLabels).toEqual(expected);
+      db.saveCache('amatch:' + id, {}, 1, 1);
+      expect(list().scoreLabels).toEqual({});
+      db.saveCache('amatch:' + id, analysis, 1, 1);
+      expect(list().scoreLabels).toEqual(expected);
+      db.clearCache('expired', 2);
+      expect(list().scoreLabels).toEqual({});
+      db.saveCache('match:' + id, { matchInfo: { MapId: 3 } }, 1, 1);
+      db.setState('offlineBatraceFixture', true);
+      expect(list().map).toBe('Baltiisk');
+      db.saveCache('match:' + id, { matchInfo: { MapId: 7 } }, 1, 1);
+      expect(list().map).toBe('Dam');
+      db.clearCache('all');
+      expect(list().map).toBe(match.map);
+      const second = match.players.find((p) => p.id !== match.localPlayerId)!;
+      db.saveMatch({ ...match, localPlayerId: second.id, localPersona: second.name });
+      expect(tracker.list(match.localPlayerId!)[0]!.localPlayerId).toBe(match.localPlayerId);
+      expect(tracker.list(second.id)[0]!.localPlayerId).toBe(second.id);
+      db.deleteAccount(second.id);
+      expect(tracker.list(second.id)).toEqual([]);
+      expect(tracker.list()[0]!.localPlayerId).toBe(match.localPlayerId);
+    } finally {
+      await client.close();
+      db.close();
+    }
+  });
+
+  it('drops stale list projections after writes through another SQLite connection', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ba-cache-version-'));
+    const file = join(dir, 'matches.sqlite');
+    const db = new Database(file),
+      other = new Database(file);
+    const client = new BatraceClient(db, { fetch: vi.fn<typeof fetch>(), offline: true }, '4.3.0');
+    const tracker = new TrackerService(db, client, new Analyzer(client, db));
+    try {
+      db.saveMatch(completed());
+      expect(tracker.list()[0]!.scoreLabels).toEqual({});
+      other.saveCache('amatch:' + id, analysis, 1, 1);
+      expect(tracker.list()[0]!.scoreLabels).toEqual(matchScoreLabels(completed(), analysis));
+      other.saveCache('amatch:' + id, {}, 1, 1);
+      expect(tracker.list()[0]!.scoreLabels).toEqual({});
+    } finally {
+      await client.close();
+      other.close();
+      db.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('keeps match facts and titles when the optional analysis service fails', async () => {
     const db = new Database(':memory:');
     const fetch = vi.fn<typeof globalThis.fetch>(
@@ -255,6 +328,8 @@ describe('completed-match score labels', () => {
         matchScoreLabels(completed(), analysis, raw),
       );
       expect(fetch.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
+        '/fights/fight_' + id + '.json',
+        '/replay/' + id + '/meta',
         '/api/match',
         '/api/analysis/match',
       ]);
@@ -274,7 +349,11 @@ describe('completed-match score labels', () => {
       const result = await new TrackerService(db, client, new Analyzer(client, db)).detail(id);
       expect(result.endedAt).toBeNull();
       expect(result.scoreLabels).toEqual({});
-      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
+        '/fights/fight_' + id + '.json',
+        '/replay/' + id + '/meta',
+        '/api/match',
+      ]);
     } finally {
       await client.close();
       db.close();

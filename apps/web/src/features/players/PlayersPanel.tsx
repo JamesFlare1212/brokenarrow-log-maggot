@@ -1,6 +1,7 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { panelShapeClasses } from '@/lib/surfaces';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { usePageBreadcrumb } from '../../hooks/usePageBreadcrumb';
-import { ArrowLeft, Search, Users, X } from 'lucide-react';
+import { ArrowLeft, Search, Users } from 'lucide-react';
 import type { PlayerReport, RpcOutputs } from '@ba/contracts';
 import { formatMetric } from '@ba/shared';
 import { cn } from '@/lib/utils';
@@ -8,7 +9,8 @@ import { useApp } from '../../app/state';
 import { useI18n } from '../../hooks/useI18n';
 import { useRequest } from '../../hooks/useRequest';
 import { Empty, Notice } from '../../components/ui';
-import { LoadingStatus, ListSkeletonRows } from '../../components/LoadingState';
+import { LoadingStatus } from '../../components/LoadingState';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -23,12 +25,13 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/c
 import {
   InputGroup,
   InputGroupAddon,
-  InputGroupButton,
+  InputGroupClear,
   InputGroupInput,
 } from '@/components/ui/input-group';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Item, ItemActions, ItemContent, ItemGroup } from '@/components/ui/item';
 import { Spinner } from '@/components/ui/spinner';
+import { GameStatisticsButton } from './GameStatistics';
 import { ReportView } from './Reports';
 import { PlayerActions } from './PlayerActions';
 
@@ -41,10 +44,11 @@ export function PlayersPanel() {
   const searchInput = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLElement>(null);
   const reportPanel = useRef<HTMLDivElement>(null);
-  const selectionTrigger = useRef<HTMLButtonElement | null>(null);
+  const selectionTrigger = useRef<HTMLElement | null>(null);
   const returningToPlayers = useRef(false);
   const results = useRequest<RpcOutputs['players.search']>();
   const report = useRequest<PlayerReport>();
+  const resultCount = (results.data ?? results.previewData)?.players.length;
   const noResults = Boolean(results.data && !results.data.players.length && !results.pending);
   const roster = state.session.current?.players ?? state.session.lobbyPlayers;
   useLayoutEffect(() => {
@@ -62,10 +66,14 @@ export function PlayersPanel() {
       (trigger ?? searchInput.current)?.focus();
     }
   }, [selectedId]);
-  const selectPlayer = (id: string, trigger?: HTMLButtonElement) => {
+  const loadReport = report.load;
+  useEffect(() => {
+    if (selectedId) void loadReport(() => api.invoke('players.report', { id: selectedId }));
+  }, [api, selectedId, loadReport]);
+  const selectPlayer = (id: string, trigger?: HTMLElement) => {
     if (trigger) selectionTrigger.current = trigger;
-    setSelectedId(id);
-    void report.load(() => api.invoke('players.report', { id }));
+    if (selectedId === id) void loadReport(() => api.invoke('players.report', { id }));
+    else setSelectedId(id);
   };
   const backToPlayers = useCallback(() => {
     returningToPlayers.current = true;
@@ -116,7 +124,7 @@ export function PlayersPanel() {
               {t('searchLabel')}
             </FieldLabel>
             <div className="player-search-controls flex min-w-0 items-center gap-3">
-              <InputGroup className="h-10 min-w-0 flex-1">
+              <InputGroup size="lg" className="min-w-0 flex-1">
                 <InputGroupAddon>
                   <Search />
                 </InputGroupAddon>
@@ -134,20 +142,11 @@ export function PlayersPanel() {
                   aria-describedby={results.error ? 'player-search-error' : 'player-search-hint'}
                 />
                 {(query || results.data || results.pending) && (
-                  <InputGroupAddon align="inline-end">
-                    <InputGroupButton
-                      size="icon-xs"
-                      aria-label={t('clearSearch')}
-                      onClick={clearSearch}
-                    >
-                      <X aria-hidden="true" />
-                    </InputGroupButton>
-                  </InputGroupAddon>
+                  <InputGroupClear label={t('clearSearch')} onClear={clearSearch} />
                 )}
               </InputGroup>
               <Button
                 size="lg"
-                className="h-10"
                 type="submit"
                 disabled={results.pending || !query.trim()}
                 aria-busy={results.pending}
@@ -159,6 +158,13 @@ export function PlayersPanel() {
                 )}
                 {t('search')}
               </Button>
+              <GameStatisticsButton
+                onSelect={(id) => {
+                  setQuery(id);
+                  results.invalidate();
+                  selectPlayer(id);
+                }}
+              />
             </div>
             {results.error ? (
               <FieldError id="player-search-error">{results.error}</FieldError>
@@ -180,7 +186,7 @@ export function PlayersPanel() {
             size="sm"
             className={cn(
               'player-results-card min-w-0 sticky top-0 players-max-55:static',
-              results.data?.players.length === 1 &&
+              resultCount === 1 &&
                 'is-single-result players-max-55:[.player-results-card&]:grid players-max-55:[.player-results-card&]:grid-cols-[minmax(10rem,_0.65fr)_minmax(0,_1.35fr)] players-max-55:[.player-results-card&]:items-center players-max-55:[.player-results-card&]:gap-0 players-max-30:[.player-results-card&]:grid-cols-1 players-max-30:[.player-results-card&]:gap-2',
             )}
           >
@@ -206,28 +212,45 @@ export function PlayersPanel() {
             <CardContent>
               <div className="player-results-viewport min-h-16" aria-busy={results.pending}>
                 <div className="player-results-scroll max-h-128 overflow-auto players-max-55:max-h-60">
-                  {results.pending && !results.data && (
-                    <>
-                      <ListSkeletonRows
-                        rows={5}
-                        className="search-results flex flex-col gap-1"
-                        rowClassName="player-result-loading min-h-16"
-                      />
-                    </>
-                  )}
                   <ItemGroup className="search-results flex flex-col gap-1">
+                    {results.pending &&
+                      !results.data &&
+                      Array.from({ length: resultCount || 5 }, (_, index) => (
+                        <Item
+                          key={index}
+                          size="xs"
+                          aria-hidden="true"
+                          insetControls
+                          className="player-result-loading"
+                        >
+                          <ItemContent className="min-w-0">
+                            <div className="flex min-w-0 flex-col gap-1 border border-transparent px-2 py-3">
+                              <div className="flex h-5 items-center">
+                                <Skeleton className="h-3.5 w-24 max-w-full" />
+                              </div>
+                              <div className="flex h-lh items-center text-[0.75rem]">
+                                <Skeleton className="h-2.5 w-32 max-w-full" />
+                              </div>
+                            </div>
+                          </ItemContent>
+                          <ItemActions className="size-(--control-standard) justify-center">
+                            <Skeleton className="size-4" />
+                          </ItemActions>
+                        </Item>
+                      ))}
                     {results.data?.players.length ? (
                       results.data.players.map((player) => (
                         <Item
                           key={player.id}
                           variant={selectedId === player.id ? 'muted' : 'default'}
                           size="xs"
-                          className="search-result gap-1 flex-nowrap px-1 [&_[data-slot='item-content']]:min-w-0"
+                          insetControls
+                          className="search-result [&_[data-slot='item-content']]:min-w-0"
                         >
                           <ItemContent>
                             <Button
                               variant="ghost"
-                              className="player-result-button h-auto min-w-0 w-full justify-start p-2"
+                              className="player-result-button h-auto min-w-0 w-full justify-start px-2 py-3"
                               disabled={results.pending}
                               data-player-select={player.id}
                               aria-pressed={selectedId === player.id}
@@ -244,7 +267,7 @@ export function PlayersPanel() {
                             </Button>
                           </ItemContent>
                           <ItemActions>
-                            <PlayerActions player={{ ...player, teamId: null }} />
+                            <PlayerActions player={player} />
                           </ItemActions>
                         </Item>
                       ))
@@ -266,7 +289,10 @@ export function PlayersPanel() {
         )}
         <div
           ref={reportPanel}
-          className="player-report-panel flex min-w-0 flex-col gap-(--content-gap) [scroll-margin-block:1rem] rounded-lg [&:focus-visible]:outline-2 [&:focus-visible]:outline-solid [&:focus-visible]:outline-ring [&:focus-visible]:outline-offset-[4px]"
+          className={cn(
+            panelShapeClasses,
+            'player-report-panel flex min-w-0 flex-col gap-(--content-gap) [scroll-margin-block:1rem] [&:focus-visible]:outline-2 [&:focus-visible]:outline-solid [&:focus-visible]:outline-ring [&:focus-visible]:outline-offset-[4px]',
+          )}
           hidden={noResults}
           tabIndex={-1}
           role="region"
@@ -290,11 +316,17 @@ export function PlayersPanel() {
           {report.data || (report.pending && selectedId) ? (
             <ReportView
               report={report.data}
+              rating={
+                (results.data ?? results.previewData)?.players.find(
+                  (player) => player.id === selectedId,
+                )?.rating
+              }
               pending={report.pending && !report.data}
               id={selectedId ?? undefined}
               name={
-                results.data?.players.find((player) => player.id === selectedId)?.name ??
-                roster.find((player) => player.id === selectedId)?.name
+                (results.data ?? results.previewData)?.players.find(
+                  (player) => player.id === selectedId,
+                )?.name ?? roster.find((player) => player.id === selectedId)?.name
               }
             />
           ) : (
@@ -329,7 +361,7 @@ export function PlayersPanel() {
                           data-player-select={player.id}
                           onClick={(event) => selectPlayer(player.id, event.currentTarget)}
                         >
-                          <Avatar size="sm" aria-hidden="true">
+                          <Avatar size="sm" square className="self-start" aria-hidden="true">
                             <AvatarFallback>{player.name.slice(0, 1).toUpperCase()}</AvatarFallback>
                           </Avatar>
                           <span className="suggestion-name min-w-0 wrap-anywhere">

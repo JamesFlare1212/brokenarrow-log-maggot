@@ -1,28 +1,28 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Match, Session, TeamId } from '@ba/contracts';
-import { emptyMatch, emptyPlayer, mapId, modeFromScenario, team } from '@ba/shared';
+import {
+  clientGameVersion,
+  emptyMatch,
+  emptyPlayer,
+  emptySession,
+  mapId,
+  modeFromScenario,
+  team,
+} from '@ba/shared';
 export type LogEvent =
   | { type: 'session'; session: Session }
   | { type: 'started' | 'ended' | 'metadata'; match: Match; recovering: boolean }
   | { type: 'reset'; generation: number };
+export function logGameVersion(line: string) {
+  return clientGameVersion(/^(?:Version: |Log: BrokenArrow v\.)(.+)$/.exec(line)?.[1]);
+}
 export class LogParser {
-  private session: Session = {
-    generation: 0,
-    phase: 'idle',
-    localName: '',
-    localPlayerId: null,
-    accountKey: '',
-    loginSeen: false,
-    localDeck: '',
-    lobbyId: '',
-    lobbyPlayers: [],
-    current: null,
-    recovering: false,
-  };
+  private session = emptySession(0);
   private ended: Match[] = [];
   private source = '';
   private lineNumber = 0;
   private loggedAt: number | null = null;
+  private clientVersion?: string;
   private currentRecovered = false;
   private connection = '';
   private connections = new Map<string, string>();
@@ -36,23 +36,12 @@ export class LogParser {
   }
   reset(source = ''): void {
     const generation = this.session.generation + 1;
-    this.session = {
-      generation,
-      phase: 'idle',
-      localName: '',
-      localPlayerId: null,
-      accountKey: '',
-      loginSeen: false,
-      localDeck: '',
-      lobbyId: '',
-      lobbyPlayers: [],
-      current: null,
-      recovering: false,
-    };
+    this.session = emptySession(generation);
     this.ended = [];
     this.source = source;
     this.lineNumber = 0;
     this.loggedAt = null;
+    this.clientVersion = undefined;
     this.currentRecovered = false;
     this.connection = '';
     this.connections.clear();
@@ -72,6 +61,9 @@ export class LogParser {
   recovered(): void {
     this.session.recovering = false;
     this.emit({ type: 'session', session: this.snapshot() });
+  }
+  isRecovering(): boolean {
+    return this.session.recovering;
   }
   isRecoveredMatch(): boolean {
     return this.currentRecovered;
@@ -118,6 +110,7 @@ export class LogParser {
           : randomUUID(),
       match = emptyMatch('local:' + id, this.time(recovering));
     match.sessionId = id;
+    if (this.clientVersion) match.clientVersion = this.clientVersion;
     match.map = map;
     match.mapId = mapId(map);
     match.scenario = scenario;
@@ -159,6 +152,11 @@ export class LogParser {
   }
   private line(line: string, recovering: boolean): void {
     line = line.replace(/^\uFEFF/, '');
+    const version = logGameVersion(line);
+    if (version) {
+      this.clientVersion = version;
+      return;
+    }
     let m: RegExpExecArray | null;
     if ((m = /^\[(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})\.(\d{3})\]$/.exec(line))) {
       const date = new Date(
@@ -199,7 +197,6 @@ export class LogParser {
       (m = /^Log: (?:\[LOBBY\] )?Enter to lobby \(id: (\d+)\)/.exec(line)) ||
       /^Log: (?:\[LOBBY\] )?Exit lobby/.test(line)
     ) {
-      // New games log both tagged and plain exit notifications.
       if (!m && !this.session.current && !this.session.lobbyId && this.session.phase === 'idle')
         return;
       if (this.session.current) this.end(recovering);
@@ -290,7 +287,6 @@ export class LogParser {
         candidates = candidates.filter(
           (match) => this.connections.get(match.sessionId) === endpoint,
         );
-      // Without connection identity, a pending ended match takes priority over a new one.
       const pending = candidates.filter((match) => match !== this.session.current);
       const match =
         pending.length === 1 ? pending[0] : candidates.length === 1 ? candidates[0] : null;

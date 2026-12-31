@@ -2,14 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Bridge, PublicConfig } from '@ba/contracts';
 import { errorMessage } from '@ba/shared';
 
-export type SettingsSaveStatus = 'saved' | 'pending' | 'saving' | 'error';
+type SettingsSaveStatus = 'saved' | 'pending' | 'saving' | 'error';
 type PrepareSettings = (patch: Partial<PublicConfig>) => Promise<void>;
 
-export function useSettingsAutosave(
-  api: Bridge,
-  config: PublicConfig | undefined,
-  beforeSave?: PrepareSettings,
-) {
+export function useSettingsAutosave(api: Bridge, config: PublicConfig | undefined) {
   const [draft, setDraft] = useState(config);
   const [status, setStatus] = useState<SettingsSaveStatus>('saved');
   const [error, setError] = useState<string | null>(null);
@@ -18,15 +14,12 @@ export function useSettingsAutosave(
   const confirmed = useRef(config);
   const observed = useRef(config);
   const versions = useRef<Partial<Record<keyof PublicConfig, number>>>({});
-  // Automatic saves drain pending fields; only explicit flush promotes draft-only fields.
   const pending = useRef<Partial<PublicConfig>>({}),
     staged = useRef<Partial<PublicConfig>>({}),
     overrides = useRef<Partial<PublicConfig>>({});
   const preparations = useRef<Partial<Record<keyof PublicConfig, PrepareSettings | undefined>>>({});
   const running = useRef<Promise<boolean> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const prepareSave = useRef(beforeSave);
-  prepareSave.current = beforeSave;
   if (config && !latest.current) {
     latest.current = confirmed.current = observed.current = config;
   }
@@ -62,13 +55,11 @@ export function useSettingsAutosave(
         setStatus('saving');
         setError(null);
         try {
-          if (prepareSave.current) await prepareSave.current(patch);
           for (const run of new Set(Object.values(prepare))) if (run) await run(patch);
           const sentVersions = { ...versions.current };
           const result = await api.invoke('config.update', patch);
           const acknowledged = { ...confirmed.current } as PublicConfig;
           for (const key of keys) {
-            // Replies acknowledge patched fields; newer observed fields retain their authority.
             if (versions.current[key] === sentVersions[key])
               Object.assign(acknowledged, { [key]: result[key] });
             if (
@@ -141,6 +132,20 @@ export function useSettingsAutosave(
     (patch: Partial<PublicConfig>, prepare?: PrepareSettings) => edit(patch, prepare, true),
     [edit],
   );
+  const cancelStaged = useCallback((key: keyof PublicConfig) => {
+    if (!(key in staged.current)) return;
+    delete staged.current[key];
+    delete preparations.current[key];
+    delete overrides.current[key];
+    latest.current = { ...confirmed.current!, ...overrides.current };
+    setDraft(latest.current);
+    if (
+      !running.current &&
+      !Object.keys(pending.current).length &&
+      !Object.keys(staged.current).length
+    )
+      setStatus('saved');
+  }, []);
   const prepareField = useCallback((key: keyof PublicConfig, prepare: PrepareSettings) => {
     if (key in pending.current || key in staged.current) preparations.current[key] = prepare;
   }, []);
@@ -178,5 +183,16 @@ export function useSettingsAutosave(
     },
     [],
   );
-  return { draft, status, error, savingFields, stage, prepareField, change, flush, discard };
+  return {
+    draft,
+    status,
+    error,
+    savingFields,
+    stage,
+    cancelStaged,
+    prepareField,
+    change,
+    flush,
+    discard,
+  };
 }

@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { recordingsRetired } from './recording-lifecycle';
+import { watchResizeErrors } from './resize-errors';
 import type { PlayerReport } from '../../packages/contracts/src/index';
 import { translate } from '../../apps/web/src/hooks/useI18n';
 
@@ -46,6 +48,7 @@ for (const [width, lang] of [
   [390, 'en'],
 ] as const) {
   test(`card layouts retain 16px gaps at ${width}px in ${lang}`, async ({ page }, testInfo) => {
+    const resizeErrors = await watchResizeErrors(page);
     await page.setViewportSize({ width, height: 900 });
     await page.route('**/__fixtures/rpc', async (route) => {
       const { method } = route.request().postDataJSON();
@@ -104,6 +107,10 @@ for (const [width, lang] of [
       ['settings/recording', ['.recording-settings']],
     ] as const) {
       await page.goto('/#' + route);
+      if (recordingsRetired && (route === 'replays' || route === 'settings/recording')) {
+        await expect(page.getByRole('note')).toBeVisible();
+        continue;
+      }
       await expectCardGaps(page, [...selectors]);
       if (route === 'current') {
         const gaps = await page.locator('.dashboard').evaluate((dashboard) => {
@@ -123,6 +130,21 @@ for (const [width, lang] of [
           ];
         });
         for (const gap of gaps) expect(gap).toBeCloseTo(16, 1);
+        const left = (await page.locator('.recent-card').boundingBox())!;
+        const right = (await page.locator('.quick-tools').boundingBox())!;
+        const shortcuts = await page
+          .locator('.quick-tools nav button')
+          .evaluateAll((buttons) =>
+            buttons.map((button) => button.getBoundingClientRect().toJSON()),
+          );
+        if (width === 1440) {
+          expect(right.y).toBeCloseTo(left.y, 1);
+          expect(right.height).toBeCloseTo(left.height, 1);
+          expect(shortcuts[2].top).toBeGreaterThan(shortcuts[0].bottom);
+        } else if (width === 390) {
+          expect(right.y).toBeGreaterThan(left.y + left.height);
+          expect(shortcuts[2].top).toBeCloseTo(shortcuts[0].top, 1);
+        }
         await page.screenshot({ path: testInfo.outputPath('dashboard.png') });
       }
     }
@@ -142,10 +164,14 @@ for (const [width, lang] of [
       '.profile-analysis-grid',
       '.map-performance-grid',
     ]);
-    // Small-card density is independent of the surrounding layout gap.
+    await expect(page.locator('.report[data-slot=card]')).not.toHaveCSS('backdrop-filter', 'none');
+    await expect(page.locator('.report .map-performance-card').first()).toHaveCSS(
+      'backdrop-filter',
+      'none',
+    );
     await expect(page.locator('.stats > [data-slot=card]').first()).toHaveCSS(
       'padding-top',
-      '12px',
+      '16px',
     );
 
     await page.getByRole('button', { name: label('investigate'), exact: true }).click();
@@ -160,5 +186,6 @@ for (const [width, lang] of [
     await page.screenshot({ path: testInfo.outputPath('profile.png') });
     await page.getByRole('button', { name: label('close'), exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(resizeErrors).toEqual([]);
   });
 }

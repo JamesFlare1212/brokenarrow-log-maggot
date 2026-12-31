@@ -4,6 +4,12 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { extname } from 'node:path';
+function rangeNotSatisfiable(size: number): Response {
+  return new Response(null, {
+    status: 416,
+    headers: { 'Content-Range': `bytes */${size}` },
+  });
+}
 export class ReplayProtocol {
   private tokens = new Map<string, { path: string; expires: number }>();
   register(): void {
@@ -19,19 +25,11 @@ export class ReplayProtocol {
           partial = false;
         if (range) {
           const match = /^bytes=(\d*)-(\d*)$/.exec(range);
-          if (!match || (!match[1] && !match[2]))
-            return new Response(null, {
-              status: 416,
-              headers: { 'Content-Range': `bytes */${info.size}` },
-            });
+          if (!match || (!match[1] && !match[2])) return rangeNotSatisfiable(info.size);
           if (!match[1]) start = Math.max(0, info.size - Number(match[2]));
           else start = Number(match[1]);
           if (match[1] && match[2]) end = Math.min(end, Number(match[2]));
-          if (start > end || start >= info.size)
-            return new Response(null, {
-              status: 416,
-              headers: { 'Content-Range': `bytes */${info.size}` },
-            });
+          if (start > end || start >= info.size) return rangeNotSatisfiable(info.size);
           partial = true;
         }
         const headers: Record<string, string> = {

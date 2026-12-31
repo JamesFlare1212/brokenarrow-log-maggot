@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
+import { setFixtureConfig } from './fixture-config';
 
 const fixturePath = fileURLToPath(new URL('./table-fixture.tsx', import.meta.url)).replaceAll(
   '\\',
@@ -28,33 +29,29 @@ for (const scale of [1, 1.5]) {
         playwright,
         baseURL,
       }) => {
-        // Native scaling also exercises Chromium's border snapping, unlike DPR emulation.
         const browser = await playwright.chromium.launch({
           channel: process.env.BA_BROWSER_CHANNEL || undefined,
           args: [`--force-device-scale-factor=${scale}`],
         });
         const page = await browser.newPage({ viewport: null, baseURL });
         try {
-          await page.route('**/__fixtures/rpc', async (route) => {
-            if (route.request().postDataJSON().method !== 'app.bootstrap') return route.continue();
-            const response = await route.fetch();
-            const body = await response.json();
-            Object.assign(body.value.config, {
-              themeMode: mode,
-              glassOpacity: 50,
-              analyticsEnabled: false,
-              analyticsChoiceSaved: true,
-            });
-            await route.fulfill({ response, json: body });
+          await setFixtureConfig(page, {
+            themeMode: mode,
+            glassOpacity: 50,
+            analyticsEnabled: false,
+            analyticsChoiceSaved: true,
           });
           await page.goto('/');
           await expect(page.locator('[data-ready=true]')).toBeVisible();
           await expect(page.locator('html')).toHaveAttribute('data-mode', mode);
           await page.evaluate(
-            async (url) => (await import(/* @vite-ignore */ url)).mountTableFixture(),
+            async (url) => (await import(url)).mountTableFixture(),
             `/@fs/${fixturePath}`,
           );
           const viewport = page.getByRole('region', { name: 'Transparent records' });
+          const tableFrame = viewport.locator('[data-slot="table-container"]');
+          await expect(tableFrame).toHaveCSS('border-radius', '36px');
+          await expect(tableFrame).toHaveCSS('corner-shape', 'superellipse(2)');
           const table = viewport.getByRole('table');
           const identity = table.locator('tbody tr').first().locator('td').first();
           const header = table.getByRole('columnheader', { name: 'Match ID' });
@@ -63,7 +60,9 @@ for (const scale of [1, 1.5]) {
           const identityBefore = await pixels(identity);
           const headerBefore = await pixels(header);
           const identityLeft = (await identity.boundingBox())!.x;
-          await viewport.evaluate((node) => (node.scrollLeft = 220));
+          expect(
+            await viewport.evaluate((node) => ((node.scrollLeft = 220), node.scrollLeft)),
+          ).toBe(220);
           await expect
             .poll(async () => (await identity.boundingBox())!.x)
             .toBeCloseTo(identityLeft);

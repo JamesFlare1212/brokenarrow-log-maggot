@@ -2,224 +2,102 @@
 
 <img src="apps/web/public/logo.png" width="80" height="80" alt="BARadar logo" />
 
-本地 Broken Arrow 对局助手，使用 React + Vite + Electron + Node.js + TypeScript + SQLite，以及 pnpm。
-
-[UI design system](design-system/broken-arrow/MASTER.md) · [UI audit](docs/ui-audit.md) · [UI/UX review](docs/ui-ux-review.md) · [Architecture](docs/architecture.md) · [Migration](docs/migration.md) · [Audit resolutions](docs/audit-resolution.md)
-
-[游戏日志目录检测：实现与调研依据](docs/log-directory-detection.md)
+BARadar 是本地 Broken Arrow 对局助手。它从 GameLogs 增量读取房间、队伍、地图、账号、卡组和对局记录，在 Windows 桌面显示，无需把日志上传到服务器。
 
 ## 功能
 
-- GameLogs 增量监听：房间、队伍、地图、账号、卡组、晚到的对局 ID 和真实时长。
-- 总览保留房间与对局工具，侧栏「蛐雷达」提供独立入口；封禁列表在「封禁追踪」页面查看。
-- 玩家搜索、粗查报告、最近对局、12 场 MVP 蛆指数、调查羁绊和改名历史。
-- 对局档案、完整评分、手动收录、刷新、删除和多个录像视角。
-- 卡组备份 / 部署、实时开局自动覆盖唯一的“上一局卡组包”、换号提醒。
-- Local recording: 720–2160p, 30–120 fps, quality score 1–51 (default 20; lower means higher quality), system audio and optional default microphone mixing, previews, playback, and directory migration.
-- Optional ban alerts.
-- System, light and dark appearance modes, six palette pairs, separate light/dark palettes, and Chinese/English interfaces.
-- Cards, tooltips, menus, dialogs, and notifications share the theme's glass material and opacity preference.
-- 独立设置页面、自动保存、返回原页面，以及可折叠并记住状态的侧栏。
-- Desktop sidebars resize from 200–400px and remember their width across restarts. Drag the edge, double-click to reset, or use the width control in Appearance settings.
+- **对局**　查看当前房间、上一局和按账号筛选的历史档案。可在战报中查看双方对照、个人复盘、交战关系和称号，或切换到同局的多个录像视角。没有比赛 ID 的旧对局仍可查看日志中的阵容、时长、点数和卡组。
+- **官方回放**　时间线展示战局走势、单位存续、投入与战果、击杀结算和战损热力图。逐次交战需要官方回放。缺少坐标时按玩家和时段展示战损。
+- **玩家**　按昵称搜索，或用游戏、Steam、market ID 查询官方资料。支持粗查、近期对局、调查羁绊、改名历史、全服统计和封禁追踪。蛆指数要求最近 12 场有效五人队排位，缺少本人、完整 MVP 或足够样本时不评分。BATrace 历史数据可能延迟数天，社区标记不会触发封禁提醒。
+- **卡组**　备份与部署卡组，开局时自动覆盖唯一的「上一局卡组包」，换号时提醒。
+- **外观**　支持中英文、跟随系统或单独设置明暗配色。偏好自动保存。侧栏可折叠、拖动调宽或双击复位。
 
-BATrace 是历史数据，可能延迟数天。蛆指数需要最近 12 场有效五人队排位；缺本人、完整 MVP 或足够样本时不生成替代分数。
+**本地录像将在 4.10.0 退役。** 4.6–4.9 系列默认关闭录制，可录制所选显示器、系统声音和默认麦克风，支持 720–2160p、30–120 fps。自动选屏以开录时鼠标所在屏幕为准，质量分数越低画质越高。新录像保存为 MP4，请等保存完成再迁移目录。从 4.10.0 起停止录制和应用内播放，已有 MP4、WebM 会保留在原目录，可从「设置 → 本地录像文件」打开。官方回放时间线不受影响。
 
 ## Screenshots
 
-Captured from the running application in browser development mode (`pnpm dev:web`), using the repository's [real-data fixtures](tests/fixtures/real/README.md). Player names, match results and statistics come from recorded data.
-
-The [UI design system](design-system/broken-arrow/MASTER.md) defines current
-surface and interaction requirements; the [UI audit](docs/ui-audit.md) records
-the latest compliance review.
+以下截图来自浏览器开发版，展示当时的界面和[仓库样本](tests/fixtures/real/README.md)。
 
 ### Overview
-
-Saved-match metrics, recording shortcuts, and the idle room state in dark mode.
 
 ![Overview showing recorded match metrics and waiting for game logs](docs/screenshots/overview.png)
 
 ### Match archive
 
-Local match history with results, maps, ELO changes and account filters.
-
 ![Match archive showing real match results and ELO changes](docs/screenshots/match-archive.png)
+
+### Replay timeline
+
+![官方回放中的关键转折、在场价值曲线和击毁记录](docs/screenshots/timeline.png)
 
 ### Player analysis
 
-Recorded player statistics and adaptive unit previews, with access to all units, categories, and recent matches.
-
-![Player analysis showing JamesFlare's statistics and recent matches](docs/screenshots/player-analysis.png)
+![Player analysis showing recorded player statistics and recent matches](docs/screenshots/player-analysis.png)
 
 ### Appearance settings
-
-Theme modes and all six palette pairs, shown with the light Cyan palette selected.
 
 ![Appearance settings showing theme modes and six palette pairs in light mode](docs/screenshots/appearance-settings.png)
 
 ## 开发
 
-安装 Node.js 24 LTS 与 pnpm 10.34.6（最低 Node.js 22.16）：
+使用 Node.js 24 LTS（最低 24.15.0）和 [`package.json`](package.json) 指定的 pnpm。`pnpm install` 会安装对应版本的 Electron。
 
-```sh
-pnpm install
-pnpm dev
-```
+- `pnpm dev` 启动 Vite 和 Electron，通过沙盒预加载脚本和类型化 IPC 访问本地服务。
+- `pnpm dev:web` 启动[浏览器开发版](http://127.0.0.1:5174/)。原生目录选择、真实录制和安装更新需要桌面版。
 
-Electron 44 的运行时由 postinstall 显式安装。开发启动器先构建，再启动 Vite 和 Electron。
+两种开发模式都使用独立可写副本。开发版与离线冒烟只回放已录制的请求，缺失时不访问公网。粗查可回退到已保存的摘要，仍缺失时标明未缓存。设置 `BA_HTTP_TRACE=1` 可查看请求命中情况。样本来源、隔离边界和 `data:import`、`data:capture` 用法见[真实数据说明](tests/fixtures/real/README.md)。
 
-The [Electron installation wrapper](scripts/install-electron.mjs) retries failed
-downloads up to three attempts, waiting 5 and 15 seconds between attempts. It
-keeps Electron's installed-runtime detection and checksum verification and fails
-installation if all attempts fail. Both CI workflows restore the download archive
-cache before installation and save it immediately after a successful install,
-so later test failures do not discard a usable runtime cache. See
-[CI installation details](docs/project-configuration.md#ci-electron-installation).
+用 [Kaliningrad #10285126](http://127.0.0.1:5174/#archive/match/10285126/timeline) 查看完整时间线。可对比 [Baltiisk #10006426](http://127.0.0.1:5174/#archive/match/10006426/timeline) 的战损位置和 [Oil refinery #10006836](http://127.0.0.1:5174/#archive/match/10006836/timeline) 的无坐标视图。关闭「隐藏未知结果」可查看只有日志的对局。额外两场公开回放的开发账号映射见[离线 API 样本](tests/fixtures/game-api/README.md)。
 
-仅在浏览器中开发前端时运行：
+`Ctrl + Shift + .` 切换开发工具。用「仓库样本 → 实战复演」在临时空档案中重放日志和战报重试，退出即丢弃该次改动。「等待战报」只预览结算延迟，关闭、重置场景或等待 10 分钟即可恢复。清空工作缓存不会删除录制库。
 
-```sh
-pnpm dev:web
-```
+Web 组件使用 shadcn/ui 的 `ui-sdk-nova`（`@ui-sdk/react`）。在 `apps/web` 下运行 `pnpm exec shadcn add <组件名>`，遵循 [Tailwind 样式规范](docs/tailwind.md)和[连续圆角规范](docs/continuous-corners.md)。更新组件时保留项目已有的外观与交互。
 
-Open the terminal's `http://127.0.0.1:5174/` URL for Vite hot updates without
-Electron. A development-only local interface loads `tests/fixtures/real` into an
-isolated `.test-data/web-dev/` copy on each launch. Queries use recorded offline
-responses and report missing data as errors. Settings and data changes affect only
-that copy; native directory selection, recording, and update installation are
-unavailable in the browser.
+| 命令                     | 用途                                            |
+| ------------------------ | ----------------------------------------------- |
+| `pnpm data:capture:game` | 联网补采缺失的官方和 BATrace API 响应           |
+| `pnpm format:check`      | 检查格式                                        |
+| `pnpm lint`              | 检查连续圆角、组件样式和文档链接                |
+| `pnpm test:corners`      | 在 Chromium 实测四角一致性和嵌套间距            |
+| `pnpm check`             | 单位数据、类型、界面规范、Vitest 和三个生产构建 |
+| `pnpm test:ui`           | 在 Chromium 操作真实界面                        |
+| `pnpm smoke`             | 验证真实 Electron、原生桥和窗口                 |
+| `pnpm smoke:real`        | 在 Electron 中重放离线档案与时间线              |
+| `pnpm smoke:recording`   | 用合成画面、音频验证编码和播放                  |
+| `pnpm pack:desktop`      | 生成 Windows 解包目录                           |
+| `pnpm dist`              | 生成 NSIS 安装包与便携版                        |
 
-Both validation and Windows release CI run `pnpm format:check` and `pnpm check`.
-The shared `pnpm check` entry point covers type checking, UI design checks,
-regression tests, and all three production builds. Both workflows also install
-Playwright Chromium and run `pnpm test:ui`; failed browser tests upload screenshots
-and retained Playwright traces from `.test-data/playwright/`. Open a downloaded
-trace with `pnpm exec playwright show-trace <path-to-trace.zip>`. Desktop smoke tests remain separate:
-validation CI tests the built application, while release CI tests the packaged
-application, each in normal and real-data modes.
+首次运行浏览器测试前执行 `pnpm exec playwright install chromium`，或设置 `BA_BROWSER_CHANNEL=chrome` 使用本机 Chrome。`BA_BROWSER_TEST_PORT` 指定独立测试端口。失败时查看 `.test-data/playwright/` 下的截图，或用 `pnpm exec playwright show-trace <path-to-trace.zip>` 打开追踪文件。
 
-The shared jsdom test setup gives Recharts responsive containers a fixed 640×200
-viewport because jsdom does not calculate layout. Other elements keep their default
-measurements. Chart regressions verify that the SVG renders at the measured size;
-this fixture does not validate browser layout or suppress console warnings.
-Vitest uses at most four workers to limit disk contention between captured-data
-suites on machines with many CPU cores; test timeouts remain unchanged.
+普通和真实数据冒烟只清理本次创建的临时目录，传 `--keep` 可保留它。录制冒烟使用合成信号，不采集桌面或麦克风。确认 Windows runner 支持 Electron 软件 AV1 编码和 MP4 播放后，可设仓库 Actions 变量 `BA_RECORDING_SMOKE=1`，将录制验收纳入打包条件。
 
-Browser interaction regressions use Playwright and an isolated fixture service:
+## 持续集成
 
-```sh
-pnpm exec playwright install chromium
-pnpm test:ui
-```
+[完整验证](.github/workflows/check.yml)在 Windows 上并行执行应用检查和四组独立的浏览器测试。`pnpm test:ui --project=组名` 可单独运行 `corners`、`visual`、`replay` 或 `interaction`。新增测试默认归入交互组，圆角组禁用重试。分组清单合并后必须与未分组的完整清单逐项一致，每项只属于一组。
 
-The runner starts `pnpm dev:web` when needed and can reuse an existing fixture
-server locally. Set `BA_BROWSER_CHANNEL=chrome` to use an installed Chrome instead
-of Playwright's Chromium. Tests override bootstrap preferences per page and do not
-save theme changes. The submenu suite verifies painted pointer access, selection,
-keyboard navigation, Escape, and focus return in both themes at 40%/100% opacity.
-
-Palette hover regressions use Playwright's paused browser clock to advance the
-tooltip delay while capturing real Chromium viewport frames. Preview content and the lower row
-plus its preceding gap are compared from the same frame. Ordinary entry, rapid
-re-entry, and direct movement within and between cards run in both themes at
-40%, 50%, and 100% glass opacity, at device scale factors 1 and 1.5. The tests
-record browser-time offsets and real PNG capture durations, and assert stable scroll and stationary hints,
-without saving appearance preferences.
-
-Palette sampling verifies that every frame belongs to the same pointer entry and
-that the final captured hint matches the active swatch. Ordinary entry is checked
-at 0/80/200/380ms before the 400ms tooltip delay and at 520/720ms after it. Host
-scheduling, screenshot capture, and tracing cannot consume this controlled delay.
-PNG capture latency remains diagnostic. Pixel, geometry, and tooltip-state
-assertions still apply to every sample.
-
-Keyboard-tooltip checks scroll the information button into view and drain queued
-scroll frames before focusing it: Radix intentionally dismisses a tooltip when an
-ancestor scrolls. Short-window cases also verify that Escape dismisses the hint
-without closing the profile dialog. Rapid palette re-entry measures card geometry
-before leaving the swatch and advances browser time by 1ms before re-entering,
-verifying the 300ms skip-delay window independently of host latency. These checks
-use no test retries or extended wall-clock waits.
-
-| 命令                | 用途                                                                      |
-| ------------------- | ------------------------------------------------------------------------- |
-| `pnpm dev`          | 使用仓库内真实样本启动离线桌面开发；每次创建隔离数据库                    |
-| `pnpm dev:web`      | 浏览器前端开发，加载同一批真实测试样本，支持热更新，默认端口 5174         |
-| `pnpm data:import`  | 从本机应用数据库和 GameLogs 更新真实回归样本                              |
-| `pnpm data:capture` | Capture missing BATrace fixture responses and retain existing data        |
-| `pnpm test`         | 全部回归测试，默认包含仓库内的真实日志、档案和缓存数据                    |
-| `pnpm test:ui`      | Run browser interaction regressions against the real shared UI components |
-| `pnpm smoke:real`   | 构建并在真实 Electron 中核对全部真实档案                                  |
-| `pnpm check`        | Type checking, UI design checks, regression tests, and three app builds   |
-| `pnpm smoke`        | Run Electron with isolated data, without network access or recording      |
-| `pnpm format:check` | 格式检查                                                                  |
-| `pnpm pack:desktop` | Windows 解包目录                                                          |
-| `pnpm dist`         | NSIS 安装包与便携版                                                       |
-
-生产前端通过 sandboxed preload 的类型化 IPC 访问服务。`pnpm dev` 同时启动 Vite 和 Electron，通过原生服务加载真实样本的隔离副本；其 5173 端口在普通浏览器中访问 `/` 会提示使用桌面应用。`pnpm dev:web` 在 5174 端口为浏览器提供真实测试样本接口，不访问本机应用数据库。
-
-The repository includes 496 real matches extracted from 272 local logs, 13 API
-match archives, 600 players, and 28 cached responses, compressed to approximately
-311 KiB. The separate BATrace archive supplies recorded endpoints for fixture
-players and match IDs. `pnpm data:import --logs-only` updates the logs while keeping
-the original database snapshot; `pnpm data:capture` fills missing endpoints and
-preserves unchanged response shards. Each `pnpm dev` launch creates a writable
-`.test-data/real-dev/` copy that
-preserves recorded names, IDs, and ratings. Development runs offline with recording
-disabled by default; log, deck, and recording paths point to the isolated copy.
-Real-data regression coverage runs in `pnpm test` / `pnpm check`; CI also runs the
-real-data desktop smoke test. See the [fixture documentation](tests/fixtures/real/README.md)
-for provenance checks, extraction scope, and reimport instructions.
-
-Older matches without an online match ID can still open local log details. Saved
-players, duration, total points, and decks are shown where available; unrecorded
-values are labeled clearly. BATrace refresh and links require an online match ID.
+发布标签只复用本仓库 `main` 推送中同一提交的成功报告。报告缺失、过期或来源不明时重新验证。发布包始终从标签源码构建，更新文件和打包后的应用另行校验。
 
 ## 应用更新与发布
 
-Windows 正式版启动 15 秒后检查 GitHub Releases，此后每 4 分钟检查。设置和“关于”页面均有更新入口；下载和重启安装由用户主动操作，普通退出不会自动安装。安装前关闭后台任务、保存录像并关闭 SQLite；对局或录制进行中不能重启安装。更新失败可重试或打开下载页面，上次安装未生效会显示提示。
+Windows 正式版自动检查 GitHub Releases，安装需用户确认。安装版支持应用内下载和校验，对局或录制中无法重启安装。便携版需退出后手动替换 EXE。开发与离线冒烟不检查更新，正式版可用 `BA_DISABLE_AUTO_UPDATE=1` 关闭检查。
 
-NSIS 安装版支持应用内下载、校验、差分下载和重启安装。便携版仅检查并提示新版本，需退出后手动替换 EXE。桌面开发、浏览器开发、冒烟运行不检查更新；`BA_DISABLE_AUTO_UPDATE=1` 可关闭正式版更新。
-
-发布稳定版时，将根 `package.json` 版本更新为 `X.Y.Z`，提交后推送一致的 `vX.Y.Z` 标签。CI 校验标签、测试、打包，并将安装版、便携版、`latest.yml` 和 `.blockmap` 发布至 GitHub Releases。不要只上传 EXE；更新清单必须指向 `BrokenArrow-Setup-…exe`。`node scripts/verify-update-artifacts.mjs` 可校验产物及安装包 SHA-512。手动运行工作流只生成构建产物，不发布 Release。
-
-尚未包含更新器的旧版本需要手动安装一次新版。首次正式发布后，还应在隔离的 Windows 用户环境中从较旧的安装版升级到更高版本，验证真实下载、NSIS 安装和重启；本地冒烟不会替换已安装的应用。
+[发布工作流](.github/workflows/build.yml)只在推送与根 `package.json` 版本一致的 `vX.Y.Z` 标签时发布稳定版，手动运行只生成产物。安装包、便携版、`latest.yml` 和 `.blockmap` 必须配套。验证真实升级需在隔离的 Windows 用户环境中从旧安装版升级。
 
 ## 请求与数据
 
-Independent BATrace requests run concurrently without a fixed request interval. Room player queries return each player's result as soon as it is ready. Requests for the same cache key and refresh mode share one in-flight request. Failed requests retain retry backoff and honor `Retry-After`. Cache hits do not send requests; manual refresh bypasses the cache.
-
-Service defaults live in [`app.config.json`](app.config.json), including a random `0–300ms` offset before each network attempt, request timeouts and retries, cache freshness and capacity, background intervals, and room query limits. See [project configuration](docs/project-configuration.md) for units and rebuild requirements.
-
-Temporary workaround: the desktop app disables Chromium QUIC/HTTP/3 to avoid observed BATrace stalls. See [scope and removal criteria](docs/architecture.md#temporary-quic-workaround).
-
-Data remains in SQLite under the original `broken-arrow-log-assistant` user
-directory. Legacy JSON is backed up and imported transactionally without changing
-the originals. New recordings use local MP4 files; existing WebM recordings remain
-playable through the controlled Range protocol.
-
-Recording is disabled by default and captures the entire selected display.
-Available encoders are tested in AV1 → HEVC → H.264 order. Video uses a quality
-score instead of fixed bitrate: default 20, with lower values requesting higher
-quality. See [recording codecs and quality](docs/recording.md) for the official
-parameter references and validation instructions.
+- 战报、数值 ID 查询、近期对局和全服统计优先使用官方接口。BATrace 补充分析、昵称搜索、目录、标记和封禁。服务默认值见 [`app.config.json`](app.config.json)，请求合并、缓存、补给推算与缺失数据的处理见 [API 说明](docs/API.md)。
+- 官方回放下载失效时，应用只读检查 `%USERPROFILE%\AppData\LocalLow\SteelBalalaikaStudio\BrokenArrow\Downloads\Replays`。支持 `fight_<局号>.replay.zip` 和 `ru_fight_<局号>.replay.zip` 等地区前缀，可在战损页「重新读取」。回放按需解析，只缓存分析所需的字段。
+- 在「交战关系 → 后勤分工」中，斜纹线表示自用，双色线表示净缴获。隐藏自用量不影响队友收支。没有可用回放时保留战报收支，缺失值与零分开处理。
+- 资料保存在 `broken-arrow-log-assistant` 用户目录的 SQLite 中。旧 JSON 先备份，再以事务导入，原文件保持不变。
 
 ## Optional anonymous analytics
 
-Packaged online desktop builds can send optional usage and diagnostic events to
-Aptabase after consent. Analytics uses temporary sessions without account hashes,
-installation identifiers, or persistent user tags. Events queue only in memory;
-turning statistics off cancels requests and clears pending events. Resource and
-long-task samples require foreground activity. Development, browser fixtures,
-offline mode, and smoke tests do not send events; `BA_DISABLE_ANALYTICS=1` also
-disables collection in packaged builds.
-
-See [anonymous analytics](docs/analytics.md) for event definitions and approximate counting
-semantics. Analytics requires no CI upload credentials.
+Packaged online desktop builds send usage and diagnostic events to Aptabase only with consent. Page visits, visible subsections and RPC completions are counted separately. Subsections and replay availability use fixed categories only. No match, player, map or unit identifiers are included. Sessions are temporary and use no account hashes, installation IDs or persistent user tags. Disabling analytics cancels requests and clears the in-memory queue. Resource and long-task sampling requires foreground activity. Development, browser fixtures, offline mode and smoke tests do not send events. `BA_DISABLE_ANALYTICS=1` disables collection in packaged builds.
 
 ## English
 
-A local Broken Arrow assistant: match analysis, player history, deck backups, recordings, three appearance modes, six palette pairs and Chinese/English interfaces. Run `pnpm install` and `pnpm dev`; validate with `pnpm check`. Existing JSON is backed up and imported transactionally into SQLite without changing the original files. Recordings remain local and use range-based playback. BATrace data can be delayed.
+BARadar is a Windows assistant for Broken Arrow match analysis, player history and deck backups. The interface supports Chinese and English. Local recording retires in **4.10.0**. Saved videos remain in their original folder and game replay timelines are unaffected. Run `pnpm install` and `pnpm dev` for offline desktop development. Run `pnpm check` to test and build.
 
 ## 致谢与参考
 
-作者 Zola；数据由 [BATrace](https://dash.batrace.top/) 提供。应用职责划分参考 [T3 Code apps](https://github.com/pingdotgg/t3code/tree/main/apps)，未复制其业务代码。旧入口保留在 Git 历史中。
+作者 Zola。游戏数据来自 Broken Arrow 官方服务与 [BATrace](https://dash.batrace.top/)，地图尺寸及目标点参考 [BAX](https://github.com/JohnJinHM/BAX)。第三方代码的来源和许可见 [Third-party notices](THIRD_PARTY_NOTICES.txt)。

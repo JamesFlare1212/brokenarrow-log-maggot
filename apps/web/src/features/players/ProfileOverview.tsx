@@ -1,6 +1,7 @@
 import type { PlayerProfile, PlayerReport } from '@ba/contracts';
 import { formatMetric } from '@ba/shared';
 import { Stats } from '../../components/ui';
+import { OfficialStats } from './GameStatistics';
 import { PlayerPreferences } from './PlayerPreferences';
 import { RatingTrendChart } from './RatingTrendChart';
 import { useI18n } from '../../hooks/useI18n';
@@ -9,12 +10,14 @@ export function ProfileOverview({
   id,
   profile,
   report,
+  previewReport,
   profilePending,
   reportPending,
 }: {
   id: string;
   profile: PlayerProfile | null;
   report: PlayerReport | null;
+  previewReport?: PlayerReport | null;
   profilePending: boolean;
   reportPending: boolean;
 }) {
@@ -48,6 +51,11 @@ export function ProfileOverview({
             pending: reportPending,
           },
         ]}
+      />
+      <OfficialStats
+        report={report ?? previewReport ?? null}
+        preview={!report && !!previewReport}
+        pending={reportPending && !report && !previewReport}
       />
       <RatingTrendChart report={report} pending={reportPending} />
       <PlayerPreferences id={id} profile={profile} report={report} pending={preferencesPending} />

@@ -1,4 +1,3 @@
-// Adapted from ba-dragon; see THIRD_PARTY_NOTICES.txt for the MIT license.
 import type { MatchTitle } from '@ba/contracts';
 import { number } from '../values';
 import model from './model.json';
@@ -6,9 +5,7 @@ import type { RawTitleMatch as MatchInfo, RawTitlePlayer as PlayerData, UnitMap 
 const num = (value: unknown): number => number(value) ?? 0;
 const MODEL = model as typeof model & { units: UnitMap };
 
-export type TitleKind = 'good' | 'bad' | 'neutral';
-
-export const TITLES: Record<MatchTitle['id'], TitleKind> = {
+export const TITLES: Record<MatchTitle['id'], MatchTitle['kind']> = {
   carry: 'good',
   blame: 'bad',
   deserter: 'bad',
@@ -39,7 +36,7 @@ export const TITLES: Record<MatchTitle['id'], TitleKind> = {
   crash: 'bad',
 };
 
-export interface TitleMetrics {
+interface TitleMetrics {
   id: string;
   name: string;
   team: number;
@@ -92,7 +89,6 @@ interface Spec {
 
   pool?: 'all';
   target: number;
-  min?: number;
   params: (m: TitleMetrics) => Record<string, string | number | boolean>;
 }
 
@@ -136,7 +132,6 @@ export const SPECS: Spec[] = [
     key: (m) => m.dShare,
     dir: 1,
     target: 0.15,
-    min: 0.15,
     params: (m) => ({ p: pct(m.dShare) }),
   },
   {
@@ -153,7 +148,6 @@ export const SPECS: Spec[] = [
     dir: 1,
     filter: (m) => m.kd >= 0.75 && m.kd <= 1.33,
     target: 0.12,
-    min: 0.1,
     params: (m) => ({ k: m.kills, d: m.deaths, kd: r2(m.kd) }),
   },
   {
@@ -162,7 +156,6 @@ export const SPECS: Spec[] = [
     dir: 1,
     filter: (m) => m.kd < 0.5,
     target: 0.12,
-    min: 0.1,
     params: (m) => ({ p: pct(m.lShare), kd: r2(m.kd) }),
   },
   {
@@ -171,7 +164,6 @@ export const SPECS: Spec[] = [
     dir: 1,
     filter: (m) => m.dTeamRatio < 0.8,
     target: 0.1,
-    min: 0.1,
     params: (m) => ({ p: pct(m.dmgShare), x: r2(m.dTeamRatio) }),
   },
   {
@@ -205,7 +197,6 @@ export const SPECS: Spec[] = [
     dir: 1,
     filter: (m) => m.O >= 3,
     target: 0.12,
-    min: 0.3,
     params: (m) => ({ n: m.O, p: pct(m.oTeamShare) }),
   },
   {
@@ -213,7 +204,6 @@ export const SPECS: Spec[] = [
     key: (m) => m.buildings + m.D / 1e7,
     dir: 1,
     target: 0.08,
-    min: 3,
     params: (m) => ({ n: m.buildings }),
   },
   {
@@ -222,7 +212,6 @@ export const SPECS: Spec[] = [
     dir: 1,
     pool: 'all',
     target: 0.1,
-    min: 100,
     params: (m) => ({ n: Math.round(m.convoy) }),
   },
   {
@@ -230,7 +219,6 @@ export const SPECS: Spec[] = [
     key: (m) => m.bandit,
     dir: 1,
     target: 0.1,
-    min: 100,
     params: (m) => ({ n: Math.round(m.bandit) }),
   },
   {
@@ -238,7 +226,6 @@ export const SPECS: Spec[] = [
     key: (m) => m.canteen,
     dir: 1,
     target: 0.1,
-    min: 500,
     params: (m) => ({ n: Math.round(m.canteen) }),
   },
   {
@@ -246,7 +233,6 @@ export const SPECS: Spec[] = [
     key: (m) => m.freeloader,
     dir: 1,
     target: 0.1,
-    min: 500,
     params: (m) => ({ n: Math.round(m.freeloader) }),
   },
   {
@@ -254,7 +240,6 @@ export const SPECS: Spec[] = [
     key: (m) => m.airdrop,
     dir: 1,
     target: 0.08,
-    min: 500,
     params: (m) => ({ n: Math.round(m.airdrop) }),
   },
   {
@@ -262,7 +247,6 @@ export const SPECS: Spec[] = [
     key: (m) => m.refundRatio,
     dir: 1,
     target: 0.08,
-    min: 0.1,
     params: (m) => ({ p: pct(m.refundRatio) }),
   },
   {
@@ -271,7 +255,6 @@ export const SPECS: Spec[] = [
     dir: 1,
     filter: (m) => m.dTeamRatio < 0.7,
     target: 0.1,
-    min: 0.12,
     params: (m) => ({ p: pct(m.spawnShare), x: r2(m.dTeamRatio) }),
   },
   {
@@ -280,7 +263,6 @@ export const SPECS: Spec[] = [
     dir: 1,
     pool: 'all',
     target: 0.06,
-    min: 100,
     params: (m) => ({ n: Math.round(m.ffDestroyCost) }),
   },
   {
@@ -289,7 +271,6 @@ export const SPECS: Spec[] = [
     dir: 1,
     pool: 'all',
     target: 0.06,
-    min: 100,
     params: (m) => ({ n: Math.round(m.ffLossScore) }),
   },
   {
@@ -297,7 +278,6 @@ export const SPECS: Spec[] = [
     key: (m) => m.airLoss,
     dir: 1,
     target: 0.1,
-    min: 300,
     params: (m) => ({ n: Math.round(m.airLoss) }),
   },
   {
@@ -306,12 +286,11 @@ export const SPECS: Spec[] = [
     dir: 1,
     filter: (m) => m.artyShare >= 0.3,
     target: 0.08,
-    min: 0.12,
     params: (m) => ({ p: pct(m.dShare), a: pct(m.artyShare) }),
   },
 ];
 
-export const DEFAULT_T: Record<string, number> = {
+const DEFAULT_T: Record<string, number> = {
   objValue: 0,
   reaper: 0.2,
   untouched: 0.05,
@@ -340,7 +319,7 @@ export const titleThresholds = (): Record<string, number> => ({
   ...(MODEL.titles || {}),
 });
 
-export function titleMetrics(mi: MatchInfo, unitMap?: UnitMap): TitleMetrics[] {
+function titleMetrics(mi: MatchInfo, unitMap?: UnitMap): TitleMetrics[] {
   const um = unitMap || MODEL.units || {};
   const all = Object.values(mi?.Data || {}).filter((p) => teamOf(p) === 0 || teamOf(p) === 1);
   const start = num(mi?.StartTime);
@@ -436,21 +415,18 @@ export function titleMetrics(mi: MatchInfo, unitMap?: UnitMap): TitleMetrics[] {
   });
 }
 
-export const isGone = (m: TitleMetrics): boolean =>
+const isGone = (m: TitleMetrics): boolean =>
   m.silent ||
   (m.deserter && (m.lastSpawnFrac == null || m.lastSpawnFrac < 0.85)) ||
   (m.lastSpawnFrac != null && m.lastSpawnFrac < 0.4 && m.dTeamRatio < 0.15);
 
-export const absenceOf = (m: TitleMetrics): number =>
+const absenceOf = (m: TitleMetrics): number =>
   m.silent ? 1 : m.lastSpawnFrac != null ? 1 - m.lastSpawnFrac : 1;
 
-const livePool = (ms: TitleMetrics[]): TitleMetrics[] =>
-  ms.filter((x) => !x.gone && x.minutes >= 8);
-const poolFor = (ms: TitleMetrics[], s: Spec): TitleMetrics[] =>
-  (s.pool === 'all' ? ms : livePool(ms)).filter((x) => !s.filter || s.filter(x));
 function bestOf(pool: TitleMetrics[], s: Spec): TitleMetrics | null {
   let best: TitleMetrics | null = null;
   for (const m of pool) {
+    if (s.filter && !s.filter(m)) continue;
     const v = s.key(m);
     if (v == null || !Number.isFinite(v)) continue;
     if (!best || s.dir * (v - (s.key(best) as number)) > 0) best = m;
@@ -458,11 +434,9 @@ function bestOf(pool: TitleMetrics[], s: Spec): TitleMetrics | null {
   return best;
 }
 
-export type Title = MatchTitle;
 export interface TitleAward {
-  titles: Title[];
-
-  candidates: string[];
+  titles: MatchTitle[];
+  candidates: MatchTitle['id'][];
   mvp: boolean;
   blame: boolean;
   gone: boolean;
@@ -510,7 +484,6 @@ export function awardTitles(
     net: Math.round(m.impact || 0),
   });
   const byImpact = [...ms].sort((a, b) => (b.impact || 0) - (a.impact || 0));
-  const rankOf = (m: TitleMetrics): number => byImpact.indexOf(m) + 1;
 
   for (const m of ms) {
     if (m.gone) {
@@ -525,7 +498,7 @@ export function awardTitles(
   if (W === 0 || W === 1) {
     const win = ms.filter((m) => m.team === W && !m.gone);
     const lose = ms.filter((m) => m.team !== W);
-    const best = [...win].sort((a, b) => (b.impact || 0) - (a.impact || 0))[0];
+    const best = byImpact.find((m) => m.team === W && !m.gone);
     if (best) {
       best.mvp = true;
       give(best, 'carry', freqOf('carry'), netParams(best));
@@ -535,20 +508,18 @@ export function awardTitles(
     if (loseGone.length) {
       for (const m of loseGone) m.blame = true;
     } else {
-      const worst = [...lose].sort((a, b) => (a.impact || 0) - (b.impact || 0))[0];
+      const worst = lose.sort((a, b) => (a.impact || 0) - (b.impact || 0))[0];
       if (worst) {
         worst.blame = true;
         give(worst, 'blame', freqOf('blame'), netParams(worst));
       }
     }
 
-    const loseBest = [...lose.filter((m) => !m.gone)].sort(
-      (a, b) => (b.impact || 0) - (a.impact || 0),
-    )[0];
-    if (loseBest && rankOf(loseBest) === 1)
-      give(loseBest, 'tryhard', freqOf('tryhard'), netParams(loseBest));
+    const leader = byImpact[0]!;
+    if (leader.team !== W && !leader.gone)
+      give(leader, 'tryhard', freqOf('tryhard'), netParams(leader));
 
-    const winWorst = [...win].sort((a, b) => (a.impact || 0) - (b.impact || 0))[0];
+    const winWorst = win.sort((a, b) => (a.impact || 0) - (b.impact || 0))[0];
     const lastLive = byImpact.filter((m) => !m.gone).pop();
     if (winWorst && winWorst !== best && (winWorst.impact || 0) < 0 && winWorst === lastLive) {
       give(winWorst, 'passenger', freqOf('passenger'), netParams(winWorst));
@@ -556,18 +527,18 @@ export function awardTitles(
   }
 
   for (const team of [0, 1]) {
-    const mates = ms.filter((m) => m.team === team);
-    const goneN = mates.filter((m) => m.gone).length;
+    const goneN = ms.filter((m) => m.team === team && m.gone).length;
     if (!goneN) continue;
-    const top = mates.filter((m) => !m.gone).sort((a, b) => (b.impact || 0) - (a.impact || 0))[0];
-    if (top && rankOf(top) <= 3) give(top, 'lonewolf', freqOf('lonewolf'), { n: goneN });
+    const top = byImpact.find((m, index) => index < 3 && m.team === team && !m.gone);
+    if (top) give(top, 'lonewolf', freqOf('lonewolf'), { n: goneN });
   }
 
+  const livePool = ms.filter((m) => !m.gone && m.minutes >= 8);
   for (const s of SPECS) {
     if (opts.excluded?.has(s.id)) continue;
     const th = t[s.id];
     if (th == null) continue;
-    const best = bestOf(poolFor(ms, s), s);
+    const best = bestOf(s.pool === 'all' ? ms : livePool, s);
     if (!best) continue;
     const v = s.key(best);
     if (v == null || !Number.isFinite(v)) continue;
@@ -576,7 +547,7 @@ export function awardTitles(
   }
 
   if (!opts.excluded?.has('glutton')) {
-    const top = [...livePool(ms)].sort((a, b) => b.supplyConsumed - a.supplyConsumed)[0];
+    const top = livePool.sort((a, b) => b.supplyConsumed - a.supplyConsumed)[0];
     if (top && top.supplyConsumed > 0)
       give(top, 'glutton', freqOf('glutton'), { n: Math.round(top.supplyConsumed) });
   }

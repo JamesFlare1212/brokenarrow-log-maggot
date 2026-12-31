@@ -63,7 +63,11 @@ function MapPerformanceCard({ map }: { map: MapPerformance | null }) {
   const destruction = map?.avgDestructionScore ?? null;
 
   return (
-    <Card size="sm" className="map-performance-card h-full" data-tone={tone}>
+    <Card
+      size="sm"
+      className="map-performance-card h-full [--map-performance-color:var(--muted-foreground)] data-[tone=success]:[--map-performance-color:var(--success)] data-[tone=info]:[--map-performance-color:var(--info)] data-[tone=warning]:[--map-performance-color:var(--warning)] data-[tone=danger]:[--map-performance-color:var(--destructive)]"
+      data-tone={tone}
+    >
       <CardHeader className="min-w-0 items-center gap-x-3">
         <CardTitle role="heading" aria-level={4} className="min-w-0 wrap-anywhere">
           {map ? map.name : <Skeleton className="h-5 w-3/4" />}
@@ -114,8 +118,8 @@ function MapPerformanceCard({ map }: { map: MapPerformance | null }) {
             <dt>{t('averageDestruction')}</dt>
             <dd>
               {map ? (
-                <Tooltip content={formatMetric(destruction, 0)}>
-                  <span tabIndex={0}>
+                <Tooltip type="label" content={formatMetric(destruction, 0)}>
+                  <span role="group" tabIndex={0}>
                     {destruction != null && destruction >= 1000
                       ? `${formatMetric(destruction / 1000, 1)}k`
                       : formatMetric(destruction, 0)}

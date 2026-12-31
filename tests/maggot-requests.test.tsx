@@ -1,20 +1,11 @@
-// @vitest-environment jsdom
+'@vitest-environment jsdom';
 import { StrictMode, useEffect } from 'react';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Bridge, MaggotReport } from '@ba/contracts';
 import { summarizeMaggot } from '@ba/shared';
 import { useMaggotRequests } from '../apps/web/src/hooks/useMaggotRequests';
-
-function deferred() {
-  let resolve!: (value: MaggotReport) => void;
-  let reject!: (error: Error) => void;
-  const promise = new Promise<MaggotReport>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
+import { deferred } from './fixtures/deferred';
 
 function bridge(invoke: ReturnType<typeof vi.fn>): Bridge {
   return { invoke: invoke as Bridge['invoke'], subscribe: () => () => {} };
@@ -27,7 +18,7 @@ afterEach(() => {
 
 describe('automatic Maggot Index requests', () => {
   it('deduplicates Strict Mode effects and simultaneous views of the same player', async () => {
-    const pending = deferred();
+    const pending = deferred<MaggotReport>();
     const invoke = vi.fn(() => pending.promise);
     const api = bridge(invoke);
     const { result } = renderHook(
@@ -54,7 +45,7 @@ describe('automatic Maggot Index requests', () => {
   });
 
   it('continues queued players after a failure and only retries when requested', async () => {
-    const first = deferred();
+    const first = deferred<MaggotReport>();
     const invoke = vi
       .fn()
       .mockImplementationOnce(() => first.promise)
@@ -108,8 +99,8 @@ describe('automatic Maggot Index requests', () => {
   });
 
   it('schedules one fresh calculation when refreshed during an automatic request', async () => {
-    const first = deferred();
-    const fresh = deferred();
+    const first = deferred<MaggotReport>();
+    const fresh = deferred<MaggotReport>();
     const invoke = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(fresh.promise);
     const api = bridge(invoke);
     const { result } = renderHook(() => useMaggotRequests(api));

@@ -1,27 +1,59 @@
 import type { MaggotReport, MaggotRow, MiniInfo, PlayerReport } from '@ba/contracts';
 import {
   array,
+  boolean,
   object,
   number,
   text,
   timestamp,
   team,
+  miniInfoFromReport,
   summarizeMaggot,
   MAP_NAMES,
+  catalogUnit,
 } from '@ba/shared';
 import type { Database } from '../storage/database';
-import type { BatraceClient } from '../network/client';
+import { GameApi } from '../network/game-api';
+import { type BatraceClient, OfflineCacheMiss } from '../network/client';
 export class Analyzer {
-  private maggotPending = new Set<string>();
+  private maggotQueryRunning = false;
+  private game: GameApi;
   constructor(
     private client: BatraceClient,
     private db: Database,
-  ) {}
+  ) {
+    this.game = new GameApi(client);
+  }
   async report(id: string, force = false): Promise<PlayerReport> {
+    const user = await this.game.user(id, force).catch(() => null);
+    const fields = object(user?.value);
+    const market = text(fields.marketId);
+    const personal =
+      market && /^[1-9]\d*$/.test(market)
+        ? await this.game.personal(market, force).catch(() => null)
+        : null;
+    const totals = object(personal?.value);
+    const rating = object(object(totals.statisticByLobbyType).Rating);
+    const official = user
+      ? {
+          rank: number(fields.rk),
+          wins: number(rating.winsCount),
+          losses: number(rating.losesCount),
+          kd: number(rating.kdRatio),
+          captured: number(totals.capturedZonesCount),
+          friendly: number(totals.killsFriendlyFireCount),
+          supplies: number(totals.supplyPointsConsumed),
+        }
+      : undefined;
     const recordedInfo = this.client.offline
       ? object(object(this.db.cache('info:' + id, true)?.value).info)
       : {};
-    const name = text(recordedInfo.name, this.db.player(id, this.client.offline)?.name || id);
+    const name =
+      text(fields.name) ||
+      text(recordedInfo.name) ||
+      this.db.player(id, this.client.offline)?.name ||
+      this.db.cachedSearchName(id) ||
+      id;
     try {
       const response = await this.client.analysisPlayer(id, force),
         a = object(response.value);
@@ -36,7 +68,7 @@ export class Analyzer {
       for (const map of maps) {
         const mapId = number(map.mapId),
           name = text(map.mapName);
-        if (mapId !== null && name) {
+        if (!this.client.fixtureCache && mapId !== null && name && !MAP_NAMES[mapId]) {
           MAP_NAMES[mapId] = name;
           this.db.sql
             .prepare(
@@ -48,18 +80,24 @@ export class Analyzer {
       const report: PlayerReport = {
         id,
         name,
-        level: number(recordedInfo.level),
+        ...(official && { official }),
+        level: number(fields.lvl) ?? number(recordedInfo.level),
         fallback: false,
-        matchCount: number(a.matchCount) ?? points.length,
+        matchCount:
+          number(rating.fightsCount) ??
+          number(fields.rtgms) ??
+          number(a.matchCount) ??
+          points.length,
         sampleCount,
-        elo: number(latest.ratingAfter),
+        elo: number(fields.rt) ?? number(latest.ratingAfter),
         kd: number(latest.kdRatio),
         dmr: number(latest.dmr),
         winRate: sampleCount ? Math.round((wins / sampleCount) * 100) : null,
         wins,
         losses,
         updatedAt: response.at,
-        stale: response.source === 'stale',
+        stale:
+          response.source === 'stale' || user?.source === 'stale' || personal?.source === 'stale',
         ratingTrend: points.slice(-30).map((p) => ({
           matchId: text(p.matchId),
           endTime: timestamp(p.endTime),
@@ -71,7 +109,7 @@ export class Analyzer {
           .reverse()
           .map((p) => ({
             matchId: text(p.matchId),
-            won: typeof p.won === 'boolean' ? p.won : null,
+            won: boolean(p.won),
             eloDelta:
               number(p.ratingAfter) !== null && number(p.ratingBefore) !== null
                 ? Number(p.ratingAfter) - Number(p.ratingBefore)
@@ -86,7 +124,8 @@ export class Analyzer {
         favUnits: array(a.highlightUnits)
           .map(object)
           .map((u) => ({
-            name: text(u.unitName, `unit:${u.unitId}`),
+            name: catalogUnit(text(u.unitId))?.name ?? text(u.unitName, `unit:${u.unitId}`),
+            icon: catalogUnit(text(u.unitId))?.icon,
             value: number(u.totalDamage),
             spawn: number(u.spawnCount),
             roi: number(u.avgRoi),
@@ -100,7 +139,7 @@ export class Analyzer {
           })),
         mapStats: maps.map((m) => ({
           mapId: number(m.mapId),
-          name: text(m.mapName),
+          name: MAP_NAMES[Number(m.mapId)] ?? text(m.mapName),
           matchCount: number(m.matchCount) ?? 0,
           winRate: number(m.winRate),
           avgKd: number(m.avgKd),
@@ -108,11 +147,24 @@ export class Analyzer {
         })),
         style: text(object(a.playStyle).primaryStyle) || null,
       };
-      this.db.saveSnapshot(id, this.mini(report));
+      if (!this.client.offline) this.db.saveSnapshot(id, miniInfoFromReport(report));
       return report;
     } catch (analysisError) {
       try {
-        const result = await this.client.playerInfo(id, force),
+        const result = user
+            ? {
+                value: {
+                  info: { name, level: fields.lvl, rating: fields.rt },
+                  statInfo: {
+                    winCountRt: rating.winsCount,
+                    lossCountRt: rating.losesCount,
+                    fightsCountRt: rating.fightsCount ?? fields.rtgms,
+                  },
+                },
+                at: user.at,
+                source: personal?.source === 'stale' ? 'stale' : user.source,
+              }
+            : await this.client.playerInfo(id, force),
           raw = object(result.value),
           info = object(raw.info),
           stats = object(raw.statInfo);
@@ -126,6 +178,7 @@ export class Analyzer {
           name: text(info.name, name),
           level: number(info.level),
           fallback: true,
+          ...(official && { official }),
           matchCount: count,
           sampleCount: wins + losses,
           elo: number(info.rating),
@@ -143,34 +196,30 @@ export class Analyzer {
           mapStats: [],
           style: null,
         };
-        this.db.saveSnapshot(id, this.mini(report));
+        if (!this.client.offline) this.db.saveSnapshot(id, miniInfoFromReport(report));
         return report;
-      } catch {
-        throw analysisError;
+      } catch (infoError) {
+        throw analysisError instanceof OfflineCacheMiss ? infoError : analysisError;
       }
     }
   }
-  mini(report: PlayerReport): MiniInfo {
-    return {
-      name: report.name,
-      elo: report.elo,
-      kd: report.kd,
-      winRate: report.winRate,
-      matchCount: report.matchCount,
-      sampleCount: report.sampleCount,
-      fallback: report.fallback,
-      category: report.categories[0]?.key ?? null,
-      topUnits: report.favUnits.map((u) => u.name).join(', '),
-      updatedAt: report.updatedAt,
-      stale: report.stale,
-    };
+  async rosterInfo(id: string): Promise<MiniInfo> {
+    const saved = this.db.snapshot(id);
+    if (saved && !saved.stale)
+      return this.client.offline && !this.client.fixtureCache ? { ...saved, stale: true } : saved;
+    try {
+      return miniInfoFromReport(await this.report(id));
+    } catch (error) {
+      if (saved) return saved;
+      throw error;
+    }
   }
   async maggot(
     id: string,
     progress: (done: number, scanned: number) => void,
   ): Promise<MaggotReport> {
-    if (this.maggotPending.size) throw new Error('A Maggot Index query is already running');
-    this.maggotPending.add(id);
+    if (this.maggotQueryRunning) throw new Error('A Maggot Index query is already running');
+    this.maggotQueryRunning = true;
     let calls = 0;
     try {
       const a = await this.client.analysisPlayer(id);
@@ -214,7 +263,6 @@ export class Analyzer {
           )
             continue;
           const allies = active.filter((p) => team(p.teamId) === myTeam);
-          // Equal scores share the mean of their occupied positions.
           const rankOf = (values: Array<{ id: string; value: number }>, ascending = false) => {
             const mine = values.find((p) => p.id === id)!.value;
             const better = values.filter((p) =>
@@ -263,7 +311,7 @@ export class Analyzer {
           };
           rows.push({
             matchId,
-            won: typeof p.won === 'boolean' ? p.won : null,
+            won: boolean(p.won),
             mvpRank: rank,
             killRank: rankMetric('kill'),
             lossRank: rankMetric('loss'),
@@ -278,7 +326,7 @@ export class Analyzer {
       }
       return summarizeMaggot(id, rows, calls);
     } finally {
-      this.maggotPending.delete(id);
+      this.maggotQueryRunning = false;
     }
   }
 }

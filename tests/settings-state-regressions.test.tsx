@@ -1,5 +1,4 @@
-// @vitest-environment jsdom
-// Regression scenarios from docs/state-machine-risk-audit.md.
+'@vitest-environment jsdom';
 import {
   act,
   cleanup,
@@ -15,14 +14,8 @@ import { AppProvider } from '../apps/web/src/app/state';
 import { RecordingSettings } from '../apps/web/src/features/replays/RecordingSettings';
 import { useSettingsAutosave } from '../apps/web/src/hooks/useSettingsAutosave';
 import { fixtureBootstrap } from './fixtures/ui';
+import { deferred } from './fixtures/deferred';
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
@@ -219,9 +212,14 @@ describe('settings state-machine regressions', () => {
     const initial = structuredClone(fixtureBootstrap);
     initial.config.replayEnabled = false;
     initial.config.analyticsChoiceSaved = true;
-    const invoke = vi.fn(async (method: string) => {
+    const writes: unknown[] = [];
+    const invoke = vi.fn(async (method: string, input: unknown) => {
       if (method === 'app.bootstrap') return initial;
-      if (method === 'config.update') throw new Error('Recording write unavailable');
+      if (method === 'config.update') {
+        writes.push(input);
+        if (writes.length === 1) throw new Error('Recording write unavailable');
+        return { ...initial.config, replayEnabled: true };
+      }
       if (method === 'displays.list') return [];
       if (method === 'displays.thumbnail') return null;
       throw new Error('Unexpected audit RPC: ' + method);
@@ -237,11 +235,14 @@ describe('settings state-machine regressions', () => {
       'true',
     );
     view.rerender(<Harness visible={false} />);
-    await waitFor(() =>
-      expect(invoke.mock.calls.filter(([method]) => method === 'config.update')).toHaveLength(2),
-    );
     view.rerender(<Harness visible />);
     const toggle = await screen.findByRole('switch', { name: '自动录制' });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByText('Recording write unavailable')).toBeTruthy();
+    expect(writes).toEqual([{ replayEnabled: true }]);
+    fireEvent.click(screen.getByRole('button', { name: '重试保存' }));
+    await waitFor(() => expect(writes).toEqual([{ replayEnabled: true }, { replayEnabled: true }]));
+    await waitFor(() => expect(screen.queryByText('Recording write unavailable')).toBeNull());
     expect(toggle.getAttribute('aria-checked')).toBe('true');
   });
 });

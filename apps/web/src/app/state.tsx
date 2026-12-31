@@ -3,14 +3,13 @@ import {
   useContext,
   useCallback,
   useEffect,
+  useMemo,
   useReducer,
   useState,
   type ReactNode,
 } from 'react';
-import { toast } from 'sonner';
-import { Toaster } from '@/components/ui/sonner';
-import { TooltipProvider } from '@/components/ui/tooltip';
-import { Loading, Notice } from '../components/ui';
+import { toast, Toaster } from '@/components/ui/toast';
+import { Button, Loading, Notice } from '../components/ui';
 import { ConfirmationProvider } from '../components/Confirmation';
 import type {
   AppEvent,
@@ -19,16 +18,21 @@ import type {
   Panel,
   Player,
   PublicConfig,
+  RpcMethod,
   MiniInfo,
 } from '@ba/contracts';
 import { LocaleContext, translate } from '../hooks/useI18n';
-import { PANELS } from '@ba/contracts';
+import { TeamColorScheme } from '@/lib/team-colors';
+import { AnalyticsBridge } from './analytics';
+import { attachLongTasks } from './diagnostics';
+import { hasAnalyticsChoice, isRecordingRetired, PANELS } from '@ba/contracts';
 import { errorMessage } from '@ba/shared';
 import { useMaggotRequests } from '../hooks/useMaggotRequests';
 import { useAppearance } from '../hooks/useAppearance';
 import { useSettingsAutosave } from '../hooks/useSettingsAutosave';
 import { settingsTabFromHash, type SettingsTab } from '../features/settings/routes';
 import { archiveMatchFromHash } from '../features/matches/routes';
+import { createMatchListReader } from './match-list';
 export type ModalRoute =
   | { type: 'profile'; id: string; name: string }
   | { type: 'match'; fid: string }
@@ -36,12 +40,13 @@ export type ModalRoute =
   | { type: 'replay'; id: string; title: string }
   | { type: 'banAlert'; players: import('@ba/contracts').Ban[] }
   | null;
-export interface RosterResult {
+interface RosterResult {
   player: Player;
   info: MiniInfo | null;
   error: string | null;
+  cacheMiss?: true;
 }
-export interface AppState extends Bootstrap {
+interface AppState extends Bootstrap {
   rosters: {
     current: { requestId: string; rows: Record<string, RosterResult> };
     previous: { requestId: string; rows: Record<string, RosterResult> };
@@ -60,7 +65,7 @@ export interface AppState extends Bootstrap {
   } | null;
 }
 type Action = { type: 'bootstrap'; bootstrap: Bootstrap } | { type: 'event'; event: AppEvent };
-export function reduce(state: AppState | null, action: Action): AppState | null {
+function reduce(state: AppState | null, action: Action): AppState | null {
   if (action.type === 'bootstrap')
     return {
       ...action.bootstrap,
@@ -121,7 +126,15 @@ export function reduce(state: AppState | null, action: Action): AppState | null 
           ...next.rosters,
           [e.context]: {
             requestId: e.requestId,
-            rows: { ...rows, [e.player.id]: { player: e.player, info: e.info, error: e.error } },
+            rows: {
+              ...rows,
+              [e.player.id]: {
+                player: e.player,
+                info: e.info,
+                error: e.error,
+                cacheMiss: e.cacheMiss,
+              },
+            },
           },
         },
       };
@@ -130,11 +143,20 @@ export function reduce(state: AppState | null, action: Action): AppState | null 
       return next;
   }
 }
-export interface PageBreadcrumbDetail {
+interface PageBreadcrumbDetail {
   label: string;
+  compactLabel?: string;
   onBack: () => void;
 }
+interface RendererAccess {
+  method: (method: RpcMethod) => boolean;
+  preference: (key: keyof PublicConfig) => boolean;
+}
+const unrestricted: RendererAccess = { method: () => true, preference: () => true };
 interface AppContextValue {
+  recordingRetired: boolean;
+  readMatches: ReturnType<typeof createMatchListReader>;
+  access: RendererAccess;
   api: Bridge;
   state: AppState;
   page: Panel;
@@ -167,7 +189,17 @@ function notify(message: string, error = false) {
   else toast.success(message);
 }
 
-export function AppProvider({ api, children }: { api: Bridge; children: ReactNode }) {
+export function AppProvider({
+  api,
+  bootstrapApi = api,
+  access = unrestricted,
+  children,
+}: {
+  api: Bridge;
+  bootstrapApi?: Bridge;
+  access?: RendererAccess;
+  children: ReactNode;
+}) {
   const [state, dispatch] = useReducer(reduce, null),
     [page, updatePage] = useState<Panel>(
       () =>
@@ -182,12 +214,15 @@ export function AppProvider({ api, children }: { api: Bridge; children: ReactNod
     [modalStack, setModalStack] = useState<NonNullable<ModalRoute>[]>([]),
     [breadcrumbs, updateBreadcrumbs] = useState<Partial<Record<Panel, PageBreadcrumbDetail>>>({}),
     [error, setError] = useState<string | null>(null),
+    [attempt, setAttempt] = useState(0),
     [moveRecordingFiles, setMoveRecordingFiles] = useState(false);
   const setBreadcrumb = useCallback((panel: Panel, detail: PageBreadcrumbDetail | null) => {
     updateBreadcrumbs((current) => {
       if (
         detail
-          ? current[panel]?.label === detail.label && current[panel]?.onBack === detail.onBack
+          ? current[panel]?.label === detail.label &&
+            current[panel]?.compactLabel === detail.compactLabel &&
+            current[panel]?.onBack === detail.onBack
           : !current[panel]
       )
         return current;
@@ -200,21 +235,25 @@ export function AppProvider({ api, children }: { api: Bridge; children: ReactNod
   const { maggot, runMaggot } = useMaggotRequests(api);
   const settings = useSettingsAutosave(api, state?.config);
   const modal = modalStack.at(-1) ?? null;
-  const openModal = (route: ModalRoute) =>
-    setModalStack((stack) =>
-      route === null
-        ? []
-        : JSON.stringify(stack.at(-1)) === JSON.stringify(route)
-          ? stack
-          : [...stack, route],
-    );
+  const readMatches = useMemo(() => createMatchListReader(api), [api, state?.matchesRevision]);
+  const openModal = useCallback(
+    (route: ModalRoute) =>
+      setModalStack((stack) =>
+        route === null
+          ? []
+          : JSON.stringify(stack.at(-1)) === JSON.stringify(route)
+            ? stack
+            : [...stack, route],
+      ),
+    [],
+  );
   const setPage = (next: Panel) => {
     if (location.hash !== `#${next}`) history.pushState(null, '', `#${next}`);
     updateSettingsTab(null);
     updatePage(next);
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
-  const openSettings = (tab: SettingsTab = 'appearance') => {
+  const openSettings = (tab: SettingsTab = 'general') => {
     const hash = `#settings/${tab}`;
     if (settingsTab) history.replaceState(history.state, '', hash);
     else history.pushState({ baSettingsFrom: page }, '', hash);
@@ -250,60 +289,86 @@ export function AppProvider({ api, children }: { api: Bridge; children: ReactNod
   }, []);
   useEffect(() => {
     let active = true,
-      ready = false,
       acceptedRevision = -1;
-    const buffered: AppEvent[] = [];
+    let buffered: AppEvent[] | null = [];
+    let unsubscribe: (() => void) | undefined;
+    const dispose = () => {
+      if (!active) return;
+      active = false;
+      buffered = null;
+      unsubscribe?.();
+      unsubscribe = undefined;
+    };
     const handle = (event: AppEvent) => {
-      if (event.revision <= acceptedRevision) return;
+      if (!active || event.revision <= acceptedRevision) return;
       acceptedRevision = event.revision;
       dispatch({ type: 'event', event });
       if (event.type === 'bans' && event.newly.length)
         openModal({ type: 'banAlert', players: event.newly });
       if (event.type === 'error') toast.error(event.message);
     };
-    const unsubscribe = api.subscribe((event) => {
-      if (!active) return;
-      if (!ready) buffered.push(event);
-      else handle(event);
-    });
-    void api
-      .invoke('app.bootstrap', null)
-      .then((bootstrap) => {
-        if (!active) return;
+    setError(null);
+    void (async () => {
+      try {
+        unsubscribe = bootstrapApi.subscribe((event) => {
+          if (!active) return;
+          if (buffered) buffered.push(event);
+          else handle(event);
+        });
+        const bootstrap = await bootstrapApi.invoke('app.bootstrap', null);
+        if (!buffered) return;
         dispatch({ type: 'bootstrap', bootstrap });
         acceptedRevision = bootstrap.revision;
-        ready = true;
-        for (const event of buffered.sort((a, b) => a.revision - b.revision))
-          if (event.revision > bootstrap.revision) handle(event);
-      })
-      .catch((e) => {
-        if (active) setError(errorMessage(e));
-      });
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, [api]);
-  useAppearance(settings.draft ?? state?.config);
+        for (const event of buffered.sort((a, b) => a.revision - b.revision)) handle(event);
+        buffered = null;
+      } catch (e) {
+        if (!active) return;
+        dispose();
+        setError(errorMessage(e));
+      }
+    })();
+    return dispose;
+  }, [bootstrapApi, attempt]);
+  const appearance = settings.draft ?? state?.config;
+  useAppearance(appearance);
+  const analytics =
+    window.assistant === api && state?.config.analyticsEnabled && hasAnalyticsChoice(state.config)
+      ? api
+      : null;
+  useEffect(() => (analytics ? attachLongTasks(analytics) : undefined), [analytics]);
   useEffect(() => {
     if (!state) return;
     document.documentElement.lang = state.config.lang === 'zh' ? 'zh-CN' : state.config.lang;
     document.title = translate(state.config.lang, 'brand');
   }, [state?.config.lang]);
-  if (error)
+  if (error !== null || !state) {
+    const locale =
+      state?.config.lang ?? (navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en');
     return (
-      <div className="startup-error w-[min(32rem,_100%)] my-[10svh] mx-auto p-8">
-        <Notice error>{error}</Notice>
-      </div>
+      <LocaleContext.Provider value={locale}>
+        {error !== null ? (
+          <div
+            lang={locale}
+            className="startup-error flex w-[min(32rem,_100%)] my-[10svh] mx-auto flex-col items-start gap-3 p-8"
+          >
+            <Notice error>{error || translate(locale, 'error')}</Notice>
+            <Button onClick={() => setAttempt((value) => value + 1)}>
+              {translate(locale, 'retry')}
+            </Button>
+          </div>
+        ) : (
+          <div lang={locale} className="startup w-[min(32rem,_100%)] my-[10svh] mx-auto p-8">
+            <Loading />
+          </div>
+        )}
+      </LocaleContext.Provider>
     );
-  if (!state)
-    return (
-      <div className="startup w-[min(32rem,_100%)] my-[10svh] mx-auto p-8">
-        <Loading />
-      </div>
-    );
+  }
   const value: AppContextValue = {
+    readMatches,
+    recordingRetired: isRecordingRetired(state.version.current),
     api,
+    access,
     state,
     page,
     setPage,
@@ -334,10 +399,13 @@ export function AppProvider({ api, children }: { api: Bridge; children: ReactNod
   return (
     <Context.Provider value={value}>
       <LocaleContext.Provider value={state.config.lang}>
-        <TooltipProvider>
-          <ConfirmationProvider>{children}</ConfirmationProvider>
-          <Toaster closeButton theme={(settings.draft ?? state.config).themeMode} />
-        </TooltipProvider>
+        <TeamColorScheme value={appearance?.teamColorScheme ?? 'relative'}>
+          <Toaster>
+            <AnalyticsBridge.Provider value={analytics}>
+              <ConfirmationProvider>{children}</ConfirmationProvider>
+            </AnalyticsBridge.Provider>
+          </Toaster>
+        </TeamColorScheme>
       </LocaleContext.Provider>
     </Context.Provider>
   );

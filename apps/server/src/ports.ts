@@ -7,6 +7,7 @@ import type {
 } from '@ba/contracts';
 import type { HttpPort } from './network/client';
 export interface Platform {
+  gameReplayDirectory?: string;
   analytics?: {
     enabled: boolean;
     distribution: 'installed' | 'portable';
@@ -25,7 +26,7 @@ export interface Platform {
   openPath(path: string): Promise<void>;
   openExternal(url: string): Promise<void>;
   notify(title: string, body: string): void;
-  recordings: {
+  recordings?: {
     status(): RecordingState;
     start(match: Match, config: PublicConfig, test?: boolean): Promise<void>;
     stop(match?: Match): Promise<void>;

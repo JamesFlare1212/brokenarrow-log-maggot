@@ -12,7 +12,7 @@ import {
   PaginationEllipsis,
 } from './ui/pagination';
 
-export function paginationItems(page: number, pages: number): Array<number | 'before' | 'after'> {
+function paginationItems(page: number, pages: number): Array<number | 'before' | 'after'> {
   if (pages <= 5) return Array.from({ length: pages }, (_, index) => index + 1);
   const selected = new Set([1, pages, page - 1, page, page + 1]);
   if (page <= 2) selected.add(3);
@@ -74,7 +74,7 @@ export function Pagination({
         {pending ? (
           <>
             <span className="sr-only">{t('loading')}</span>
-            <Skeleton className="h-5 w-44" aria-hidden="true" />
+            <Skeleton className="h-lh w-[15ch]" aria-hidden="true" />
           </>
         ) : (
           t('paginationRange', {

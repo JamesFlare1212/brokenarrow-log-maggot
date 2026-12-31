@@ -1,5 +1,5 @@
 import type { RecorderBridge } from '@ba/contracts';
-import { canvasSize } from '@ba/shared';
+import { canvasSize, errorMessage } from '@ba/shared';
 import {
   MediaStreamAudioTrackSource,
   MediaStreamVideoTrackSource,
@@ -47,6 +47,12 @@ function cleanup() {
   }
 }
 
+function cleanupIfStopped(): boolean {
+  if (!stopRequested) return false;
+  cleanup();
+  return true;
+}
+
 async function failure(error: unknown) {
   if (failed || discard) return;
   failed = true;
@@ -54,7 +60,7 @@ async function failure(error: unknown) {
   startup.abort();
   cleanup();
   if (output && output.state !== 'finalized') void output.cancel().catch(() => {});
-  await bridge.failure(token, error instanceof Error ? error.message : String(error));
+  await bridge.failure(token, errorMessage(error));
 }
 
 async function stop() {
@@ -66,10 +72,8 @@ async function stop() {
   }
   const duration = (performance.now() - startedAt) / 1000;
   try {
-    // Freeze both timelines before flushing either encoder to avoid an extra audio tail.
     videoSource?.pause();
     audioSource?.pause();
-    // Finalization drains encoders, muxer fragments and acknowledged disk writes.
     await output.finalize();
     cleanup();
     if (!discard && !failed) await bridge.finish(token, duration, hasAudio);
@@ -122,10 +126,7 @@ async function start() {
     }
     if (!stream && !stopRequested)
       stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: constraints });
-    if (stopRequested) {
-      cleanup();
-      return;
-    }
+    if (cleanupIfStopped()) return;
     if (!stream) throw new Error('Screen capture is unavailable');
     if (config.audio === 'default' && config.microphone) {
       try {
@@ -133,19 +134,12 @@ async function start() {
       } catch (error) {
         console.warn('Microphone capture unavailable', error);
       }
-      if (stopRequested) {
-        cleanup();
-        return;
-      }
+      if (cleanupIfStopped()) return;
     }
     video.srcObject = stream;
     await video.play();
-    if (stopRequested) {
-      cleanup();
-      return;
-    }
+    if (cleanupIfStopped()) return;
     const size = canvasSize(config.quality, video.videoWidth, video.videoHeight);
-    // Chroma-subsampled hardware encoders need even dimensions, including ultrawide displays.
     const dimensions = { width: Math.max(2, Math.round(size.width / 2) * 2), height: size.height };
     const selected = await selectRecordingEncoder(
       config.qualityScore,
@@ -153,16 +147,10 @@ async function start() {
       config.fps,
       startup.signal,
     );
-    if (stopRequested) {
-      cleanup();
-      return;
-    }
+    if (cleanupIfStopped()) return;
     const audioTracks = [...stream.getAudioTracks(), ...(microphone?.getAudioTracks() ?? [])];
     if (audioTracks.length) await prepareRecordingAudio(startup.signal);
-    if (stopRequested) {
-      cleanup();
-      return;
-    }
+    if (cleanupIfStopped()) return;
     let audioTrack = audioTracks[0];
     if (audioTracks.length > 1) {
       const context = new AudioContext({ sampleRate: 48000 });
@@ -175,10 +163,7 @@ async function start() {
         source.connect(destination);
       }
       await context.resume();
-      if (stopRequested) {
-        cleanup();
-        return;
-      }
+      if (cleanupIfStopped()) return;
       audioTrack = mixedAudio.getAudioTracks()[0];
     }
     hasAudio = Boolean(audioTrack);

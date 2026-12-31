@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { initialUpdateState, rpcSchemas } from '@ba/contracts';
+import { operationAvailability } from '../apps/server/src/aptabase';
 import { AnalyticsService } from '../apps/server/src/analytics';
 import { diagnosticErrorType, LongTaskAggregate } from '../apps/web/src/app/diagnostics';
 
@@ -161,6 +162,62 @@ describe('anonymous diagnostics analytics', () => {
     ).toEqual(['downloading', 'downloaded']);
   });
 
+  it('keeps subsection visits separate from RPCs and excludes raw analysis data', async () => {
+    const { analytics, events } = setup();
+    const schema = rpcSchemas['diagnostics.report'];
+    expect(schema.safeParse({ type: 'section', section: 'private-name' }).success).toBe(false);
+    expect(schema.safeParse({ type: 'section', section: 'review_matrix', id: '123' }).success).toBe(
+      false,
+    );
+    analytics.section('review_core');
+    analytics.configure(true, 'en');
+    analytics.section('review_matrix');
+    analytics.beginOperation('matches.timeline')(
+      true,
+      undefined,
+      operationAvailability('matches.timeline', {
+        status: 'ready',
+        data: { streamStatus: 'deferred', units: ['private-name'] },
+      }),
+    );
+    analytics.beginOperation('matches.timeline')(
+      true,
+      undefined,
+      operationAvailability('matches.timeline', {
+        status: 'unavailable',
+        reason: 'private-name',
+      }),
+    );
+    analytics.beginOperation('matches.supply')(
+      true,
+      undefined,
+      operationAvailability('matches.supply', { supply: null }),
+    );
+    analytics.beginOperation('players.statistics')(true);
+    analytics.beginOperation('bans.traces')(false);
+    analytics.beginOperation('matches.local')(true);
+    analytics.beginOperation('cache.clear')(true);
+    await analytics.flush();
+    expect(
+      events()
+        .filter((e) => e.eventName === 'section_viewed')
+        .map((e) => e.props.section),
+    ).toEqual(['review_matrix']);
+    expect(
+      events()
+        .filter((e) => e.eventName === 'operation_completed')
+        .map((e) => [e.props.operation, e.props.result, e.props.availability]),
+    ).toEqual([
+      ['match_timeline', 'success', 'deferred'],
+      ['match_timeline', 'success', 'unavailable'],
+      ['match_supply', 'success', 'unavailable'],
+      ['game_statistics', 'success', undefined],
+      ['ban_traces', 'failure', undefined],
+      ['match_local', 'success', undefined],
+      ['cache_clear', 'success', undefined],
+    ]);
+    expect(JSON.stringify(events())).not.toContain('private-name');
+  });
   it('validates renderer diagnostics without accepting raw content', () => {
     expect(
       rpcSchemas['diagnostics.report'].safeParse({

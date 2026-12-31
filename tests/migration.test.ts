@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { Database } from '../apps/server/src/storage/database';
+import { emptyMatch, emptyPlayer } from '@ba/shared';
 import { migrateLegacy } from '../apps/server/src/storage/migrate';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -89,6 +90,49 @@ describe('legacy migration integrity', () => {
       expect(db.cache('info:1', true)?.value).toEqual({ name: 'One' });
       expect(db.state('activeAccountId', null)).toBe('1');
     }
+  });
+
+  it('detaches unsupported public FID views on upgrade without deleting global matches, independent ownership or old observations', () => {
+    db.close();
+    const file = join(dir, 'old.sqlite');
+    db = new Database(file);
+    db.sql.exec('DELETE FROM migrations WHERE version=2');
+    const old = (id: string) => ({
+      ...emptyMatch(id),
+      source: 'api' as const,
+      localPlayerId: '1',
+      players: [emptyPlayer('2', 'Two')],
+    });
+    db.saveMatch(old('31'));
+    db.saveMatch({ ...old('32'), localPlayerId: '2' });
+    db.saveMatch(old('32'));
+    db.saveMatch(old('33'));
+    db.saveCache('myMatches:1:10', { matches: [{ matchId: '33' }] }, 1);
+    db.saveMatch({ ...old('34'), source: 'legacy' });
+    db.observe([{ id: '2', name: 'Existing alias' }], 900);
+    const existing = db.player('2');
+    for (let reopen = 0; reopen < 2; reopen++) {
+      db.close();
+      db = new Database(file);
+      expect(db.match('31')).toMatchObject({
+        localPlayerId: null,
+        outcome: 'unknown',
+        players: [{ id: '2' }],
+      });
+      expect(db.match('32')).toMatchObject({ localPlayerId: '2' });
+      expect(
+        db
+          .matches('1')
+          .map((m) => m.id)
+          .sort(),
+      ).toEqual(['33', '34']);
+      expect(db.player('2')).toEqual(existing);
+    }
+    db.deleteAccount('1');
+    db.close();
+    db = new Database(file);
+    expect(db.match('31')).not.toBeNull();
+    expect(db.matches('2').some((m) => m.id === '32')).toBe(true);
   });
 
   it('removes retired request counters from an existing database without changing other data', () => {
@@ -295,6 +339,10 @@ describe('legacy migration integrity', () => {
       matchCount: 0,
       updatedAt: 0,
     });
+    const importedBan = db.bans(true).find((ban) => ban.id === '3')!;
+    expect(importedBan).toMatchObject({ encountered: true, lastEncounterAt: null });
+    db.saveBans([{ ...importedBan, encountered: false }]);
+    expect(db.bans(true).find((ban) => ban.id === '3')).toEqual(importedBan);
     expect(db.state('deckSync', {})).toEqual(deck);
     expect(db.state('health', {})).toEqual(health);
     expect(db.state('lastBanSync', -1)).toBe(0);

@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
 
@@ -11,25 +11,51 @@ export function browserFixtures(): Plugin {
     apply: 'serve',
     async configureServer(server) {
       const require = createRequire(import.meta.url);
-      // Vite restarts in the same process; pick up rebuilt server contracts.
-      delete require.cache[require.resolve('../../server/dist/index.cjs')];
-      const { createBrowserFixtures } =
-        require('../../server/dist/index.cjs') as typeof import('../../server/src');
+      const entry = require.resolve('../../server/dist/index.cjs');
+      const serverCode = readFileSync(entry);
+      delete require.cache[entry];
+      const { createBrowserFixtures, gameReplayDirectory } = require(
+        entry,
+      ) as typeof import('../../server/src');
       const packagePath = fileURLToPath(new URL('../../../package.json', import.meta.url));
+      const fixtureDirectory = fileURLToPath(
+        new URL('../../../tests/fixtures/real/', import.meta.url),
+      );
+      const fixtureManifests = [
+        'manifest.json',
+        '../game-api/manifest.json',
+        '../batrace/offline/manifest.json',
+      ].map((file) => resolve(fixtureDirectory, file));
       const version = () =>
         (JSON.parse(readFileSync(packagePath, 'utf8')) as { version: string }).version;
       fixtures = await createBrowserFixtures(
-        fileURLToPath(new URL('../../../tests/fixtures/real', import.meta.url)),
+        fixtureDirectory,
         fileURLToPath(new URL('../../../.test-data/web-dev', import.meta.url)),
         version,
         (event) => server.ws.send('ba:fixture-event', event),
+        undefined,
+        process.env.BA_TEST_CAPTURE_ONLY === '1' ? undefined : gameReplayDirectory(),
       );
-      server.watcher.add(packagePath);
-      const reloadVersion = (path: string) => {
-        if (resolve(path) === packagePath) server.ws.send({ type: 'full-reload' });
+      server.watcher.add([packagePath, dirname(entry), ...fixtureManifests]);
+      let pending: ReturnType<typeof setTimeout> | undefined;
+      const reload = (path: string) => {
+        const file = resolve(path);
+        if (file === entry) {
+          clearTimeout(pending);
+          pending = setTimeout(() => {
+            if (existsSync(entry) && !serverCode.equals(readFileSync(entry))) void server.restart();
+          }, 150);
+        } else if (fixtureManifests.includes(file)) void server.restart();
+        else if (file === packagePath) server.ws.send({ type: 'full-reload' });
       };
-      server.watcher.on('change', reloadVersion);
-      server.httpServer?.once('close', () => server.watcher.off('change', reloadVersion));
+      const onBuild = (path: string) => {
+        if (resolve(path) === entry) reload(path);
+      };
+      server.watcher.on('change', reload).on('add', onBuild);
+      server.httpServer?.once('close', () => {
+        clearTimeout(pending);
+        server.watcher.off('change', reload).off('add', onBuild);
+      });
       server.config.logger.info(`Browser fixture profile: ${fixtures.directory}`);
       server.middlewares.use('/__fixtures/rpc', async (request, response) => {
         response.setHeader('Content-Type', 'application/json; charset=utf-8');

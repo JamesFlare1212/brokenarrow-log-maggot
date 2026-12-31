@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@ba/contracts": "workspace:*",
-    "@ba/shared": "workspace:*"
+    "@ba/shared": "workspace:*",
+    "zod": "4.6.7"
   }
 }

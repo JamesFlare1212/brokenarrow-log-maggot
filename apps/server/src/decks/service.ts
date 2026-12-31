@@ -5,7 +5,7 @@ import { stat, lstat, readdir, readFile, unlink } from 'node:fs/promises';
 import type { DeckFile, DeckList, DeckSwitchAlert, Session } from '@ba/contracts';
 import { filename, object, text, array } from '@ba/shared';
 import type { Database } from '../storage/database';
-import { childPath, atomicWrite } from '../files/paths';
+import { childPath, atomicWrite, isDirectory } from '../files/paths';
 import { zipCreate, zipExtract, ZIP_LIMITS } from './zip';
 const PREVIOUS = '上一局卡组包.zip';
 interface DeckState {
@@ -46,11 +46,7 @@ export class DeckService {
           join(local, 'SteelBalalaikaStudio', 'BrokenArrow 2', 'Decks'),
         ];
     for (const decks of candidates)
-      if (
-        await stat(decks)
-          .then((s) => s.isDirectory())
-          .catch(() => false)
-      )
+      if (await isDirectory(decks))
         return { decks, backups: join(dirname(decks), 'DeckBackups'), found: true };
     return { decks: candidates[0] || '', backups: '', found: false };
   }
@@ -83,14 +79,7 @@ export class DeckService {
     };
   }
   backup(names: string[], packageName: string): Promise<{ name: string }> {
-    return this.createBackup(names, packageName, false);
-  }
-  private createBackup(
-    names: string[],
-    packageName: string,
-    replaceExisting: boolean,
-  ): Promise<{ name: string }> {
-    return this.exclusive(() => this.writeBackup(names, packageName, replaceExisting));
+    return this.exclusive(() => this.writeBackup(names, packageName, false));
   }
   private async writeBackup(
     names: string[],

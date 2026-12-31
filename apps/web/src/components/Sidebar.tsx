@@ -21,23 +21,11 @@ import {
   useSidebar,
 } from './ui/sidebar';
 
-export function Sidebar({
-  hidden,
-  className,
-  label,
-  children,
-  ...props
-}: ComponentPropsWithoutRef<'div'> & { label?: string }) {
+export function Sidebar({ hidden, children, ...props }: ComponentPropsWithoutRef<'div'>) {
   const { t } = useI18n();
   if (hidden) return null;
   return (
-    <PrimitiveSidebar
-      {...props}
-      variant="inset"
-      collapsible="offcanvas"
-      className={className}
-      label={label ?? t('workspaceNav')}
-    >
+    <PrimitiveSidebar {...props} label={t('workspaceNav')}>
       {children}
       <SidebarResizeHandle controls={props.id} />
     </PrimitiveSidebar>
@@ -55,6 +43,7 @@ export function SidebarHeader({ children }: { children: ReactNode }) {
           <Button
             variant="ghost"
             size="icon-sm"
+            data-sidebar="close"
             aria-label={t('closeNavigation')}
             onClick={() => setOpenMobile(false)}
           >
@@ -100,40 +89,30 @@ export function SidebarHeading({
   className?: string;
 }) {
   return (
-    <div
-      className={cn(
-        'flex min-w-0 items-center gap-3 px-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0',
-        className,
-      )}
-    >
+    <div className={cn('flex min-w-0 items-center gap-3 px-2', className)}>
       <span className="flex size-8 shrink-0 items-center justify-center" aria-hidden="true">
         {icon}
       </span>
-      <div className="flex min-w-0 flex-col gap-0.5 truncate group-data-[collapsible=icon]:hidden">
-        {children}
-      </div>
+      <div className="flex min-w-0 flex-col gap-0.5 truncate">{children}</div>
     </div>
   );
 }
 
 export function SidebarNavigation({
-  as: Element = 'nav',
   className,
   heading,
   ...props
-}: ComponentPropsWithoutRef<'nav'> & { as?: 'nav' | 'div'; heading?: string }) {
+}: ComponentPropsWithoutRef<'nav'> & { heading?: string }) {
   return (
-    <SidebarContent className="group-data-[collapsible=icon]:overflow-auto">
-      <Element {...props} className={cn('pb-2', className)}>
+    <SidebarContent>
+      <nav {...props} className={cn('pb-2', className)}>
         <SidebarGroup className="pt-0">
           {heading && <SidebarGroupLabel>{heading}</SidebarGroupLabel>}
           <SidebarGroupContent>
-            <SidebarMenu className="gap-1 group-data-[collapsible=icon]:items-center">
-              {props.children}
-            </SidebarMenu>
+            <SidebarMenu className="gap-1">{props.children}</SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-      </Element>
+      </nav>
     </SidebarContent>
   );
 }
@@ -143,7 +122,6 @@ export function SidebarItem({
   label,
   selected = false,
   className,
-  title,
   ...props
 }: ComponentPropsWithoutRef<'button'> & { icon: ReactNode; label: string; selected?: boolean }) {
   const { isMobile, setOpenMobile } = useSidebar();
@@ -151,14 +129,13 @@ export function SidebarItem({
     <SidebarMenuItem>
       <SidebarMenuButton
         {...props}
-        size="workspace"
         onClick={(event) => {
           props.onClick?.(event);
           if (isMobile) setOpenMobile(false);
         }}
         className={className}
         isActive={selected}
-        tooltip={title || label}
+        tooltip={label}
       >
         {icon}
         <span>{label}</span>
@@ -170,9 +147,7 @@ export function SidebarItem({
 export function SidebarFooter({ className, ...props }: ComponentPropsWithoutRef<'div'>) {
   return (
     <PrimitiveFooter {...props} className={cn('pb-4', className)}>
-      <SidebarMenu className="gap-1 group-data-[collapsible=icon]:items-center">
-        {props.children}
-      </SidebarMenu>
+      <SidebarMenu className="gap-1">{props.children}</SidebarMenu>
     </PrimitiveFooter>
   );
 }

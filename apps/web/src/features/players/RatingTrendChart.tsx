@@ -1,8 +1,16 @@
-import { useId } from 'react';
-import { ChartNoAxesCombined } from 'lucide-react';
-import { Area, AreaChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from 'recharts';
+import { lazy, Suspense, useId, useState } from 'react';
+import { ChartNoAxesCombined, ChevronDown } from 'lucide-react';
 import type { PlayerReport } from '@ba/contracts';
 import { formatDelta, formatMetric, formatTime } from '@ba/shared';
+import { Button } from '@/components/ui/button';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import {
   Card,
   CardAction,
@@ -11,12 +19,14 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
 import { Empty } from '@/components/ui';
+import { LoadingPlot } from '@/components/LoadingPlot';
 import { Skeleton } from '@/components/ui/skeleton';
 import { eloChangeClass } from '@/lib/elo';
 import { useI18n } from '@/hooks/useI18n';
 import { buildRatingTrend } from './rating-trend';
+
+const RatingTrendPlot = lazy(() => import('./RatingTrendPlot'));
 
 export function RatingTrendChart({
   report,
@@ -26,18 +36,20 @@ export function RatingTrendChart({
   pending?: boolean;
 }) {
   const { t, locale } = useI18n();
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const id = useId();
   const loading = pending && !report;
-  const { data, baseline, latest, change, hasRatings, domain } = buildRatingTrend(
-    report?.ratingTrend ?? [],
+  const trend = buildRatingTrend(report?.ratingTrend ?? []);
+  const { data, latest, change, hasRatings } = trend;
+  const range = data.length ? t('ratingTrendRange', { count: data.length }) : t('ratingTrendScope');
+  const placeholder = (
+    <div
+      className="rating-trend-placeholder flex h-[200px] items-center justify-center"
+      aria-label={t('loading')}
+    >
+      <LoadingPlot className="h-full w-full" />
+    </div>
   );
-  const hasGaps = data.some((point) => point.ratingAfter === null);
-  const color =
-    change === null || change === 0
-      ? 'var(--chart-1)'
-      : change > 0
-        ? 'var(--elo-increase)'
-        : 'var(--elo-decrease)';
 
   return (
     <Card
@@ -52,7 +64,21 @@ export function RatingTrendChart({
           {t('ratingTrend')}
         </CardTitle>
         <CardDescription>
-          {data.length ? t('ratingTrendRange', { count: data.length }) : t('ratingTrendScope')}
+          {hasRatings ? (
+            <Button
+              variant="link"
+              className="h-auto max-w-full justify-start gap-1 border-0 p-0 text-left text-inherit font-normal whitespace-normal"
+              aria-label={`${range} · ${t('ratingTrendDetails')}`}
+              aria-expanded={detailsOpen}
+              aria-controls={`${id}-view`}
+              onClick={() => setDetailsOpen(!detailsOpen)}
+            >
+              {range}
+              <ChevronDown aria-hidden="true" className={detailsOpen ? 'rotate-180' : undefined} />
+            </Button>
+          ) : (
+            range
+          )}
         </CardDescription>
         <CardAction>
           <dl className="rating-trend-summary flex flex-wrap items-center justify-end gap-y-1.5 gap-x-4 font-medium tabular-nums">
@@ -69,14 +95,9 @@ export function RatingTrendChart({
           </dl>
         </CardAction>
       </CardHeader>
-      <CardContent>
+      <CardContent id={`${id}-view`}>
         {loading ? (
-          <div
-            className="rating-trend-placeholder flex h-[200px] items-center justify-center"
-            aria-label={t('loading')}
-          >
-            <Skeleton className="h-full w-full" />
-          </div>
+          placeholder
         ) : !hasRatings ? (
           <div className="rating-trend-placeholder flex h-[200px] items-center justify-center">
             <Empty
@@ -86,106 +107,54 @@ export function RatingTrendChart({
               {t('ratingTrendEmpty')}
             </Empty>
           </div>
-        ) : (
-          <ChartContainer
-            config={{ ratingAfter: { label: 'ELO', color } }}
-            className="rating-trend-plot tabular-nums aspect-auto h-[200px] w-full"
+        ) : detailsOpen ? (
+          <div
+            role="region"
+            tabIndex={0}
+            aria-label={t('ratingTrendDetails')}
+            className="h-[200px] overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&>[data-slot=table-container]]:overflow-visible"
           >
-            <AreaChart
-              accessibilityLayer={false}
-              role="img"
-              aria-label={t('ratingTrend')}
-              data={data}
-              margin={{ top: 12, right: 12, bottom: 0, left: 0 }}
+            <Table
+              stickyHeader
+              className="tabular-nums viewport-max-767:text-xs viewport-max-767:[&_th]:px-1 viewport-max-767:[&_td]:px-1"
+              aria-label={t('ratingTrendDetails')}
             >
-              <CartesianGrid vertical={false} strokeDasharray="3 5" />
-              <XAxis
-                dataKey="matchNumber"
-                tickLine={false}
-                axisLine={false}
-                tickMargin={8}
-                minTickGap={16}
-                interval="preserveStartEnd"
-              />
-              <YAxis
-                width={52}
-                domain={domain}
-                tickCount={5}
-                tickLine={false}
-                axisLine={false}
-                tickMargin={8}
-                allowDecimals={false}
-                tickFormatter={(value: number) => formatMetric(value, 0)}
-              />
-              {baseline !== null && (
-                <ReferenceLine
-                  y={baseline}
-                  stroke="var(--muted-foreground)"
-                  strokeOpacity={0.5}
-                  strokeDasharray="4 4"
-                />
-              )}
-              <ChartTooltip
-                isAnimationActive={false}
-                filterNull={false}
-                content={
-                  <ChartTooltipContent
-                    labelFormatter={(_, payload) => {
-                      const point = data[Number(payload[0]?.payload?.matchNumber) - 1];
-                      return point
-                        ? `${t('ratingTrendMatch', { number: point.matchNumber })} · #${point.matchId}`
-                        : null;
-                    }}
-                    formatter={(_, _name, item) => {
-                      const point = data[Number(item.payload?.matchNumber) - 1];
-                      if (!point) return null;
-                      return (
-                        <div className="rating-trend-tooltip grid gap-1.5 [&_dl]:grid [&_dl]:gap-1.5 [&_dl>div]:flex [&_dl>div]:items-center [&_dl>div]:justify-between [&_dl>div]:gap-6 [&_dt]:text-muted-foreground [&_dd]:font-medium [&_dd]:tabular-nums">
-                          <span className="text-muted-foreground">
-                            {formatTime(point.endTime, locale)}
-                          </span>
-                          <dl>
-                            <div>
-                              <dt>ELO</dt>
-                              <dd>{formatMetric(point.ratingAfter, 2)}</dd>
-                            </div>
-                            <div>
-                              <dt>{t('eloDelta')}</dt>
-                              <dd className={eloChangeClass(point.change)}>
-                                {formatDelta(point.change)}
-                              </dd>
-                            </div>
-                          </dl>
-                        </div>
-                      );
-                    }}
-                  />
-                }
-              />
-              <Area
-                type="monotone"
-                dataKey="ratingAfter"
-                name="ELO"
-                stroke="var(--color-ratingAfter)"
-                strokeWidth={2}
-                fill="var(--color-ratingAfter)"
-                fillOpacity={0.08}
-                connectNulls={false}
-                isAnimationActive={false}
-                dot={
-                  hasGaps || data.length === 1
-                    ? { r: 3, fill: 'var(--color-ratingAfter)', strokeWidth: 0 }
-                    : false
-                }
-                activeDot={{
-                  r: 4,
-                  fill: 'var(--color-ratingAfter)',
-                  stroke: 'var(--card)',
-                  strokeWidth: 2,
-                }}
-              />
-            </AreaChart>
-          </ChartContainer>
+              <TableHeader>
+                <TableRow>
+                  <TableHead scope="col">{t('matchId')}</TableHead>
+                  <TableHead scope="col" className="text-right">
+                    {t('matchRatingAfter')}
+                  </TableHead>
+                  <TableHead scope="col" className="text-right">
+                    {t('eloDelta')}
+                  </TableHead>
+                  <TableHead scope="col">{t('time')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.map((point) => (
+                  <TableRow key={point.matchNumber}>
+                    <TableHead scope="row" className="whitespace-normal">
+                      {t('ratingTrendMatch', { number: point.matchNumber })} · #{point.matchId}
+                    </TableHead>
+                    <TableCell className="text-right">
+                      {formatMetric(point.ratingAfter, 2)}
+                    </TableCell>
+                    <TableCell className={`text-right ${eloChangeClass(point.change)}`}>
+                      {formatDelta(point.change)}
+                    </TableCell>
+                    <TableCell className="whitespace-normal">
+                      {formatTime(point.endTime, locale)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        ) : (
+          <Suspense fallback={placeholder}>
+            <RatingTrendPlot {...trend} />
+          </Suspense>
         )}
       </CardContent>
     </Card>
