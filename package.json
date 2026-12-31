@@ -9,7 +9,7 @@
   "license": "MIT",
   "packageManager": "pnpm@10.34.6",
   "engines": {
-    "node": ">=22.16.0"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "scripts": {
     "postinstall": "node scripts/install-electron.mjs",
@@ -57,7 +57,7 @@
     "electron": "45.3.1",
     "electron-builder": "26.18.0",
     "highs": "1.16.1",
-    "jsdom": "26.1.0",
+    "jsdom": "31.0.1",
     "prettier": "3.10.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",

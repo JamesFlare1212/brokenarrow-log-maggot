@@ -158,7 +158,7 @@ describe('profile refresh and report scopes', () => {
 
       if (first === 'profile') {
         await act(async () => profileRequest.resolve(profile));
-        expect(screen.getByRole('tab', { name: '相遇记录 0' })).toBeTruthy();
+        expect(screen.getByRole('tab', { name: /^相遇记录 ?0$/ })).toBeTruthy();
         expect(matchTable.getAttribute('aria-busy')).toBe('true');
         expect(copy.hasAttribute('disabled')).toBe(true);
         expect(screen.queryByText('暂无对局数据')).toBeNull();
@@ -564,7 +564,7 @@ describe('profile refresh and report scopes', () => {
       wrapper: wrapper(native.api),
     });
     await screen.findByRole('table', { name: '对局数据' });
-    const encountersTab = await screen.findByRole('tab', { name: '相遇记录 3' });
+    const encountersTab = await screen.findByRole('tab', { name: /^相遇记录 ?3$/ });
     expect(screen.queryByText('正在显示缓存对局，刷新可获取最新记录。')).toBeNull();
     expect(within(container).queryByRole('alert')).toBeNull();
     expect(screen.queryByText('Recent matches are cached')).toBeNull();
@@ -576,7 +576,7 @@ describe('profile refresh and report scopes', () => {
     const encounters = screen.getByRole('table', { name: '相遇记录' });
     expect(within(encounters).getAllByRole('row')).toHaveLength(4);
     expect(within(encounters).getByText('自定义')).toBeTruthy();
-    await user.click(screen.getByRole('tab', { name: '地图表现 2' }));
+    await user.click(screen.getByRole('tab', { name: /^地图表现 ?2$/ }));
     const maps = screen.getByRole('list', { name: '地图表现' });
     expect(within(maps).getByText('0%')).toBeTruthy();
     expect(within(maps).getAllByText('—')).toHaveLength(3);

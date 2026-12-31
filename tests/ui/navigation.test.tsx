@@ -235,7 +235,8 @@ describe('user interaction regressions', () => {
     const search = screen.getByLabelText(translate('zh', 'searchLabel'));
     fireEvent.change(search, { target: { value: localPlayer.name } });
     fireEvent.click(screen.getByRole('button', { name: '搜索' }));
-    const resultName = (name: string) => name.startsWith(`${localPlayer.name} #${localPlayer.id}`);
+    const resultName = (name: string) =>
+      name.replace(' #', '#').startsWith(`${localPlayer.name}#${localPlayer.id}`);
     await screen.findByRole('button', { name: resultName });
     fireEvent.scroll(scroll, { target: { scrollTop: 90 } });
     act(() => {

@@ -40,7 +40,7 @@ BARadar 是本地 Broken Arrow 对局助手。它从 GameLogs 增量读取房间
 
 ## 开发
 
-使用 Node.js 24 LTS 和 [`package.json`](package.json) 指定的 pnpm。`pnpm install` 会安装对应版本的 Electron。
+使用 Node.js 24 LTS（最低 24.15.0）和 [`package.json`](package.json) 指定的 pnpm。`pnpm install` 会安装对应版本的 Electron。
 
 - `pnpm dev` 启动 Vite 和 Electron，通过沙盒预加载脚本和类型化 IPC 访问本地服务。
 - `pnpm dev:web` 启动[浏览器开发版](http://127.0.0.1:5174/)。原生目录选择、真实录制和安装更新需要桌面版。

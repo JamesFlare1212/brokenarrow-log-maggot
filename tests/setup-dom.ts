@@ -41,8 +41,19 @@ if (typeof window !== 'undefined') {
         }
       },
     });
-  HTMLElement.prototype.showPopover ??= function () {};
-  HTMLElement.prototype.hidePopover ??= function () {};
+  const openPopovers = new WeakMap<HTMLElement, string>();
+  HTMLElement.prototype.showPopover ??= function () {
+    const mode = this.getAttribute('popover');
+    if (mode === null) return;
+    openPopovers.set(this, mode);
+    this.removeAttribute('popover');
+  };
+  HTMLElement.prototype.hidePopover ??= function () {
+    const mode = openPopovers.get(this);
+    if (mode === undefined) return;
+    this.setAttribute('popover', mode);
+    openPopovers.delete(this);
+  };
   HTMLDialogElement.prototype.showModal ??= function () {
     this.open = true;
   };
