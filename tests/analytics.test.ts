@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AnalyticsService,
   APTABASE_EVENTS_URL,
@@ -36,8 +36,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe('anonymous Aptabase delivery', () => {
-  it('sends nothing before consent or in unsupported runtimes', async () => {
+  beforeEach(() => {
     vi.useFakeTimers();
+  });
+
+  it('sends nothing before consent or in unsupported runtimes', async () => {
     for (const allowed of [true, false]) {
       const { analytics, fetchImpl } = setup({ allowed });
       if (!allowed) analytics.configure(true, 'en');
@@ -49,7 +52,6 @@ describe('anonymous Aptabase delivery', () => {
     }
   });
   it('sends the Aptabase envelope with system metadata and flat event properties only', async () => {
-    vi.useFakeTimers();
     const { analytics, fetchImpl, events } = setup();
     analytics.configure(true, 'en');
     analytics.operation('matches.list', true, 1);
@@ -97,7 +99,6 @@ describe('anonymous Aptabase delivery', () => {
     }
   });
   it('counts live starts once without sending the match identifier or replaying pre-consent starts', async () => {
-    vi.useFakeTimers();
     const { analytics, events } = setup();
     analytics.matchStarted('before-consent');
     analytics.configure(true, 'en');
@@ -110,7 +111,6 @@ describe('anonymous Aptabase delivery', () => {
     expect(JSON.stringify(events())).not.toMatch(/before-consent|private-match/);
   });
   it('aborts an in-flight request on opt-out and ignores its late acknowledgement', async () => {
-    vi.useFakeTimers();
     let resolve!: (response: Response) => void;
     const { analytics, fetchImpl } = setup({
       fetch: () =>
@@ -131,7 +131,6 @@ describe('anonymous Aptabase delivery', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
   it('retries transient delivery within the same anonymous session without changing capture time', async () => {
-    vi.useFakeTimers();
     vi.spyOn(Math, 'random').mockReturnValue(0);
     let calls = 0;
     const { analytics, fetchImpl } = setup({
@@ -146,7 +145,6 @@ describe('anonymous Aptabase delivery', () => {
     expect(fetchImpl.mock.calls[1]![1]!.body).toBe(fetchImpl.mock.calls[0]![1]!.body);
   });
   it('limits transient retries to three attempts and never retries permanent failures', async () => {
-    vi.useFakeTimers();
     const transient = setup({ fetch: async () => new Response(null, { status: 503 }) });
     transient.analytics.configure(true, 'en');
     await vi.advanceTimersByTimeAsync(20000);
@@ -157,7 +155,6 @@ describe('anonymous Aptabase delivery', () => {
     expect(permanent.fetchImpl).toHaveBeenCalledTimes(1);
   });
   it('honors Retry-After but drops events after five minutes in memory', async () => {
-    vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-10-27T12:00:00Z'));
     const { analytics, fetchImpl } = setup({
       fetch: async () => new Response(null, { status: 429, headers: { 'Retry-After': '300' } }),
@@ -167,7 +164,6 @@ describe('anonymous Aptabase delivery', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
   it('rotates sessions after an hour without events and at UTC midnight', async () => {
-    vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-10-27T12:00:00Z'));
     const { analytics, events } = setup();
     analytics.configure(true, 'en');
@@ -184,7 +180,6 @@ describe('anonymous Aptabase delivery', () => {
     expect(events().at(-1)!.sessionId).not.toBe(second);
   });
   it('discards unsent events at UTC midnight instead of replaying a previous-day session', async () => {
-    vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-10-27T23:59:59.500Z'));
     const { analytics, events } = setup();
     analytics.configure(true, 'en');
@@ -195,7 +190,6 @@ describe('anonymous Aptabase delivery', () => {
     expect(events().map((event) => event.eventName)).toEqual(['feature_used']);
   });
   it('does not preserve session IDs or queued events across restarts', async () => {
-    vi.useFakeTimers();
     const first = setup();
     first.analytics.configure(true, 'en');
     await vi.advanceTimersByTimeAsync(1000);
@@ -209,7 +203,6 @@ describe('anonymous Aptabase delivery', () => {
     expect(second.events()[0]!.sessionId).not.toBe(session);
   });
   it('keeps the queue and request sizes bounded', async () => {
-    vi.useFakeTimers();
     const { analytics, fetchImpl, events } = setup();
     analytics.configure(true, 'en');
     for (let index = 0; index < 1000; index++) analytics.operation('decks.backup', true, 12);
@@ -220,7 +213,6 @@ describe('anonymous Aptabase delivery', () => {
     ).toBe(true);
   });
   it('samples resources once per minute only while foreground and active', async () => {
-    vi.useFakeTimers();
     let foreground = false,
       active = false;
     const { analytics, events } = setup({ sampleRuntime: () => ({ foreground, active }) });
@@ -244,7 +236,6 @@ describe('anonymous Aptabase delivery', () => {
     expect(events().filter((event) => event.eventName === 'resource_sample')).toHaveLength(1);
   });
   it('uses a fresh session after clock rollback or a consent cycle', async () => {
-    vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-10-27T12:00:00Z'));
     const { analytics, events } = setup();
     analytics.configure(true, 'en');
@@ -262,7 +253,6 @@ describe('anonymous Aptabase delivery', () => {
     expect(events().at(-1)!.sessionId).not.toBe(second);
   });
   it('rejects long-task aggregates received while hidden or idle before they can extend a session', async () => {
-    vi.useFakeTimers();
     let foreground = false,
       active = false;
     const { analytics, events } = setup({ sampleRuntime: () => ({ foreground, active }) });
@@ -280,7 +270,6 @@ describe('anonymous Aptabase delivery', () => {
     expect(events().at(-1)!.props).toMatchObject({ metric: 'renderer_long_tasks', task_count: 1 });
   });
   it('excludes operations spanning consent boundaries and stops permanently on close', async () => {
-    vi.useFakeTimers();
     const { analytics, events, fetchImpl } = setup();
     const before = analytics.beginOperation('players.report');
     analytics.configure(true, 'en');
@@ -300,7 +289,6 @@ describe('anonymous Aptabase delivery', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(count);
   });
   it('bounds shutdown flush time and cancels the request when closing', async () => {
-    vi.useFakeTimers();
     const { analytics, fetchImpl } = setup({ fetch: () => new Promise(() => {}) });
     analytics.configure(true, 'en');
     const flush = analytics.flush(100);

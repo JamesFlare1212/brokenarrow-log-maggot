@@ -1,5 +1,8 @@
 export * from './models';
+export * from './health';
+export * from './config';
 export * from './rpc';
+export * from './browser-fixture';
 export * from './cache';
 export * from './updates';
 export * from './batrace';
@@ -7,3 +10,5 @@ export * from './analytics';
 export * from './titles';
 export * from './score-labels';
 export * from './recording';
+export * from './timeline';
+export * from './supply';

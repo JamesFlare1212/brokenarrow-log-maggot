@@ -1,13 +1,18 @@
 import type { Match, MatchPlayer, MaggotReport, MaggotRow, Mode, Outcome } from '@ba/contracts';
-import { array, object, number, text, team, timestamp, boolean } from './values';
+import { array, object, number, text, team, timestamp, boolean, replayVersion } from './values';
 import { mergePlayers } from './merge';
 import { matchTitles } from './titles';
 export const MAP_NAMES: Record<number, string> = {
+  1: 'Test_map',
   3: 'Baltiisk',
   4: 'Coast',
   6: 'River',
   7: 'Dam',
-  9: 'Airport',
+  5: 'Airport',
+  8: 'Tallinn Harbour',
+  9: 'Airbase',
+  14: 'Jelgava',
+  15: 'Narva',
   10: 'Frontiers',
   11: 'Central Village',
   12: 'Oil refinery',
@@ -17,6 +22,12 @@ export const MAP_NAMES: Record<number, string> = {
   20: 'Parnu',
   21: 'Chernyakhovsk',
   22: 'Ignalina Powerplant',
+  23: 'Kaliningrad',
+  25: 'Kadaga Military Base',
+  26: 'NuclearLenin',
+  27: 'Daugavpils',
+  28: 'Coal Mountain',
+  30: 'Tallinn Fortress',
 };
 export function mapName(id: number | null): string {
   return id == null ? '' : MAP_NAMES[id] || `map:${id}`;
@@ -51,6 +62,24 @@ export function emptyPlayer(id: string, name = id): MatchPlayer {
     medals: null,
   };
 }
+export const matchReportWindow = 10 * 60_000;
+
+export function awaitingMatchReport(
+  match: Match,
+  now = Date.now(),
+): match is Match & { fid: string; endedAt: number } {
+  return (
+    match.outcome === 'unknown' &&
+    !match.restarted &&
+    match.mode !== 'pve' &&
+    !!match.fid &&
+    /^[1-9]\d*$/.test(match.fid) &&
+    match.endedAt !== null &&
+    match.endedAt <= now &&
+    now - match.endedAt < matchReportWindow
+  );
+}
+
 export function emptyMatch(id: string, at: number | null = null): Match {
   return {
     id,
@@ -102,6 +131,12 @@ export function normalizePlayer(
     damageReceived: metric('damageReceived', 'DamageReceived'),
     dlRatio: metric('dlRatio', 'DLRatio'),
     supplyPoints: metric('supplyPoints', 'SupplyPointsConsumed'),
+    lossCount: metric('lossCount', 'Losses'),
+    supplyProvided: metric('supplyProvided', 'SupplyPointsConsumedByAllies'),
+    supplyFromAllies: metric('supplyFromAllies', 'SupplyPointsConsumedFromAllies'),
+    supplyDestroyed: metric('supplyDestroyed', 'SupplyDestroyed'),
+    deployedValue: metric('deployedValue', 'TotalSpawnedUnitScore'),
+    refundedValue: metric('refundedValue', 'TotalRefundedUnitScore'),
     exp: metric('exp', 'TotalExp'),
     medals: Array.isArray(p.Medals) ? p.Medals.length : metric('medals', 'Medals'),
   };
@@ -210,8 +245,10 @@ export function normalizeMatch(
           : boolean(p.localWon) === false
             ? 'loss'
             : base.outcome;
+  const clientVersion = replayVersion(p, options.id) ?? replayVersion(wrapper, options.id);
   const match: Match = {
     ...base,
+    ...(clientVersion && { clientVersion }),
     id: options.id,
     fid: /^\d+$/.test(options.id) ? options.id : base.fid,
     players,
@@ -225,7 +262,9 @@ export function normalizeMatch(
     map: map || base.map,
     mapId: number(p.mapId ?? p.MapId) ?? mapId(map) ?? base.mapId,
     scenario,
-    startedAt: legacy ? (number(p.startedAt ?? p.startTime) ?? base.startedAt) : base.startedAt,
+    startedAt: legacy
+      ? (number(p.startedAt ?? p.startTime) ?? base.startedAt)
+      : (base.startedAt ?? timestamp(p.StartTime)),
     endedAt: legacy
       ? (number(p.endedAt ?? p.endTime ?? p.archivedAt) ?? base.endedAt)
       : (timestamp(p.EndTime) ?? base.endedAt),

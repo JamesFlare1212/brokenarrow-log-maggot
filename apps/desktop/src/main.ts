@@ -12,8 +12,15 @@ import { existsSync } from 'node:fs';
 import electronUpdater from 'electron-updater';
 import { join, resolve } from 'node:path';
 import { mkdir } from 'node:fs/promises';
-import { Application, type Platform } from '@ba/server';
-import { rpcSchemas, windowThemeColorsSchema, type RpcMethod } from '@ba/contracts';
+import { Application, gameReplayDirectory, type Platform } from '@ba/server';
+import {
+  rpcSchemas,
+  blocksUpdateInstall,
+  isRecordingRetired,
+  windowThemeColorsSchema,
+  type RpcMethod,
+  type RecordingCodec,
+} from '@ba/contracts';
 import { errorMessage } from '@ba/shared';
 import { RecordingController } from './recordings/controller';
 import { ReplayProtocol } from './recordings/protocol';
@@ -21,15 +28,15 @@ import { selectDirectory, detectLogDirectory, openPath } from './directories';
 import { UpdateController } from './updates/controller';
 import { readInstallRecord, writeInstallRecord } from './updates/install-record';
 import { sampleAnalyticsRuntime } from './analytics-runtime';
-// Temporary workaround for BATrace QUIC/HTTP/3 stalls; revisit after Chromium/network fixes.
-// See docs/architecture.md#temporary-quic-workaround for removal criteria.
 app.commandLine.appendSwitch('disable-quic');
-protocol.registerSchemesAsPrivileged([
-  {
-    scheme: 'ba-replay',
-    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
-  },
-]);
+const recordingRetired = isRecordingRetired(app.getVersion());
+if (!recordingRetired)
+  protocol.registerSchemesAsPrivileged([
+    {
+      scheme: 'ba-replay',
+      privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
+    },
+  ]);
 if (process.env.BA_USER_DATA) app.setPath('userData', resolve(process.env.BA_USER_DATA));
 let window: BrowserWindow | null = null,
   service: Application | null = null,
@@ -41,18 +48,46 @@ process.on('uncaughtExceptionMonitor', (error) => service?.reportError('main', e
 const smoke = process.env.BA_SMOKE === '1';
 const offline = process.env.BA_OFFLINE === '1';
 const allowedDevUrl = process.env.BA_RENDERER_URL || '';
-// Fallback colors until the renderer supplies the active palette.
 const windowColors = {
   light: { color: '#ffffff', symbolColor: '#262626' },
   dark: { color: '#0a0a0a', symbolColor: '#fafafa' },
 };
 function canInstallUpdate(): boolean {
-  const match = service?.parser.snapshot().current;
   return (
     !quitting &&
-    !(match && !match.endedAt) &&
-    !['starting', 'recording', 'stopping'].includes(recordings?.status().phase ?? 'idle')
+    !!service &&
+    !blocksUpdateInstall(service.parser.snapshot(), service.watcher.status(), recordings?.status())
   );
+}
+function initializeRecordings(
+  root: string,
+  userDir: string,
+  emit: (event: Parameters<Application['event']>[0]) => void,
+): NonNullable<Platform['recordings']> {
+  const protocol = new ReplayProtocol();
+  protocol.register();
+  replays = protocol;
+  const controller = new RecordingController(
+    join(__dirname, 'recorder-preload.cjs'),
+    join(root, 'apps/web/dist/recorder.html'),
+    () => service?.files.dir() || join(userDir, 'replays'),
+    (recording) => emit({ type: 'recording', recording }),
+    (name, duration, match) => {
+      service?.db.setState('replay:' + name, { duration, map: match.map, fid: match.fid });
+      emit({ type: 'replays' });
+    },
+    (sessionId, dataUrl, hasAudio) => emit({ type: 'preview', sessionId, dataUrl, hasAudio }),
+  );
+  recordings = controller;
+  return {
+    status: () => controller.status(),
+    start: (match, config, test) => controller.start(match, config, test),
+    stop: (match) => controller.stop(match),
+    abort: () => controller.abort(),
+    displays: () => controller.displays(),
+    thumbnail: (id) => controller.thumbnail(id),
+    playback: async (path) => protocol.url(path),
+  };
 }
 async function start(): Promise<void> {
   const root = resolve(__dirname, '../../..'),
@@ -80,6 +115,9 @@ async function start(): Promise<void> {
     emit: (state) => emit({ type: 'updates', updates: state }),
     canInstall: canInstallUpdate,
     prepareInstall: async (targetVersion) => {
+      await service?.watcher.poll();
+      if (!canInstallUpdate())
+        throw new Error('A match or recording started. Install after it finishes.');
       await writeInstallRecord(installRecord, app.getVersion(), targetVersion);
       if (!canInstallUpdate())
         throw new Error('A match or recording started. Install after it finishes.');
@@ -87,10 +125,9 @@ async function start(): Promise<void> {
       await service?.stop();
       await recordings?.abort();
       replays?.close();
-      // Keep the app alive until electron-updater starts NSIS and calls quit.
     },
     installFailed: (error) => {
-      if (!quitting) return; // Preparation failed before closing the service; retry in the UI.
+      if (!quitting) return;
       dialog.showErrorBox(
         '更新安装失败 / Update failed',
         error + '\n应用将重新启动 / The app will restart.',
@@ -99,21 +136,8 @@ async function start(): Promise<void> {
       app.exit(1);
     },
   });
-  replays = new ReplayProtocol();
-  replays.register();
-  recordings = new RecordingController(
-    join(__dirname, 'recorder-preload.cjs'),
-    join(root, 'apps/web/dist/recorder.html'),
-    () => service?.files.dir() || join(userDir, 'replays'),
-    (recording) => emit({ type: 'recording', recording }),
-    (name, duration, match) => {
-      service?.db.setState('replay:' + name, { duration, map: match.map, fid: match.fid });
-      emit({ type: 'replays' });
-    },
-    (sessionId, dataUrl, hasAudio) => emit({ type: 'preview', sessionId, dataUrl, hasAudio }),
-  );
-  const nativeRecordings = recordings;
   const platform: Platform = {
+    gameReplayDirectory: gameReplayDirectory(app.getPath('home')),
     analytics: {
       enabled:
         app.isPackaged &&
@@ -127,7 +151,7 @@ async function start(): Promise<void> {
     updates,
     version: app.getVersion(),
     http: {
-      offline,
+      offline: offline && !smoke && !app.isPackaged && allowedDevUrl ? 'fixture-cache' : offline,
       fetch: offline
         ? async () => {
             throw new Error('Network disabled in offline real-data mode');
@@ -148,15 +172,7 @@ async function start(): Promise<void> {
     notify: (title, body) => {
       if (!smoke && Notification.isSupported()) new Notification({ title, body }).show();
     },
-    recordings: {
-      status: () => nativeRecordings.status(),
-      start: (match, config, test) => nativeRecordings.start(match, config, test),
-      stop: (match) => nativeRecordings.stop(match),
-      abort: () => nativeRecordings.abort(),
-      displays: () => nativeRecordings.displays(),
-      thumbnail: (id) => nativeRecordings.thumbnail(id),
-      playback: async (path) => replays?.url(path) || '',
-    },
+    recordings: recordingRetired ? undefined : initializeRecordings(root, userDir, emit),
   };
   service = new Application(
     userDir,
@@ -239,12 +255,11 @@ async function start(): Promise<void> {
         };
         document.querySelector('.app-dialog .dialog-footer button')?.click();
         await waitFor(() => !document.querySelector('.app-dialog'));
-        document.querySelector('.nav-item[aria-label="对局录像"], .nav-item[aria-label="Recordings"]').click();
-        const settings = await waitFor(() => Array.from(document.querySelectorAll('button'))
-          .find(button => ['录像设置', 'Recording settings'].includes(button.textContent.trim())));
-        settings.click();
-        const dialog = await waitFor(() => document.querySelector('.recording-settings-dialog'));
-        // Exercise the shared dialog layout with content as wide and tall as match details.
+        document.querySelector('.nav-item[aria-label="对局档案"], .nav-item[aria-label="Match archive"]').click();
+        const addMatch = await waitFor(() => Array.from(document.querySelectorAll('button'))
+          .find(button => ['收录对局', 'Add match'].includes(button.textContent.trim())));
+        addMatch.click();
+        const dialog = await waitFor(() => document.querySelector('.app-dialog:has(.add-match-form)'));
         dialog.style.width = 'calc(100% - 3rem)';
         dialog.style.maxWidth = 'none';
         dialog.style.height = '100svh';
@@ -271,20 +286,19 @@ async function start(): Promise<void> {
         await window.assistant.setWindowTheme(theme, colors);
         await document.fonts.ready;
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        // Measure native and DOM geometry together after theme changes and layout settle.
         const area = overlay?.getTitlebarAreaRect();
         const bounds = workspace.getBoundingClientRect();
         const toolbarBounds = toolbar.getBoundingClientRect();
         const actionsBounds = actions.getBoundingClientRect();
         const toolbarStyle = getComputedStyle(toolbar);
         const separatorWidth = parseFloat(toolbarStyle.borderBottomWidth);
-        const dialog = document.querySelector('.recording-settings-dialog');
+        const dialog = document.querySelector('.app-dialog:has(.add-match-form)');
         const dialogBounds = dialog.getBoundingClientRect();
         const backdrop = document.querySelector('[data-slot="dialog-overlay"]');
         const backdropBounds = backdrop.getBoundingClientRect();
         const headerTarget = document.elementFromPoint(
           toolbarBounds.left + 8, toolbarBounds.top + toolbarBounds.height / 2);
-        const close = dialog.querySelector('[data-slot="dialog-close"]');
+        const close = dialog.querySelector('button[aria-label="关闭"], button[aria-label="Close"]');
         const closeBounds = close.getBoundingClientRect();
         const closeTarget = document.elementFromPoint(
           closeBounds.x + closeBounds.width / 2, closeBounds.y + closeBounds.height / 2);
@@ -316,7 +330,6 @@ async function start(): Promise<void> {
             getComputedStyle(backdrop).backdropFilter !== 'none' && backdrop.contains(headerTarget),
           dialogCloseAccessible: closeBounds.top >= area?.bottom &&
             closeBounds.bottom <= dialogBounds.bottom && close.contains(closeTarget),
-          // Native viewport dimensions round to integers at fractional display scales.
           flush: Math.abs(bounds?.top) < 1 && Math.abs(bounds?.right - innerWidth) < 1 &&
             Math.abs(bounds?.bottom - innerHeight) < 1,
         };
@@ -343,8 +356,12 @@ async function start(): Promise<void> {
       result.matches = await window.webContents.executeJavaScript(
         "window.assistant.invoke('matches.list', {}).then(matches => matches.length)",
       );
+      console.log('SMOKE_STAGE match-details');
       const { verifyMatchDetails } = await import('./match-smoke');
       result.matchDetails = await verifyMatchDetails(window);
+      console.log('SMOKE_STAGE timeline');
+      const { verifyMatchTimeline } = await import('./timeline-smoke');
+      result.timeline = await verifyMatchTimeline(window);
     }
     console.log('SMOKE_RESULT', JSON.stringify(result));
     await shutdown();
@@ -369,8 +386,8 @@ ipcMain.handle('ba:window:theme', (event, mode: unknown, input: unknown) => {
   window.setBackgroundColor(palette.color);
 });
 ipcMain.handle('ba:recording:config', (event) => recordings?.config(event.sender.id));
-ipcMain.handle('ba:recording:started', (event, id: string, audio: boolean) =>
-  recordings?.ready(event.sender.id, id, audio),
+ipcMain.handle('ba:recording:started', (event, id: string, audio: boolean, codec: RecordingCodec) =>
+  recordings?.ready(event.sender.id, id, audio, codec),
 );
 ipcMain.handle('ba:recording:chunk', (event, id: string, sequence: number, data: ArrayBuffer) =>
   recordings?.chunk(event.sender.id, id, sequence, data),
@@ -384,9 +401,7 @@ ipcMain.handle('ba:recording:failure', (event, id: string, error: string) =>
 ipcMain.on('ba:recording:preview', (event, id: string, dataUrl: string, audio: boolean) => {
   try {
     recordings?.preview(event.sender.id, id, dataUrl, audio);
-  } catch {
-    /* Discard previews from a destroyed recording session. */
-  }
+  } catch {}
 });
 async function shutdown(): Promise<void> {
   if (quitting) return;

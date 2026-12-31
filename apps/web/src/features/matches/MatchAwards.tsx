@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { MatchScoreLabel, MatchTitle } from '@ba/contracts';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
@@ -12,7 +13,7 @@ const awardColors: Record<MatchAward['tone'], string> = {
   secondary: 'text-foreground',
 };
 
-export function MatchAwards({
+export const MatchAwards = memo(function MatchAwards({
   titles,
   scoreLabels = [],
 }: {
@@ -27,7 +28,7 @@ export function MatchAwards({
       {groups.map((group) => (
         <div
           key={group.source}
-          className="match-awards"
+          className="match-awards inline-flex items-center flex-wrap gap-1 min-w-0 max-w-full"
           data-award-source={group.source}
           role="group"
           aria-label={group.name}
@@ -36,18 +37,21 @@ export function MatchAwards({
             <TooltipBadge
               key={award.id}
               variant={award.tone}
-              className="match-award-button"
+              className="match-award-button [.player-card_&]:pointer-events-auto [.match-player-labels_&]:max-w-48 [.match-player-labels_&]:shrink-0 min-w-0 max-w-full"
               data-award-id={award.id}
+              aria-label={award.name}
               tooltip={<AwardDetails award={award} />}
             >
-              {award.name}
+              <span className="match-award-label min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
+                {award.name}
+              </span>
             </TooltipBadge>
           ))}
         </div>
       ))}
     </>
   );
-}
+});
 
 function AwardDetails({ award }: { award: MatchAward }) {
   const { t } = useI18n();

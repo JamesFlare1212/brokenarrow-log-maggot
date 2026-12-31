@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+'@vitest-environment jsdom';
 import type { ReactElement } from 'react';
 import type { Bridge } from '@ba/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -41,7 +41,11 @@ describe('application startup with the removed demo query', () => {
     await import('../apps/web/src/main');
 
     expect(render).toHaveBeenCalledWith(
-      expect.objectContaining({ props: expect.objectContaining({ className: 'startup-error' }) }),
+      expect.objectContaining({
+        props: expect.objectContaining({
+          className: expect.stringMatching(/(?:^|\s)startup-error(?:\s|$)/),
+        }),
+      }),
     );
     expect(createFixtureBridge).not.toHaveBeenCalled();
   });
@@ -57,6 +61,17 @@ describe('application startup with the removed demo query', () => {
 
     expect(createFixtureBridge).toHaveBeenCalledOnce();
     expect(renderedBridge()).toBe(api);
+  });
+
+  it('runs desktop fixture scenes against the native isolated profile, not the browser server', async () => {
+    vi.stubEnv('MODE', 'desktop-fixtures');
+    vi.stubEnv('DEV', true);
+    window.assistant = { invoke: vi.fn(), subscribe: vi.fn() } as Bridge;
+    await import('../apps/web/src/main');
+    await vi.dynamicImportSettled();
+    expect(renderedBridge()).toBe(window.assistant);
+    expect(render.mock.calls[0]![0].props.children.props.desktop).toBe(true);
+    expect(createFixtureBridge).not.toHaveBeenCalled();
   });
 
   it('uses the native bridge when available', async () => {

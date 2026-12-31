@@ -1,10 +1,12 @@
 import { randomInt } from 'node:crypto';
+import { object } from '@ba/shared';
 import { z } from 'zod';
 import {
   DIAGNOSTIC_ERROR_TYPES,
   diagnosticFrames,
   isDiagnosticFilename,
   type DiagnosticFrame,
+  type RpcMethod,
 } from '@ba/contracts';
 
 export const MAX_PENDING_EVENTS = 200;
@@ -18,6 +20,7 @@ export type AnalyticsEventName =
   | 'resource_sample'
   | 'match_started'
   | 'feature_used'
+  | 'section_viewed'
   | 'operation_completed'
   | 'app_error'
   | 'error_summary'
@@ -59,12 +62,11 @@ export interface PendingAnalyticsEvent {
   expiresAt: number;
   delivered?: () => void;
 }
-/** Only anonymous update outcome metadata survives a restart. Event payloads never do. */
 export interface PendingUpdateStore {
   load(): unknown;
   save(value: PendingUpdate | null): void;
 }
-export const versionSchema = z
+const versionSchema = z
   .string()
   .max(50)
   .regex(/^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/);
@@ -84,7 +86,26 @@ export const pendingUpdateSchema = z
   })
   .strict();
 export type PendingUpdate = z.infer<typeof pendingUpdateSchema>;
-/** Match the Electron SDK's timestamp plus random eight-digit anonymous session format. */
+const timelineReasons = [
+  'missing-unit-data',
+  'invalid-time',
+  'unsupported-mode',
+  'replay-unavailable',
+] as const;
+const streamStates = ['deferred', 'ready', 'unavailable', 'private', 'pending', 'failed'] as const;
+export function operationAvailability(method: RpcMethod, output: unknown) {
+  if (method === 'matches.supply') return object(output).supply ? 'ready' : 'unavailable';
+  if (method !== 'matches.timeline') return;
+  const { status, reason, data } = object(output);
+  if (status === 'unavailable')
+    return timelineReasons.find((value) => value === reason) ?? 'unavailable';
+  if (status === 'ready') {
+    const { streamStatus } = object(data);
+    return streamStates.find((value) => value === streamStatus);
+  }
+}
+export type OperationAvailability = ReturnType<typeof operationAvailability>;
+
 export function newSessionId(now: number): string {
   return `${Math.floor(now / 1000)}${randomInt(100000000).toString().padStart(8, '0')}`;
 }

@@ -1,0 +1,1791 @@
+{
+  "10006426": {
+    "version": "1.3.0",
+    "teams": [
+      {
+        "inputs": [
+          { "id": 339, "given": 1854, "received": 0, "consumed": 14748 },
+          { "id": 471, "given": 0, "received": 776, "consumed": 2672 },
+          { "id": 8463, "given": 2223, "received": 3094, "consumed": 8479 },
+          { "id": 371448, "given": 3094, "received": 4632, "consumed": 18845 },
+          { "id": 526012, "given": 2409, "received": 1078, "consumed": 20455 }
+        ],
+        "left": [371448, 526012, 8463, 339],
+        "right": [8463, 371448, 526012, 471],
+        "links": [
+          {
+            "from": 8463,
+            "to": 371448,
+            "estimate": 2223,
+            "min": 2223,
+            "max": 2223
+          },
+          {
+            "from": 526012,
+            "to": 371448,
+            "estimate": 2409,
+            "min": 2409,
+            "max": 2409
+          },
+          { "from": 339, "to": 471, "estimate": 776, "min": 776, "max": 776 },
+          {
+            "from": 339,
+            "to": 526012,
+            "estimate": 1078,
+            "min": 1078,
+            "max": 1078
+          },
+          {
+            "from": 371448,
+            "to": 8463,
+            "estimate": 3094,
+            "min": 3094,
+            "max": 3094
+          }
+        ],
+        "cost": 35006,
+        "captured": 2753
+      },
+      {
+        "inputs": [
+          { "id": 75402, "given": 11289, "received": 23613, "consumed": 35839 },
+          {
+            "id": 158856,
+            "given": 15568,
+            "received": 19673,
+            "consumed": 46883
+          },
+          { "id": 211470, "given": 2641, "received": 0, "consumed": 7629 },
+          { "id": 324692, "given": 22060, "received": 8128, "consumed": 23247 },
+          { "id": 420025, "given": 3500, "received": 3644, "consumed": 27619 }
+        ],
+        "left": [158856, 324692, 420025, 75402, 211470],
+        "right": [75402, 158856, 324692, 420025],
+        "links": [
+          {
+            "from": 420025,
+            "to": 324692,
+            "estimate": 3,
+            "min": 0,
+            "max": 1111.7005
+          },
+          {
+            "from": 420025,
+            "to": 158856,
+            "estimate": 3497,
+            "min": 1801.6596,
+            "max": 3500
+          },
+          {
+            "from": 420025,
+            "to": 75402,
+            "estimate": 0,
+            "min": 0,
+            "max": 586.6399
+          },
+          {
+            "from": 324692,
+            "to": 75402,
+            "estimate": 10956,
+            "min": 9464.9307,
+            "max": 12069.0618
+          },
+          { "from": 158856, "to": 420025, "estimate": 0, "min": 0, "max": 151 },
+          {
+            "from": 158856,
+            "to": 75402,
+            "estimate": 12657,
+            "min": 11096.0483,
+            "max": 14009.3193
+          },
+          {
+            "from": 75402,
+            "to": 324692,
+            "estimate": 4428,
+            "min": 1839.5369,
+            "max": 5934.3193
+          },
+          {
+            "from": 324692,
+            "to": 158856,
+            "estimate": 9466,
+            "min": 8352.9382,
+            "max": 10957.0693
+          },
+          {
+            "from": 75402,
+            "to": 158856,
+            "estimate": 6710,
+            "min": 5354.6807,
+            "max": 9379.6521
+          },
+          {
+            "from": 75402,
+            "to": 420025,
+            "estimate": 151,
+            "min": 0,
+            "max": 151
+          },
+          {
+            "from": 324692,
+            "to": 420025,
+            "estimate": 1638,
+            "min": 1638,
+            "max": 1638
+          },
+          {
+            "from": 211470,
+            "to": 420025,
+            "estimate": 1855,
+            "min": 1855,
+            "max": 1855
+          },
+          {
+            "from": 211470,
+            "to": 324692,
+            "estimate": 786,
+            "min": 786,
+            "max": 786
+          },
+          {
+            "from": 158856,
+            "to": 324692,
+            "estimate": 2911,
+            "min": 1407.6807,
+            "max": 4471.9517
+          }
+        ],
+        "cost": 34711,
+        "captured": 0
+      }
+    ],
+    "captures": [
+      {
+        "id": 164836,
+        "time": 1866700,
+        "from": 8463,
+        "to": 420025,
+        "score": 2043,
+        "fate": "destroyed",
+        "remaining": 1241,
+        "until": 1897300,
+        "team": 1
+      },
+      {
+        "id": 164200,
+        "time": 1892701,
+        "from": 8463,
+        "to": 420025,
+        "score": 710,
+        "fate": "destroyed",
+        "remaining": 710,
+        "until": 1914901,
+        "team": 1
+      }
+    ]
+  },
+  "10196204": {
+    "version": "1.5.0",
+    "teams": [
+      {
+        "inputs": [
+          { "id": 10657, "given": 298, "received": 5021, "consumed": 26253 },
+          { "id": 19499, "given": 8544, "received": 0, "consumed": 10983 },
+          { "id": 210749, "given": 4755, "received": 0, "consumed": 49422 },
+          { "id": 413530, "given": 0, "received": 8544, "consumed": 11544 },
+          { "id": 439857, "given": 266, "received": 298, "consumed": 31791 }
+        ],
+        "left": [19499, 210749, 439857, 10657],
+        "right": [413530, 10657, 439857],
+        "links": [
+          {
+            "from": 210749,
+            "to": 10657,
+            "estimate": 4755,
+            "min": 4755,
+            "max": 4755
+          },
+          {
+            "from": 19499,
+            "to": 413530,
+            "estimate": 8544,
+            "min": 8544,
+            "max": 8544
+          },
+          {
+            "from": 10657,
+            "to": 439857,
+            "estimate": 298,
+            "min": 298,
+            "max": 298
+          },
+          {
+            "from": 439857,
+            "to": 10657,
+            "estimate": 266,
+            "min": 266,
+            "max": 266
+          }
+        ],
+        "cost": 23632,
+        "captured": 4838
+      },
+      {
+        "inputs": [
+          { "id": 8863, "given": 1255, "received": 9367, "consumed": 56610 },
+          { "id": 254680, "given": 4888, "received": 11532, "consumed": 23656 },
+          { "id": 322656, "given": 9367, "received": 1255, "consumed": 16703 },
+          { "id": 451691, "given": 15883, "received": 5113, "consumed": 19068 },
+          { "id": 562749, "given": 225, "received": 4351, "consumed": 18992 }
+        ],
+        "left": [451691, 322656, 254680, 562749, 8863],
+        "right": [254680, 562749, 8863, 451691, 322656],
+        "links": [
+          {
+            "from": 451691,
+            "to": 562749,
+            "estimate": 4351,
+            "min": 4351,
+            "max": 4351
+          },
+          {
+            "from": 451691,
+            "to": 254680,
+            "estimate": 11532,
+            "min": 11532,
+            "max": 11532
+          },
+          {
+            "from": 254680,
+            "to": 451691,
+            "estimate": 4888,
+            "min": 4888,
+            "max": 4888
+          },
+          {
+            "from": 322656,
+            "to": 8863,
+            "estimate": 9367,
+            "min": 9367,
+            "max": 9367
+          },
+          {
+            "from": 562749,
+            "to": 451691,
+            "estimate": 225,
+            "min": 225,
+            "max": 225
+          },
+          {
+            "from": 8863,
+            "to": 322656,
+            "estimate": 1255,
+            "min": 1255,
+            "max": 1255
+          }
+        ],
+        "cost": 64783,
+        "captured": 5965
+      }
+    ],
+    "captures": [
+      {
+        "id": 9423,
+        "time": 568038,
+        "from": 254680,
+        "to": 439857,
+        "score": 1229,
+        "fate": "destroyed",
+        "remaining": 739,
+        "until": 754070,
+        "team": 0
+      },
+      {
+        "id": 10425,
+        "time": 1092836,
+        "from": 19499,
+        "to": 8863,
+        "score": 4838,
+        "fate": "destroyed",
+        "remaining": 4838,
+        "until": 1106336,
+        "team": 1
+      },
+      {
+        "id": 9817,
+        "time": 2076303,
+        "from": 322656,
+        "to": 210749,
+        "score": 867,
+        "fate": "retaken",
+        "remaining": 2383,
+        "until": 2212704,
+        "team": 0
+      },
+      {
+        "id": 16864,
+        "time": 2421004,
+        "from": 322656,
+        "to": 413530,
+        "score": 3869,
+        "fate": "destroyed",
+        "remaining": 3867,
+        "until": 2423404,
+        "team": 0
+      }
+    ]
+  },
+  "10196744": {
+    "version": "1.5.0",
+    "teams": [
+      {
+        "inputs": [
+          { "id": 1235, "given": 0, "received": 0, "consumed": 0 },
+          { "id": 7498, "given": 0, "received": 0, "consumed": 102 },
+          { "id": 33353, "given": 0, "received": 0, "consumed": 0 },
+          { "id": 125794, "given": 0, "received": 0, "consumed": 0 },
+          { "id": 452441, "given": 0, "received": 0, "consumed": 0 }
+        ],
+        "left": [],
+        "right": [],
+        "links": [],
+        "cost": 0,
+        "captured": 0
+      },
+      {
+        "inputs": [
+          { "id": 8863, "given": 0, "received": 0, "consumed": 0 },
+          { "id": 254680, "given": 0, "received": 0, "consumed": 100 },
+          { "id": 322656, "given": 0, "received": 0, "consumed": 0 },
+          { "id": 451691, "given": 0, "received": 0, "consumed": 0 },
+          { "id": 562749, "given": 0, "received": 0, "consumed": 402 }
+        ],
+        "left": [],
+        "right": [],
+        "links": [],
+        "cost": 0,
+        "captured": 0
+      }
+    ],
+    "captures": []
+  },
+  "10196812": {
+    "version": "1.5.0",
+    "teams": [
+      {
+        "inputs": [
+          { "id": 18279, "given": 0, "received": 0, "consumed": 283 },
+          { "id": 33130, "given": 0, "received": 0, "consumed": 1506 },
+          { "id": 79779, "given": 0, "received": 0, "consumed": 1992 },
+          { "id": 228459, "given": 0, "received": 0, "consumed": 802 },
+          { "id": 448863, "given": 0, "received": 0, "consumed": 2008 }
+        ],
+        "left": [],
+        "right": [],
+        "links": [],
+        "cost": 14313,
+        "captured": 0
+      },
+      {
+        "inputs": [
+          { "id": 8863, "given": 0, "received": 0, "consumed": 514 },
+          { "id": 254680, "given": 0, "received": 1422, "consumed": 3727 },
+          { "id": 322656, "given": 0, "received": 1389, "consumed": 2604 },
+          { "id": 451691, "given": 1422, "received": 0, "consumed": 2469 },
+          { "id": 562749, "given": 1389, "received": 0, "consumed": 5577 }
+        ],
+        "left": [451691, 562749],
+        "right": [254680, 322656],
+        "links": [
+          {
+            "from": 562749,
+            "to": 322656,
+            "estimate": 1389,
+            "min": 1389,
+            "max": 1389
+          },
+          {
+            "from": 451691,
+            "to": 254680,
+            "estimate": 1422,
+            "min": 1422,
+            "max": 1422
+          }
+        ],
+        "cost": 10391,
+        "captured": 0
+      }
+    ],
+    "captures": []
+  },
+  "10197041": {
+    "version": "1.5.0",
+    "teams": [
+      {
+        "inputs": [
+          { "id": 91857, "given": 70, "received": 0, "consumed": 7906 },
+          { "id": 281636, "given": 0, "received": 1510, "consumed": 4676 },
+          { "id": 359627, "given": 0, "received": 70, "consumed": 759 },
+          { "id": 420061, "given": 1510, "received": 0, "consumed": 5348 },
+          { "id": 511091, "given": 0, "received": 0, "consumed": 0 }
+        ],
+        "left": [420061, 91857],
+        "right": [281636, 359627],
+        "links": [
+          {
+            "from": 420061,
+            "to": 281636,
+            "estimate": 1510,
+            "min": 1510,
+            "max": 1510
+          },
+          { "from": 91857, "to": 359627, "estimate": 70, "min": 70, "max": 70 }
+        ],
+        "cost": 5648,
+        "captured": 0
+      },
+      {
+        "inputs": [
+          { "id": 8863, "given": 31, "received": 2202, "consumed": 3269 },
+          { "id": 74384, "given": 2442, "received": 0, "consumed": 4561 },
+          { "id": 254680, "given": 2202, "received": 2473, "consumed": 5008 },
+          { "id": 451691, "given": 1370, "received": 17, "consumed": 3944 },
+          { "id": 562749, "given": 17, "received": 1370, "consumed": 10995 }
+        ],
+        "left": [74384, 8863, 254680, 451691, 562749],
+        "right": [254680, 8863, 562749, 451691],
+        "links": [
+          {
+            "from": 254680,
+            "to": 8863,
+            "estimate": 2202,
+            "min": 2202,
+            "max": 2202
+          },
+          { "from": 8863, "to": 254680, "estimate": 31, "min": 31, "max": 31 },
+          {
+            "from": 451691,
+            "to": 562749,
+            "estimate": 1370,
+            "min": 1370,
+            "max": 1370
+          },
+          {
+            "from": 562749,
+            "to": 451691,
+            "estimate": 17,
+            "min": 17,
+            "max": 17
+          },
+          {
+            "from": 74384,
+            "to": 254680,
+            "estimate": 2442,
+            "min": 2442,
+            "max": 2442
+          }
+        ],
+        "cost": 12747,
+        "captured": 0
+      }
+    ],
+    "captures": []
+  },
+  "10197278": {
+    "version": "1.5.0",
+    "teams": [
+      {
+        "inputs": [
+          { "id": 8863, "given": 0, "received": 0, "consumed": 985 },
+          { "id": 13669, "given": 3882, "received": 4180, "consumed": 7117 },
+          { "id": 74384, "given": 4180, "received": 3882, "consumed": 6102 },
+          { "id": 451691, "given": 0, "received": 0, "consumed": 858 },
+          { "id": 562749, "given": 0, "received": 0, "consumed": 9006 }
+        ],
+        "left": [74384, 13669],
+        "right": [13669, 74384],
+        "links": [
+          {
+            "from": 74384,
+            "to": 13669,
+            "estimate": 4180,
+            "min": 4180,
+            "max": 4180
+          },
+          {
+            "from": 13669,
+            "to": 74384,
+            "estimate": 3882,
+            "min": 3882,
+            "max": 3882
+          }
+        ],
+        "cost": 2000,
+        "captured": 0
+      },
+      {
+        "inputs": [
+          { "id": 35718, "given": 0, "received": 0, "consumed": 113 },
+          { "id": 64941, "given": 0, "received": 0, "consumed": 0 },
+          { "id": 76823, "given": 0, "received": 1711, "consumed": 2842 },
+          { "id": 478330, "given": 1711, "received": 0, "consumed": 10111 },
+          { "id": 523690, "given": 0, "received": 0, "consumed": 2632 }
+        ],
+        "left": [478330],
+        "right": [76823],
+        "links": [
+          {
+            "from": 478330,
+            "to": 76823,
+            "estimate": 1711,
+            "min": 1711,
+            "max": 1711
+          }
+        ],
+        "cost": 4672,
+        "captured": 2000
+      }
+    ],
+    "captures": [
+      {
+        "id": 39582,
+        "time": 81200,
+        "from": 64941,
+        "to": 8863,
+        "score": 2000,
+        "fate": "destroyed",
+        "remaining": 2000,
+        "until": 83400,
+        "team": 0
+      }
+    ]
+  },
+  "10205196": {
+    "version": "1.5.0.1",
+    "teams": [
+      {
+        "inputs": [
+          { "id": 11129, "given": 0, "received": 0, "consumed": 19131 },
+          { "id": 16065, "given": 452, "received": 1825, "consumed": 30028 },
+          { "id": 121432, "given": 63, "received": 452, "consumed": 4165 },
+          { "id": 497098, "given": 857, "received": 3199, "consumed": 8980 },
+          { "id": 578636, "given": 4961, "received": 857, "consumed": 3862 }
+        ],
+        "left": [578636, 121432, 497098, 16065],
+        "right": [497098, 16065, 578636, 121432],
+        "links": [
+          {
+            "from": 16065,
+            "to": 121432,
+            "estimate": 452,
+            "min": 452,
+            "max": 452
+          },
+          { "from": 121432, "to": 16065, "estimate": 63, "min": 63, "max": 63 },
+          {
+            "from": 497098,
+            "to": 578636,
+            "estimate": 857,
+            "min": 857,
+            "max": 857
+          },
+          {
+            "from": 578636,
+            "to": 16065,
+            "estimate": 1762,
+            "min": 1762,
+            "max": 1762
+          },
+          {
+            "from": 578636,
+            "to": 497098,
+            "estimate": 3199,
+            "min": 3199,
+            "max": 3199
+          }
+        ],
+        "cost": 35097,
+        "captured": 0
+      },
+      {
+        "inputs": [
+          { "id": 8863, "given": 2508, "received": 818, "consumed": 26747 },
+          { "id": 115648, "given": 0, "received": 1821, "consumed": 13662 },
+          { "id": 254680, "given": 818, "received": 5548, "consumed": 27277 },
+          { "id": 451691, "given": 5410, "received": 0, "consumed": 21741 },
+          { "id": 518290, "given": 0, "received": 549, "consumed": 4054 }
+        ],
+        "left": [451691, 8863, 254680],
+        "right": [115648, 254680, 518290, 8863],
+        "links": [
+          {
+            "from": 8863,
+            "to": 254680,
+            "estimate": 1959,
+            "min": 1959,
+            "max": 1959
+          },
+          {
+            "from": 451691,
+            "to": 115648,
+            "estimate": 1821,
+            "min": 1821,
+            "max": 1821
+          },
+          {
+            "from": 8863,
+            "to": 518290,
+            "estimate": 549,
+            "min": 549,
+            "max": 549
+          },
+          {
+            "from": 254680,
+            "to": 8863,
+            "estimate": 818,
+            "min": 818,
+            "max": 818
+          },
+          {
+            "from": 451691,
+            "to": 254680,
+            "estimate": 3589,
+            "min": 3589,
+            "max": 3589
+          }
+        ],
+        "cost": 9350,
+        "captured": 0
+      }
+    ],
+    "captures": []
+  },
+  "10205642": {
+    "version": "1.5.0.1",
+    "teams": [
+      {
+        "inputs": [
+          { "id": 59514, "given": 1484, "received": 1155, "consumed": 38219 },
+          { "id": 73352, "given": 14599, "received": 4261, "consumed": 24866 },
+          { "id": 192640, "given": 3502, "received": 11501, "consumed": 17385 },
+          { "id": 210167, "given": 4276, "received": 31067, "consumed": 42420 },
+          { "id": 411162, "given": 25607, "received": 1484, "consumed": 44825 }
+        ],
+        "left": [411162, 73352, 210167, 192640, 59514],
+        "right": [59514, 210167, 192640, 73352, 411162],
+        "links": [
+          {
+            "from": 411162,
+            "to": 210167,
+            "estimate": 23693,
+            "min": 23693,
+            "max": 23693
+          },
+          {
+            "from": 73352,
+            "to": 210167,
+            "estimate": 7374,
+            "min": 7374,
+            "max": 7374
+          },
+          {
+            "from": 192640,
+            "to": 73352,
+            "estimate": 3502,
+            "min": 3502,
+            "max": 3502
+          },
+          {
+            "from": 411162,
+            "to": 59514,
+            "estimate": 1155,
+            "min": 1155,
+            "max": 1155
+          },
+          {
+            "from": 73352,
+            "to": 192640,
+            "estimate": 7225,
+            "min": 7225,
+            "max": 7225
+          },
+          {
+            "from": 210167,
+            "to": 192640,
+            "estimate": 4276,
+            "min": 4276,
+            "max": 4276
+          },
+          {
+            "from": 59514,
+            "to": 411162,
+            "estimate": 1484,
+            "min": 1484,
+            "max": 1484
+          },
+          {
+            "from": 411162,
+            "to": 73352,
+            "estimate": 759,
+            "min": 759,
+            "max": 759
+          }
+        ],
+        "cost": 20533,
+        "captured": 1187
+      },
+      {
+        "inputs": [
+          { "id": 8863, "given": 3957, "received": 1201, "consumed": 19242 },
+          { "id": 115648, "given": 0, "received": 4221, "consumed": 20484 },
+          { "id": 254680, "given": 1374, "received": 3855, "consumed": 23295 },
+          { "id": 451691, "given": 3855, "received": 1110, "consumed": 10679 },
+          { "id": 518290, "given": 1201, "received": 0, "consumed": 3972 }
+        ],
+        "left": [8863, 451691, 254680, 518290],
+        "right": [115648, 254680, 451691, 8863],
+        "links": [
+          {
+            "from": 451691,
+            "to": 254680,
+            "estimate": 3855,
+            "min": 3855,
+            "max": 3855
+          },
+          {
+            "from": 254680,
+            "to": 451691,
+            "estimate": 1110,
+            "min": 1110,
+            "max": 1110
+          },
+          {
+            "from": 254680,
+            "to": 115648,
+            "estimate": 264,
+            "min": 264,
+            "max": 264
+          },
+          {
+            "from": 518290,
+            "to": 8863,
+            "estimate": 1201,
+            "min": 1201,
+            "max": 1201
+          },
+          {
+            "from": 8863,
+            "to": 115648,
+            "estimate": 3957,
+            "min": 3957,
+            "max": 3957
+          }
+        ],
+        "cost": 39705,
+        "captured": 8920
+      }
+    ],
+    "captures": [
+      {
+        "id": 173620,
+        "time": 284099,
+        "from": 518290,
+        "to": 59514,
+        "score": 2932,
+        "fate": "destroyed",
+        "remaining": 2285,
+        "until": 300100,
+        "team": 0
+      },
+      {
+        "id": 173763,
+        "time": 1021200,
+        "from": 8863,
+        "to": 59514,
+        "score": 3352,
+        "fate": "destroyed",
+        "remaining": 3164,
+        "until": 1049300,
+        "team": 0
+      },
+      {
+        "id": 176183,
+        "time": 1612920,
+        "from": 59514,
+        "to": 518290,
+        "score": 1187,
+        "fate": "destroyed",
+        "remaining": 1187,
+        "until": 1645920,
+        "team": 1
+      },
+      {
+        "id": 175605,
+        "time": 1767120,
+        "from": 8863,
+        "to": 411162,
+        "score": 1437,
+        "fate": "destroyed",
+        "remaining": 1437,
+        "until": 1784721,
+        "team": 0
+      },
+      {
+        "id": 176116,
+        "time": 1935020,
+        "from": 115648,
+        "to": 210167,
+        "score": 1199,
+        "fate": "destroyed",
+        "remaining": 1196,
+        "until": 1942920,
+        "team": 0
+      }
+    ]
+  },
+  "10266722": {
+    "version": "1.5.0.2",
+    "teams": [
+      {
+        "inputs": [
+          { "id": 63165, "given": 105, "received": 884, "consumed": 7512 },
+          { "id": 75402, "given": 12647, "received": 8025, "consumed": 24007 },
+          { "id": 148260, "given": 1042, "received": 0, "consumed": 1466 },
+          { "id": 158856, "given": 8025, "received": 12647, "consumed": 16110 },
+          { "id": 258560, "given": 884, "received": 1147, "consumed": 22602 }
+        ],
+        "left": [75402, 158856, 148260, 63165, 258560],
+        "right": [158856, 75402, 258560, 63165],
+        "links": [
+          {
+            "from": 75402,
+            "to": 158856,
+            "estimate": 12647,
+            "min": 12647,
+            "max": 12647
+          },
+          {
+            "from": 258560,
+            "to": 63165,
+            "estimate": 884,
+            "min": 884,
+            "max": 884
+          },
+          {
+            "from": 158856,
+            "to": 75402,
+            "estimate": 8025,
+            "min": 8025,
+            "max": 8025
+          },
+          {
+            "from": 148260,
+            "to": 258560,
+            "estimate": 1042,
+            "min": 1042,
+            "max": 1042
+          },
+          {
+            "from": 63165,
+            "to": 258560,
+            "estimate": 105,
+            "min": 105,
+            "max": 105
+          }
+        ],
+        "cost": 25043,
+        "captured": 0
+      },
+      {
+        "inputs": [
+          { "id": 24162, "given": 4993, "received": 0, "consumed": 15742 },
+          { "id": 125427, "given": 0, "received": 5823, "consumed": 16680 },
+          { "id": 253694, "given": 617, "received": 3820, "consumed": 21802 },
+          { "id": 377895, "given": 6111, "received": 617, "consumed": 6826 },
+          { "id": 480828, "given": 830, "received": 2291, "consumed": 2291 }
+        ],
+        "left": [377895, 24162, 480828, 253694],
+        "right": [253694, 480828, 125427, 377895],
+        "links": [
+          {
+            "from": 377895,
+            "to": 253694,
+            "estimate": 3820,
+            "min": 3820,
+            "max": 3820
+          },
+          {
+            "from": 24162,
+            "to": 125427,
+            "estimate": 4993,
+            "min": 4993,
+            "max": 4993
+          },
+          {
+            "from": 253694,
+            "to": 377895,
+            "estimate": 617,
+            "min": 617,
+            "max": 617
+          },
+          {
+            "from": 377895,
+            "to": 480828,
+            "estimate": 2291,
+            "min": 2291,
+            "max": 2291
+          },
+          {
+            "from": 480828,
+            "to": 125427,
+            "estimate": 830,
+            "min": 830,
+            "max": 830
+          }
+        ],
+        "cost": 16516,
+        "captured": 0
+      }
+    ],
+    "captures": []
+  },
+  "10267198": {
+    "version": "1.5.0.2",
+    "teams": [
+      {
+        "inputs": [
+          { "id": 66450, "given": 170, "received": 2872, "consumed": 6170 },
+          { "id": 373656, "given": 4033, "received": 170, "consumed": 5743 },
+          { "id": 422823, "given": 0, "received": 1610, "consumed": 7318 },
+          { "id": 428365, "given": 1245, "received": 0, "consumed": 2482 },
+          { "id": 444923, "given": 0, "received": 796, "consumed": 3207 }
+        ],
+        "left": [373656, 428365, 66450],
+        "right": [66450, 422823, 444923, 373656],
+        "links": [
+          {
+            "from": 66450,
+            "to": 373656,
+            "estimate": 170,
+            "min": 170,
+            "max": 170
+          },
+          {
+            "from": 428365,
+            "to": 422823,
+            "estimate": 449,
+            "min": 449,
+            "max": 449
+          },
+          {
+            "from": 373656,
+            "to": 422823,
+            "estimate": 1161,
+            "min": 1161,
+            "max": 1161
+          },
+          {
+            "from": 428365,
+            "to": 444923,
+            "estimate": 796,
+            "min": 796,
+            "max": 796
+          },
+          {
+            "from": 373656,
+            "to": 66450,
+            "estimate": 2872,
+            "min": 2872,
+            "max": 2872
+          }
+        ],
+        "cost": 29856,
+        "captured": 12349
+      },
+      {
+        "inputs": [
+          { "id": 75402, "given": 804, "received": 1243, "consumed": 26664 },
+          { "id": 158856, "given": 1243, "received": 2940, "consumed": 12045 },
+          { "id": 270221, "given": 0, "received": 229, "consumed": 18201 },
+          { "id": 507242, "given": 616, "received": 51, "consumed": 19487 },
+          { "id": 589922, "given": 1800, "received": 0, "consumed": 5593 }
+        ],
+        "left": [158856, 589922, 507242, 75402],
+        "right": [75402, 507242, 158856, 270221],
+        "links": [
+          {
+            "from": 589922,
+            "to": 158856,
+            "estimate": 1749,
+            "min": 1749,
+            "max": 1749
+          },
+          {
+            "from": 158856,
+            "to": 75402,
+            "estimate": 1243,
+            "min": 1243,
+            "max": 1243
+          },
+          {
+            "from": 75402,
+            "to": 270221,
+            "estimate": 229,
+            "min": 229,
+            "max": 229
+          },
+          {
+            "from": 75402,
+            "to": 158856,
+            "estimate": 575,
+            "min": 575,
+            "max": 575
+          },
+          {
+            "from": 589922,
+            "to": 507242,
+            "estimate": 51,
+            "min": 51,
+            "max": 51
+          },
+          {
+            "from": 507242,
+            "to": 158856,
+            "estimate": 616,
+            "min": 616,
+            "max": 616
+          }
+        ],
+        "cost": 8879,
+        "captured": 0
+      }
+    ],
+    "captures": [
+      {
+        "id": 455565,
+        "time": 1663902,
+        "from": 66450,
+        "to": 158856,
+        "score": 3767,
+        "fate": "held",
+        "remaining": 3243,
+        "team": 1
+      },
+      {
+        "id": 456022,
+        "time": 1682203,
+        "from": 422823,
+        "to": 270221,
+        "score": 494,
+        "fate": "depleted",
+        "remaining": 3,
+        "until": 1812903,
+        "team": 1
+      },
+      {
+        "id": 453263,
+        "time": 1878902,
+        "from": 428365,
+        "to": 507242,
+        "score": 2200,
+        "fate": "held",
+        "remaining": 755,
+        "team": 1
+      },
+      {
+        "id": 452971,
+        "time": 2023903,
+        "from": 428365,
+        "to": 158856,
+        "score": 3000,
+        "fate": "held",
+        "remaining": 3000,
+        "team": 1
+      },
+      {
+        "id": 452173,
+        "time": 2026903,
+        "from": 428365,
+        "to": 158856,
+        "score": 1349,
+        "fate": "depleted",
+        "remaining": 15,
+        "until": 2091702,
+        "team": 1
+      },
+      {
+        "id": 451858,
+        "time": 2049903,
+        "from": 422823,
+        "to": 270221,
+        "score": 217,
+        "fate": "held",
+        "remaining": 217,
+        "team": 1
+      },
+      {
+        "id": 455556,
+        "time": 2202022,
+        "from": 444923,
+        "to": 75402,
+        "score": 1322,
+        "fate": "held",
+        "remaining": 1322,
+        "team": 1
+      }
+    ]
+  },
+  "10267773": {
+    "version": "1.5.0.2",
+    "teams": [
+      {
+        "inputs": [
+          { "id": 21407, "given": 1375, "received": 3461, "consumed": 11483 },
+          { "id": 75402, "given": 4744, "received": 681, "consumed": 2555 },
+          { "id": 102150, "given": 513, "received": 5133, "consumed": 17477 },
+          { "id": 132830, "given": 7219, "received": 2373, "consumed": 9539 },
+          { "id": 158856, "given": 681, "received": 2884, "consumed": 5644 }
+        ],
+        "left": [132830, 21407, 75402, 102150, 158856],
+        "right": [21407, 102150, 158856, 132830, 75402],
+        "links": [
+          {
+            "from": 158856,
+            "to": 75402,
+            "estimate": 681,
+            "min": 681,
+            "max": 681
+          },
+          {
+            "from": 75402,
+            "to": 158856,
+            "estimate": 2884,
+            "min": 2884,
+            "max": 2884
+          },
+          {
+            "from": 21407,
+            "to": 102150,
+            "estimate": 1375,
+            "min": 1375,
+            "max": 1375
+          },
+          {
+            "from": 132830,
+            "to": 21407,
+            "estimate": 3461,
+            "min": 3461,
+            "max": 3461
+          },
+          {
+            "from": 132830,
+            "to": 102150,
+            "estimate": 3758,
+            "min": 3758,
+            "max": 3758
+          },
+          {
+            "from": 102150,
+            "to": 132830,
+            "estimate": 513,
+            "min": 513,
+            "max": 513
+          },
+          {
+            "from": 75402,
+            "to": 132830,
+            "estimate": 1860,
+            "min": 1860,
+            "max": 1860
+          }
+        ],
+        "cost": 47566,
+        "captured": 0
+      },
+      {
+        "inputs": [
+          { "id": 27716, "given": 1339, "received": 1208, "consumed": 3342 },
+          { "id": 327517, "given": 2493, "received": 5838, "consumed": 16439 },
+          { "id": 437745, "given": 8125, "received": 1397, "consumed": 17299 },
+          { "id": 531840, "given": 1894, "received": 5829, "consumed": 6790 },
+          { "id": 566333, "given": 5838, "received": 5417, "consumed": 9378 }
+        ],
+        "left": [437745, 327517, 566333, 27716, 531840],
+        "right": [531840, 566333, 327517, 437745, 27716],
+        "links": [
+          {
+            "from": 327517,
+            "to": 566333,
+            "estimate": 2493,
+            "min": 2493,
+            "max": 2493
+          },
+          {
+            "from": 437745,
+            "to": 531840,
+            "estimate": 5201,
+            "min": 5201,
+            "max": 5201
+          },
+          {
+            "from": 566333,
+            "to": 327517,
+            "estimate": 5838,
+            "min": 5838,
+            "max": 5838
+          },
+          {
+            "from": 531840,
+            "to": 437745,
+            "estimate": 686,
+            "min": 686,
+            "max": 686
+          },
+          {
+            "from": 27716,
+            "to": 531840,
+            "estimate": 628,
+            "min": 628,
+            "max": 628
+          },
+          {
+            "from": 437745,
+            "to": 566333,
+            "estimate": 2924,
+            "min": 2924,
+            "max": 2924
+          },
+          {
+            "from": 531840,
+            "to": 27716,
+            "estimate": 1208,
+            "min": 1208,
+            "max": 1208
+          },
+          {
+            "from": 27716,
+            "to": 437745,
+            "estimate": 711,
+            "min": 711,
+            "max": 711
+          }
+        ],
+        "cost": 21991,
+        "captured": 0
+      }
+    ],
+    "captures": []
+  },
+  "10284444": {
+    "version": "1.5.0.2",
+    "teams": [
+      {
+        "inputs": [
+          { "id": 4067, "given": 4541, "received": 2940, "consumed": 15268 },
+          { "id": 46670, "given": 2940, "received": 7759, "consumed": 29370 },
+          { "id": 75402, "given": 3141, "received": 1223, "consumed": 16097 },
+          { "id": 107071, "given": 1223, "received": 3705, "consumed": 16156 },
+          { "id": 226268, "given": 4844, "received": 1062, "consumed": 32805 }
+        ],
+        "left": [4067, 226268, 75402, 46670, 107071],
+        "right": [226268, 46670, 107071, 4067, 75402],
+        "links": [
+          {
+            "from": 75402,
+            "to": 226268,
+            "estimate": 6,
+            "min": 5.9993,
+            "max": 629.405
+          },
+          {
+            "from": 46670,
+            "to": 4067,
+            "estimate": 2940,
+            "min": 2848.0875,
+            "max": 2940
+          },
+          {
+            "from": 4067,
+            "to": 46670,
+            "estimate": 3485,
+            "min": 3484.9993,
+            "max": 4108.405
+          },
+          {
+            "from": 226268,
+            "to": 46670,
+            "estimate": 4274,
+            "min": 3650.595,
+            "max": 4274.0007
+          },
+          {
+            "from": 107071,
+            "to": 75402,
+            "estimate": 1223,
+            "min": 1223,
+            "max": 1223
+          },
+          {
+            "from": 75402,
+            "to": 107071,
+            "estimate": 3135,
+            "min": 2511.595,
+            "max": 3135.0007
+          },
+          {
+            "from": 4067,
+            "to": 226268,
+            "estimate": 1056,
+            "min": 432.595,
+            "max": 1056.0007
+          },
+          {
+            "from": 226268,
+            "to": 107071,
+            "estimate": 570,
+            "min": 569.9993,
+            "max": 1193.405
+          }
+        ],
+        "cost": 34068,
+        "captured": 1579,
+        "controller": {
+          "inputs": [
+            { "id": 4067, "given": 4541, "received": 2940, "consumed": 15268 },
+            { "id": 46670, "given": 2940, "received": 7759, "consumed": 29370 },
+            { "id": 75402, "given": 3141, "received": 1223, "consumed": 16097 },
+            {
+              "id": 107071,
+              "given": 1223,
+              "received": 3705,
+              "consumed": 16156
+            },
+            { "id": 226268, "given": 4844, "received": 1062, "consumed": 32805 }
+          ],
+          "left": [4067, 226268, 75402, 46670, 107071],
+          "right": [226268, 46670, 107071, 4067, 75402],
+          "links": [
+            {
+              "from": 75402,
+              "to": 226268,
+              "estimate": 5.9993,
+              "min": 5.9993,
+              "max": 629.405
+            },
+            {
+              "from": 46670,
+              "to": 4067,
+              "estimate": 2940,
+              "min": 2940,
+              "max": 2940
+            },
+            {
+              "from": 4067,
+              "to": 46670,
+              "estimate": 3484.9993,
+              "min": 3484.9993,
+              "max": 4108.405
+            },
+            {
+              "from": 226268,
+              "to": 46670,
+              "estimate": 4274.0007,
+              "min": 3650.595,
+              "max": 4274.0007
+            },
+            {
+              "from": 107071,
+              "to": 75402,
+              "estimate": 1223,
+              "min": 1223,
+              "max": 1223
+            },
+            {
+              "from": 75402,
+              "to": 107071,
+              "estimate": 3135.0007,
+              "min": 2511.595,
+              "max": 3135.0007
+            },
+            {
+              "from": 4067,
+              "to": 226268,
+              "estimate": 1056.0007,
+              "min": 432.595,
+              "max": 1056.0007
+            },
+            {
+              "from": 226268,
+              "to": 107071,
+              "estimate": 569.9993,
+              "min": 569.9993,
+              "max": 1193.405
+            }
+          ],
+          "cost": 34068,
+          "captured": 1579
+        },
+        "preferController": true
+      },
+      {
+        "inputs": [
+          { "id": 54173, "given": 2692, "received": 6054, "consumed": 20189 },
+          { "id": 69022, "given": 1701, "received": 0, "consumed": 10980 },
+          { "id": 138375, "given": 338, "received": 5313, "consumed": 6812 },
+          { "id": 327228, "given": 0, "received": 1701, "consumed": 20802 },
+          { "id": 531418, "given": 8360, "received": 23, "consumed": 13196 }
+        ],
+        "left": [138375, 531418, 54173, 69022],
+        "right": [54173, 138375, 531418, 327228],
+        "links": [
+          { "from": 54173, "to": 531418, "estimate": 23, "min": 23, "max": 23 },
+          {
+            "from": 531418,
+            "to": 54173,
+            "estimate": 4496.8535,
+            "min": 4496.3535,
+            "max": 5399.7544
+          },
+          {
+            "from": 138375,
+            "to": 54173,
+            "estimate": 338,
+            "min": 338,
+            "max": 338
+          },
+          {
+            "from": 531418,
+            "to": 138375,
+            "estimate": 1983,
+            "min": 1983,
+            "max": 1983
+          },
+          {
+            "from": 54173,
+            "to": 138375,
+            "estimate": 2669,
+            "min": 2669,
+            "max": 2669
+          },
+          {
+            "from": 69022,
+            "to": 327228,
+            "estimate": 1701,
+            "min": 1701,
+            "max": 1701
+          }
+        ],
+        "cost": 67556,
+        "captured": 2115,
+        "controller": {
+          "inputs": [
+            { "id": 54173, "given": 2692, "received": 6054, "consumed": 20189 },
+            { "id": 69022, "given": 1701, "received": 0, "consumed": 10980 },
+            { "id": 138375, "given": 338, "received": 5313, "consumed": 6812 },
+            { "id": 327228, "given": 0, "received": 1701, "consumed": 20802 },
+            { "id": 531418, "given": 8360, "received": 23, "consumed": 13196 }
+          ],
+          "left": [138375, 531418, 54173, 69022],
+          "right": [54173, 138375, 531418, 327228],
+          "links": [
+            {
+              "from": 54173,
+              "to": 531418,
+              "estimate": 23,
+              "min": 23,
+              "max": 23
+            },
+            {
+              "from": 531418,
+              "to": 54173,
+              "estimate": 5716,
+              "min": 5716,
+              "max": 5716
+            },
+            {
+              "from": 531418,
+              "to": 138375,
+              "estimate": 2644,
+              "min": 2644,
+              "max": 2644
+            },
+            {
+              "from": 54173,
+              "to": 138375,
+              "estimate": 2669,
+              "min": 2669,
+              "max": 2669
+            },
+            {
+              "from": 69022,
+              "to": 327228,
+              "estimate": 1701,
+              "min": 1701,
+              "max": 1701
+            },
+            {
+              "from": 138375,
+              "to": 54173,
+              "estimate": 338,
+              "min": 338,
+              "max": 338
+            }
+          ],
+          "cost": 67556,
+          "captured": 2115
+        },
+        "preferController": true
+      }
+    ],
+    "captures": [
+      {
+        "id": 818663,
+        "time": 2010701,
+        "from": 531418,
+        "to": 46670,
+        "score": 2115,
+        "fate": "destroyed",
+        "remaining": 1881,
+        "until": 2065600,
+        "team": 0
+      },
+      {
+        "id": 819923,
+        "time": 2260600,
+        "from": 226268,
+        "to": 138375,
+        "score": 1579,
+        "fate": "held",
+        "remaining": 1579,
+        "team": 1
+      }
+    ]
+  },
+  "10284876": {
+    "version": "1.5.0.2",
+    "teams": [
+      {
+        "inputs": [
+          { "id": 1759, "given": 1218, "received": 1942, "consumed": 3386 },
+          { "id": 27248, "given": 1942, "received": 1218, "consumed": 5429 },
+          { "id": 61390, "given": 2207, "received": 0, "consumed": 4343 },
+          { "id": 517418, "given": 0, "received": 0, "consumed": 4062 },
+          { "id": 579630, "given": 0, "received": 2207, "consumed": 9858 }
+        ],
+        "left": [61390, 27248, 1759],
+        "right": [579630, 1759, 27248],
+        "links": [
+          {
+            "from": 61390,
+            "to": 579630,
+            "estimate": 2207,
+            "min": 2207,
+            "max": 2207
+          },
+          {
+            "from": 27248,
+            "to": 1759,
+            "estimate": 1942,
+            "min": 1942,
+            "max": 1942
+          },
+          {
+            "from": 1759,
+            "to": 27248,
+            "estimate": 1218,
+            "min": 1218,
+            "max": 1218
+          }
+        ],
+        "cost": 7340,
+        "captured": 0
+      },
+      {
+        "inputs": [
+          { "id": 75402, "given": 1173, "received": 2595, "consumed": 11422 },
+          { "id": 107071, "given": 1951, "received": 0, "consumed": 6342 },
+          { "id": 194593, "given": 0, "received": 421, "consumed": 11824 },
+          { "id": 320704, "given": 2595, "received": 3124, "consumed": 4549 },
+          { "id": 427842, "given": 421, "received": 0, "consumed": 5566 }
+        ],
+        "left": [320704, 107071, 75402, 427842],
+        "right": [75402, 320704, 194593],
+        "links": [
+          {
+            "from": 107071,
+            "to": 320704,
+            "estimate": 1951,
+            "min": 1951,
+            "max": 1951
+          },
+          {
+            "from": 427842,
+            "to": 194593,
+            "estimate": 421,
+            "min": 421,
+            "max": 421
+          },
+          {
+            "from": 75402,
+            "to": 320704,
+            "estimate": 1173,
+            "min": 1173,
+            "max": 1173
+          },
+          {
+            "from": 320704,
+            "to": 75402,
+            "estimate": 2595,
+            "min": 2595,
+            "max": 2595
+          }
+        ],
+        "cost": 4564,
+        "captured": 3363
+      }
+    ],
+    "captures": [
+      {
+        "id": 813398,
+        "time": 161298,
+        "from": 194593,
+        "to": 27248,
+        "score": 1366,
+        "fate": "depleted",
+        "remaining": 8,
+        "until": 487799,
+        "team": 0
+      },
+      {
+        "id": 815520,
+        "time": 1062199,
+        "from": 320704,
+        "to": 27248,
+        "score": 1997,
+        "fate": "held",
+        "remaining": 1841,
+        "team": 0
+      }
+    ]
+  },
+  "10285126": {
+    "version": "1.5.0.2",
+    "teams": [
+      {
+        "inputs": [
+          { "id": 11959, "given": 2705, "received": 4650, "consumed": 15023 },
+          { "id": 231034, "given": 2642, "received": 8625, "consumed": 14909 },
+          { "id": 255274, "given": 0, "received": 0, "consumed": 11579 },
+          { "id": 300270, "given": 1776, "received": 0, "consumed": 10539 },
+          { "id": 561813, "given": 6717, "received": 565, "consumed": 26805 }
+        ],
+        "left": [11959, 300270, 561813, 231034],
+        "right": [561813, 231034, 11959],
+        "links": [
+          {
+            "from": 561813,
+            "to": 11959,
+            "estimate": 1834,
+            "min": 1755.0836,
+            "max": 2021.4044
+          },
+          {
+            "from": 561813,
+            "to": 231034,
+            "estimate": 4883,
+            "min": 4695.5956,
+            "max": 4961.9164
+          },
+          {
+            "from": 11959,
+            "to": 231034,
+            "estimate": 2322,
+            "min": 2278.5836,
+            "max": 2463.3003
+          },
+          {
+            "from": 231034,
+            "to": 11959,
+            "estimate": 2460,
+            "min": 2318.6997,
+            "max": 2503.4164
+          },
+          {
+            "from": 300270,
+            "to": 231034,
+            "estimate": 1420,
+            "min": 1384.5,
+            "max": 1466.1041
+          },
+          {
+            "from": 231034,
+            "to": 561813,
+            "estimate": 182,
+            "min": 138.5836,
+            "max": 323.3003
+          },
+          {
+            "from": 300270,
+            "to": 11959,
+            "estimate": 356,
+            "min": 309.8959,
+            "max": 391.5
+          },
+          {
+            "from": 11959,
+            "to": 561813,
+            "estimate": 383,
+            "min": 241.6997,
+            "max": 426.4164
+          }
+        ],
+        "cost": 32978,
+        "captured": 0
+      },
+      {
+        "inputs": [
+          { "id": 31225, "given": 4423, "received": 0, "consumed": 24394 },
+          { "id": 69555, "given": 1488, "received": 5812, "consumed": 13827 },
+          { "id": 75402, "given": 1235, "received": 0, "consumed": 22972 },
+          { "id": 107071, "given": 1389, "received": 2723, "consumed": 4381 },
+          { "id": 107920, "given": 0, "received": 0, "consumed": 1295 }
+        ],
+        "left": [31225, 107071, 69555, 75402],
+        "right": [69555, 107071],
+        "links": [
+          {
+            "from": 31225,
+            "to": 69555,
+            "estimate": 4423,
+            "min": 4423,
+            "max": 4423
+          },
+          {
+            "from": 75402,
+            "to": 107071,
+            "estimate": 1235,
+            "min": 1235,
+            "max": 1235
+          },
+          {
+            "from": 107071,
+            "to": 69555,
+            "estimate": 1389,
+            "min": 1389,
+            "max": 1389
+          },
+          {
+            "from": 69555,
+            "to": 107071,
+            "estimate": 1488,
+            "min": 1487.2917,
+            "max": 1488
+          }
+        ],
+        "cost": 26672,
+        "captured": 0
+      }
+    ],
+    "captures": []
+  }
+}

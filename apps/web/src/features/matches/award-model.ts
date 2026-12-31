@@ -12,13 +12,12 @@ export interface MatchAward {
   rules: string[];
 }
 
-export interface MatchAwardGroup {
+interface MatchAwardGroup {
   source: 'title' | 'score';
   name: string;
   awards: MatchAward[];
 }
 
-/** Adapt both rule families to one view model without changing their independent limits. */
 export function matchAwardGroups(
   titles: MatchTitle[],
   scoreLabels: MatchScoreLabel[],

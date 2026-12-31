@@ -1,6 +1,6 @@
 # Complete offline BATrace development archive
 
-This archive covers the people and match IDs referenced by the committed local GameLogs, original database fixture, static player-page fixture, and historical BATrace match corpus. Its target inventory includes 177 match IDs, the complete historical log rosters, and all participants in the recorded root match details and analyses. Each match has detail and analysis records; each player has basic information, analysis, and the ten most recent matches. The manifest accounts for every endpoint result, including recorded failures.
+This archive covers the people and match IDs referenced by the **October 31 capture** of the local GameLogs, original database fixture, static player-page fixture, and historical BATrace match corpus. Its target inventory includes 177 match IDs, the complete historical log rosters, and all participants in the recorded root match details and analyses. Each match has detail and analysis records; each player has basic information, analysis, and the ten most recent matches. The manifest accounts for every endpoint result, including recorded failures.
 
 The target set is fixed before capture. Recent-game summaries returned by player queries remain available for navigation. They do not recursively add their opponents to the target player inventory. The 329 original history records without a FID retain their local log evidence and cannot be looked up as remote matches.
 
@@ -24,7 +24,7 @@ remain unchanged as upstream evidence and are still replayed by raw client tests
 - `responses-*.json.gz` retain complete parsed endpoint results and the recorded request paths, timestamps, HTTP statuses, content types, and response bodies. Records reused from prior captures retain their original provenance and available HTTP evidence.
 - Missing, deleted, and incomplete responses retain their actual errors. An unavailable response is never converted into a successful empty player or match.
 
-Player names, IDs, and public game statistics are preserved. Request headers, cookies, credentials, application settings, and local source paths are excluded. Each shard has a SHA-256 checksum and a bounded decompression size. Its source checksums must agree with the sibling history corpus and the original real-data fixture.
+Player names, IDs, and public game statistics are preserved. Request headers, cookies, credentials, application settings, and local source paths are excluded. Each shard has a SHA-256 checksum and a bounded decompression size. Its source checksums must agree with the sibling history corpus and the real-data fixture or a verified retained prefix of that fixture. The December local-only log expansion did not recapture these endpoints. Its additional local match caches and player responses for newly logged rosters live in [`real/snapshot.json.gz`](../../real/README.md); this archive, including failures, still describes only the original targets.
 
 ## Offline development and tests
 
@@ -38,7 +38,7 @@ pnpm smoke:real
 
 Desktop and browser development profiles import the same archive into independent writable SQLite copies. The import keeps every endpoint beyond the production cache's 2,000-entry limit. It preserves existing match rows and encounter histories, loads player names and searchable recorded ratings, and attaches match titles and score-label evidence through the production services.
 
-Force refresh uses the recorded responses. Missing endpoint keys fail explicitly; recorded failures replay their captured errors. Recorded recent-game summaries are exposed as summary match data for navigation, with full archived match responses taking precedence. Unit histories and match analyses remain available only where actually recorded. The active account's Maggot Index can run from its recorded ranked analyses. Its online freshness check remains enforced during ordinary network operation.
+Refreshes and cold reads use the [offline request archive](../../../../apps/server/src/dev/http-replay.ts). Recorded attempts replay in order, including status codes, response bodies and HTML fallbacks. The last attempt can be reused. For older cache-only entries, the transport serializes the known JSON result. Missing requests fail locally. Recorded recent-game summaries are exposed as summary match data for navigation, with full archived match responses taking precedence. Unit histories and match analyses remain available only where actually recorded. The active account's Maggot Index can run from its recorded ranked analyses. Its online freshness check remains enforced during ordinary network operation.
 
 UI unit fixtures select their required players and matches from these same shards. Service-backed UI regressions render real match statistics, award evidence, player reports, recent games, force refresh, and the Maggot Index while rejecting network access. Corpus regressions check every endpoint and player, unavailable matches, duplicate keys, response checksums, and atomic rollback of a corrupt import.
 

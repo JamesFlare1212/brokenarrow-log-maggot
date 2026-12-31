@@ -12,7 +12,7 @@ import {
   PaginationEllipsis,
 } from './ui/pagination';
 
-export function paginationItems(page: number, pages: number): Array<number | 'before' | 'after'> {
+function paginationItems(page: number, pages: number): Array<number | 'before' | 'after'> {
   if (pages <= 5) return Array.from({ length: pages }, (_, index) => index + 1);
   const selected = new Set([1, pages, page - 1, page, page + 1]);
   if (page <= 2) selected.add(3);
@@ -59,7 +59,10 @@ export function Pagination({
   };
   return (
     <PrimitivePagination
-      className={cn('flex-wrap justify-between gap-3 py-3', hidden && 'invisible')}
+      className={cn(
+        'results-page-navigation @container/pagination flex-wrap justify-between gap-3 py-3',
+        hidden && 'invisible',
+      )}
       aria-label={label}
       aria-hidden={hidden || undefined}
       aria-busy={pending}
@@ -71,7 +74,7 @@ export function Pagination({
         {pending ? (
           <>
             <span className="sr-only">{t('loading')}</span>
-            <Skeleton className="h-5 w-44" aria-hidden="true" />
+            <Skeleton className="h-lh w-[15ch]" aria-hidden="true" />
           </>
         ) : (
           t('paginationRange', {
@@ -94,16 +97,7 @@ export function Pagination({
           />
         </PaginationItem>
         {paginationItems(current, pages).map((item) => (
-          <PaginationItem
-            key={item}
-            className={cn(
-              typeof item === 'number' &&
-                item !== 1 &&
-                item !== pages &&
-                item !== current &&
-                'hidden sm:list-item',
-            )}
-          >
+          <PaginationItem key={item} className="pagination-page-item pagination-max-24:hidden">
             {typeof item === 'number' ? (
               <PaginationLink
                 href="#"
@@ -120,6 +114,9 @@ export function Pagination({
             )}
           </PaginationItem>
         ))}
+        <PaginationItem className="pagination-page-summary hidden px-2 text-[0.75rem] whitespace-nowrap pagination-max-24:list-item">
+          <span>{t('pageOf', { page: current, pages })}</span>
+        </PaginationItem>
         <PaginationItem>
           <PaginationNext
             href="#"

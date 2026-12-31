@@ -1,19 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import {
-  mkdtemp,
   mkdir,
   readFile,
   writeFile,
   readdir,
-  realpath,
-  rm,
   symlink,
   lstat,
   link,
   copyFile,
   unlink,
 } from 'node:fs/promises';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { join, parse, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { filename } from '@ba/shared';
 import { Database } from '../apps/server/src/storage/database';
@@ -22,33 +19,16 @@ import { atomicWrite, childPath } from '../apps/server/src/files/paths';
 import { DeckService } from '../apps/server/src/decks/service';
 import { LogParser } from '../apps/server/src/logs/parser';
 import { zipCreate, zipExtract } from '../apps/server/src/decks/zip';
+import { recordingDirectories } from './fixtures/recording-directories';
 
 vi.mock('node:fs/promises', async (original) => {
   const actual = await original<typeof import('node:fs/promises')>();
   return { ...actual, link: vi.fn(actual.link), copyFile: vi.fn(actual.copyFile) };
 });
 
-const workspace = resolve(process.cwd());
-const testRoot = resolve(workspace, '.test-data', 'recordings');
-const temporary: Array<{ path: string; root: string; workspace: string }> = [];
+const { testRoot, temp, cleanup } = recordingDirectories('files-');
 const databases: Database[] = [];
 
-function assertChild(root: string, target: string): void {
-  const child = relative(resolve(root), resolve(target));
-  if (!child || child === '..' || child.startsWith('..' + sep) || isAbsolute(child)) {
-    throw new Error('Refusing to clean a directory outside the test root');
-  }
-}
-async function temp(): Promise<string> {
-  await mkdir(testRoot, { recursive: true });
-  const root = await realpath(testRoot),
-    realWorkspace = await realpath(workspace);
-  assertChild(realWorkspace, root);
-  const path = await mkdtemp(join(root, 'files-'));
-  assertChild(root, path);
-  temporary.push({ path, root, workspace: realWorkspace });
-  return path;
-}
 function database(): Database {
   const db = new Database(':memory:');
   databases.push(db);
@@ -61,12 +41,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   for (const db of databases.splice(0)) db.close();
-  for (const entry of temporary.splice(0)) {
-    const target = await realpath(resolve(entry.path));
-    assertChild(entry.workspace, target);
-    assertChild(entry.root, target);
-    await rm(target, { recursive: true, force: true });
-  }
+  await cleanup();
 });
 
 function centralOffset(zip: Buffer): number {
@@ -289,6 +264,11 @@ describe('file path boundaries', () => {
     expect(() => childPath(testRoot, value, '.dek')).toThrow();
   });
 
+  it('accepts a recording directly under the filesystem root without reading or writing it', () => {
+    const { root } = parse(resolve(testRoot));
+    expect(childPath(root, 'clip.mp4', '.mp4')).toBe(join(root, 'clip.mp4'));
+  });
+
   it('accepts a normal UTF-8 basename in its intended directory', () => {
     const path = childPath(testRoot, '前线.Dek', '.dek');
     expect(path).toBe(join(testRoot, '前线.Dek'));
@@ -296,6 +276,37 @@ describe('file path boundaries', () => {
 });
 
 describe('local recordings', () => {
+  it('lists and migrates MP4 alongside legacy WebM while excluding unfinished files', async () => {
+    const root = await temp(),
+      db = database(),
+      destination = join(root, 'moved');
+    db.updateConfig({ replaySaveDir: root });
+    const files = new ReplayFiles(db, root);
+    const mp4 = replayName(
+      { fid: '123', id: '8863', name: 'Player', teamId: 0, mapId: 7 },
+      1700000000000,
+      '.mp4',
+    );
+    await Promise.all([
+      writeFile(join(root, mp4), 'mp4 video'),
+      writeFile(join(root, 'legacy.webm'), 'webm video'),
+      writeFile(join(root, '.rec-part-fixture.mp4'), 'unfinished'),
+    ]);
+    expect((await files.list()).map((file) => file.id).sort()).toEqual([mp4, 'legacy.webm'].sort());
+    expect((await files.list()).find((file) => file.id === mp4)).toMatchObject({
+      fid: '123',
+      uploaderName: 'Player',
+    });
+    expect(await files.move(root, destination)).toEqual({ moved: 2, failed: [] });
+    db.updateConfig({ replaySaveDir: destination });
+    expect(await files.path(mp4)).toBe(join(destination, mp4));
+    await files.remove(mp4);
+    expect((await files.list()).map((file) => file.id)).toEqual(['legacy.webm']);
+    expect(await readFile(join(root, '.rec-part-fixture.mp4'), 'utf8')).toBe('unfinished');
+    await expect(files.path('../escape.mp4')).rejects.toThrow();
+    await expect(files.path('invalid.avi')).rejects.toThrow();
+  });
+
   it('hides unfinished recording files and preserves encoded player metadata', async () => {
     const root = await temp(),
       db = database();
@@ -339,7 +350,6 @@ describe('local recordings', () => {
         !['EPERM', 'EACCES'].includes(String((error as NodeJS.ErrnoException).code))
       )
         throw error;
-      // Windows without file-symlink privileges still supports directory junctions.
       const directory = join(root, 'linked-directory');
       await mkdir(directory);
       await symlink(directory, link, 'junction');

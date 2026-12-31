@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { emptyMatch, normalizeMatch } from '@ba/shared';
-import { Database } from '../apps/server/src/storage/database';
-import { BatraceClient, type HttpPort } from '../apps/server/src/network/client';
+import { batracePageHtml, setupBatracePage } from './fixtures/batrace-page';
 import { parseMatchPage } from '../apps/server/src/network/match-page';
 import { TrackerService } from '../apps/server/src/players/tracker';
 import { Analyzer } from '../apps/server/src/players/analyzer';
 import { StatusService } from '../apps/server/src/network/status';
+import { availableHealthResponse } from './health-fixture';
 
 const id = '9227650';
 const capturedHtml = readFileSync(
@@ -16,39 +16,9 @@ const capturedHtml = readFileSync(
 const capturedData = parseMatchPage(capturedHtml, id);
 function page(data: unknown, matchId = id, split = false) {
   const payload = `21:${JSON.stringify(['$', '$L2c', null, { matchId, initialMatchData: data }])}\n`;
-  const chunks = split ? [payload.slice(0, 80), payload.slice(80)] : [payload];
-  return `<html>${chunks.map((chunk) => `<script>self.__next_f.push(${JSON.stringify([1, chunk]).replaceAll('<', '\\u003c')})</script>`).join('')}</html>`;
+  return batracePageHtml(payload, split ? 80 : undefined);
 }
-const resources: Array<{ db: Database; client: BatraceClient }> = [];
-function setup(http: HttpPort) {
-  const db = new Database(':memory:');
-  let now = Date.now();
-  const times: number[] = [];
-  const client = new BatraceClient(
-    db,
-    {
-      ...http,
-      fetch: (url, init) => {
-        times.push(now);
-        return http.fetch(url, init);
-      },
-    },
-    '4.0.0',
-    () => now,
-    async (ms) => {
-      now += ms;
-    },
-    () => 0,
-  );
-  resources.push({ db, client });
-  return { db, client, times, now };
-}
-afterEach(async () => {
-  for (const { db, client } of resources.splice(0)) {
-    await client.close();
-    db.close();
-  }
-});
+const setup = setupBatracePage();
 
 describe('BATrace match page parsing', () => {
   it('preserves the captured roster, ratings and result without substituting values', () => {
@@ -109,6 +79,8 @@ describe('BATrace match detail fallback', () => {
     expect(await tracker.detail(id, true)).toMatchObject({ outcome: 'win', eloAfter: 1993.9521 });
     expect(db.match(id)).toMatchObject({ outcome: 'win', mode: 'ranked' });
     expect(fetchImpl.mock.calls.map(([url]) => String(url))).toEqual([
+      `https://s3.brokenarrowgame.tech/fights/fight_${id}.json`,
+      `https://api.brokenarrowgame.tech/replay/${id}/meta`,
       `https://bot.batrace.top/api/match?matchid=${id}`,
       `https://dash.batrace.top/match/${id}`,
       `https://bot.batrace.top/api/analysis/match?matchid=${id}`,
@@ -116,7 +88,7 @@ describe('BATrace match detail fallback', () => {
     expect(times[1]! - times[0]!).toBe(0);
     expect(db.cache(`match:${id}`, false)?.value).toEqual(capturedData);
     expect((await client.match(id)).source).toBe('cache');
-    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(fetchImpl).toHaveBeenCalledTimes(5);
   });
 
   it('shares concurrent refreshes through the API and page', async () => {
@@ -205,7 +177,7 @@ describe('BATrace match detail health', () => {
     let mode: 'fallback' | 'down' | 'api' = 'fallback';
     const fetchImpl = vi.fn<typeof fetch>(async (url) => {
       if (String(url).endsWith(pagePath) && mode === 'fallback') return new Response(capturedHtml);
-      if (mode === 'api') return Response.json(capturedData);
+      if (mode === 'api') return availableHealthResponse(String(url), capturedData);
       return new Response('<html>Sorry, you have been blocked</html>', {
         status: 403,
         headers: { server: 'cloudflare', 'cf-ray': 'match-health-ray' },
@@ -218,7 +190,9 @@ describe('BATrace match detail health', () => {
     const statuses = new StatusService(db, client);
     const first = await statuses.probe();
     expect(first.state).toBe('partial');
-    expect(first.checks).toHaveLength(5);
+    expect(
+      first.checks.filter((check) => !check.endpoint && !check.path.startsWith('/api/analysis/')),
+    ).toHaveLength(5);
     expect(first.checks.find((check) => check.path === apiPath)).toMatchObject({
       ok: false,
       status: 403,

@@ -1,17 +1,29 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { BATRACE_API_ORIGIN, BATRACE_ORIGIN, batraceClientHeaders } from '@ba/contracts';
+import {
+  BATRACE_API_ORIGIN,
+  BATRACE_ORIGIN,
+  batraceClientHeaders,
+  healthPaths,
+} from '@ba/contracts';
 import type { ApiHealthCheck } from '@ba/contracts';
 import { object } from '@ba/shared';
 import type { Database } from '../storage/database';
 import { parsePlayerPage, validatePlayerInfo } from './player-page';
 import { parseMatchPage, validateMatchInfo } from './match-page';
 import { failedHealthCheck } from './health';
+import { gameOrigins, type GameRoute } from './game-routes';
 import { projectConfig, type NetworkConfig } from '../config';
 interface RequestOptions {
   force?: boolean;
   allowStale?: boolean;
   signal?: AbortSignal;
   health?: boolean;
+  head?: boolean;
+  endpoint?: GameRoute['endpoint'];
+  service?: GameRoute['service'];
+  decode?: (bytes: Buffer) => Promise<unknown>;
+  timeoutMs?: number;
+  maxAttempts?: number;
   parse?: (raw: string) => unknown;
   invalidMessage?: string;
   fallback?: { path: string; parse: (raw: string) => unknown };
@@ -25,8 +37,34 @@ export interface DataResult {
 }
 export interface HttpPort {
   fetch: typeof fetch;
-  offline?: boolean;
+  offline?: boolean | 'fixture-cache' | 'fixture-replay' | 'live-replay';
 }
+export class OfflineCacheMiss extends Error {
+  constructor() {
+    super('Offline real-data mode: no recorded response for this request');
+  }
+}
+async function readResponse(response: Response, limit: number): Promise<Buffer> {
+  if (!response.body) return Buffer.alloc(0);
+  const reader = response.body.getReader();
+  let length = 0;
+  const chunks: Uint8Array[] = [];
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return Buffer.concat(chunks, length);
+      length += value.length;
+      if (length > limit) {
+        await reader.cancel().catch(() => {});
+        throw Object.assign(new Error('Response exceeds size limit'), { invalidResponse: true });
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 export class BatraceClient {
   private pending = new Map<string, Promise<DataResult>>();
   private lifetime = new AbortController();
@@ -41,8 +79,20 @@ export class BatraceClient {
     private random: () => number = Math.random,
     private settings: NetworkConfig = projectConfig.network,
   ) {}
+  cached(key: string) {
+    return this.db.cache(key, false, this.now());
+  }
+  time(): number {
+    return this.now();
+  }
   get offline(): boolean {
-    return this.http.offline === true;
+    return !!this.http.offline && this.http.offline !== 'live-replay';
+  }
+  get fixtureCache(): boolean {
+    return this.http.offline === 'fixture-cache' || this.http.offline === 'fixture-replay';
+  }
+  get replaying(): boolean {
+    return this.http.offline === 'fixture-replay' || this.http.offline === 'live-replay';
   }
   onResult(listener: (check: ApiHealthCheck) => void): () => void {
     this.resultListeners.add(listener);
@@ -52,7 +102,9 @@ export class BatraceClient {
   }
   private report(check: ApiHealthCheck, options: RequestOptions): void {
     if (options.health || this.lifetime.signal.aborted || options.signal?.aborted) return;
-    for (const listener of this.resultListeners) listener(check);
+    const { endpoint } = options;
+    const result = endpoint ? { ...check, endpoint, path: healthPaths[endpoint] } : check;
+    for (const listener of this.resultListeners) listener(result);
   }
   async get(
     path: string,
@@ -61,18 +113,25 @@ export class BatraceClient {
     options: RequestOptions = {},
   ): Promise<DataResult> {
     this.lifetime.signal.throwIfAborted();
-    if (this.http.offline) {
+    if (this.http.offline && !this.replaying) {
       const hit = this.db.cache(key, true, this.now());
       if (!hit) {
         const failure = this.db.state<Record<string, { message: string; status?: number }>>(
-          'recordedBatraceFailures',
+          key.startsWith('official:') || key.startsWith('trace:') || key.startsWith('catalog:')
+            ? 'recordedGameFailures'
+            : 'recordedBatraceFailures',
           {},
         )[key];
         if (failure)
           throw Object.assign(new Error(failure.message), { status: failure.status, attempts: 0 });
-        throw new Error('Offline real-data mode: no recorded response for this request');
+        throw new OfflineCacheMiss();
       }
-      return { value: hit.value, source: 'stale', at: hit.at, attempts: 0 };
+      return {
+        value: hit.value,
+        source: this.fixtureCache && !hit.stale ? 'cache' : 'stale',
+        at: hit.at,
+        attempts: 0,
+      };
     }
     if (!options.force) {
       const hit = this.db.cache(key, false, this.now());
@@ -100,16 +159,20 @@ export class BatraceClient {
       this.lifetime.signal,
       ...(options.signal ? [options.signal] : []),
     ]);
-    for (let attempt = 0; attempt < this.settings.maxAttempts; attempt++) {
+    const attemptsLimit = options.maxAttempts ?? this.settings.maxAttempts;
+    const official = options.service && options.service !== 'batrace';
+    for (let attempt = 0; attempt < attemptsLimit; attempt++) {
       try {
         signal.throwIfAborted();
-        const offset = Math.floor(this.random() * (this.settings.requestOffsetMs + 1));
+        const offset = this.replaying
+          ? 0
+          : Math.floor(this.random() * (this.settings.requestOffsetMs + 1));
         if (offset) await this.wait(offset, signal);
         signal.throwIfAborted();
         const run = async () => {
           if (!options.health) attempts++;
           startedAt ??= this.now();
-          const headers = object(this.db.state<unknown>('privateHeaders', {}));
+          const headers = official ? {} : object(this.db.state<unknown>('privateHeaders', {}));
           const safeHeaders = new Headers(
             Object.fromEntries(
               Object.entries(headers).filter(
@@ -117,21 +180,50 @@ export class BatraceClient {
               ),
             ),
           );
-          for (const [name, value] of Object.entries(batraceClientHeaders(this.version)))
-            safeHeaders.set(name, value);
-          const origin = path.startsWith('/api/') ? BATRACE_API_ORIGIN : BATRACE_ORIGIN;
+          if (!official)
+            for (const [name, value] of Object.entries(batraceClientHeaders(this.version)))
+              safeHeaders.set(name, value);
+          const origin = options.service
+            ? gameOrigins[options.service]
+            : path.startsWith('/api/')
+              ? BATRACE_API_ORIGIN
+              : BATRACE_ORIGIN;
           const response = await this.http.fetch(origin + path, {
             headers: safeHeaders,
+            ...(options.head && { method: 'HEAD' }),
+            ...(options.service && { redirect: 'error' as const }),
             signal: AbortSignal.any([
               this.lifetime.signal,
-              AbortSignal.timeout(this.settings.requestTimeoutMs),
+              AbortSignal.timeout(options.timeoutMs ?? this.settings.requestTimeoutMs),
               ...(options.signal ? [options.signal] : []),
             ]),
           });
-          const raw = await response.text(),
+          if (options.head && response.ok) {
+            await response.body?.cancel();
+            if (
+              response.status === 204 ||
+              response.headers.get('content-length') === '0' ||
+              response.headers.get('content-type')?.includes('text/html')
+            )
+              throw Object.assign(new Error('Invalid replay headers'), {
+                invalidResponse: true,
+                status: response.status,
+              });
+            return { value: null, status: response.status };
+          }
+          const bytes = options.service
+            ? await readResponse(response, options.decode ? 64 * 1024 ** 2 : 16 * 1024 ** 2)
+            : null;
+          const raw = bytes
+              ? options.decode && response.ok
+                ? ''
+                : bytes.toString('utf8')
+              : await response.text(),
             html = response.headers.get('content-type')?.includes('text/html') || /^\s*</.test(raw);
           if (!response.ok) {
-            const error = new Error(`BATrace HTTP ${response.status}`);
+            const error = new Error(
+              `${official ? 'Broken Arrow' : 'BATrace'} HTTP ${response.status}`,
+            );
             Object.assign(error, {
               status: response.status,
               retryAfter: Number(response.headers.get('retry-after')) * 1000,
@@ -145,7 +237,16 @@ export class BatraceClient {
           }
           try {
             return {
-              value: options.parse ? options.parse(raw) : (JSON.parse(raw) as unknown),
+              value:
+                options.decode && bytes
+                  ? this.replaying &&
+                    response.headers.get('content-type') ===
+                      'application/vnd.ba.replay-projection+json'
+                    ? JSON.parse(bytes.toString())
+                    : await options.decode(bytes)
+                  : options.parse
+                    ? options.parse(raw)
+                    : (JSON.parse(raw) as unknown),
               status: response.status,
             };
           } catch {
@@ -168,14 +269,21 @@ export class BatraceClient {
         options.signal?.throwIfAborted();
         const at = this.now();
         this.report({ path, ok: true, ms: at - startedAt!, status: result.status }, options);
-        if (!options.health) this.db.saveCache(key, result.value, ttl, at);
+        if (!options.health) this.db.saveCache(key, result.value, ttl, at, !this.fixtureCache);
         return { value: result.value, source: 'network', at, attempts, status: result.status };
       } catch (error) {
         last = error;
         if (this.lifetime.signal.aborted || options.signal?.aborted) throw error;
         const e = object(error);
-        if (e.invalidResponse || e.status === 404 || e.status === 401 || e.status === 403) break;
-        if (attempt + 1 < this.settings.maxAttempts)
+        if (
+          error instanceof OfflineCacheMiss ||
+          e.invalidResponse ||
+          e.status === 404 ||
+          e.status === 401 ||
+          e.status === 403
+        )
+          break;
+        if (attempt + 1 < attemptsLimit)
           await this.wait(Math.max(this.settings.retryDelayMs, Number(e.retryAfter) || 0), signal);
       }
     }
@@ -192,13 +300,27 @@ export class BatraceClient {
         return { ...result, attempts: attempts + (result.attempts ?? 0) };
       } catch (error) {
         if (this.lifetime.signal.aborted || options.signal?.aborted) throw error;
-        last = error;
+        if (!(error instanceof OfflineCacheMiss)) last = error;
         attempts += Number(object(error).attempts) || 0;
       }
     }
     const stale = options.allowStale ? this.db.cache(key, true, this.now()) : null;
     if (stale) return { value: stale.value, source: 'stale', at: stale.at, attempts };
     throw Object.assign(last instanceof Error ? last : new Error(String(last)), { attempts });
+  }
+  game(
+    route: GameRoute,
+    ttl: number,
+    options: Omit<RequestOptions, 'service' | 'endpoint' | 'fallback'> = {},
+  ): Promise<DataResult> {
+    return this.get(route.path, route.key, ttl, {
+      maxAttempts: 1,
+      timeoutMs: Math.min(this.settings.requestTimeoutMs, 8000),
+      invalidMessage: 'Invalid response from ' + route.service,
+      ...options,
+      service: route.service,
+      endpoint: route.endpoint,
+    });
   }
   analysisPlayer(id: string, force = false): Promise<DataResult> {
     return this.get(

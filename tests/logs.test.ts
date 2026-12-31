@@ -1,4 +1,5 @@
-import { appendFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdtemp, open, readdir, rm, utimes, writeFile } from 'node:fs/promises';
+import { blocksUpdateInstall, idleRecordingState } from '@ba/contracts';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -6,7 +7,33 @@ import { Database } from '../apps/server/src/storage/database';
 import { LogParser, type LogEvent } from '../apps/server/src/logs/parser';
 import { LogWatcher } from '../apps/server/src/logs/watcher';
 
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof import('node:fs/promises')>();
+  return { ...fs, readdir: vi.fn(fs.readdir), open: vi.fn(fs.open) };
+});
+
+function parserWithEvents() {
+  const events: LogEvent[] = [];
+  const parser = new LogParser((event) => events.push(event));
+  return { parser, events };
+}
+
 describe('log format and session regressions', () => {
+  it.each([
+    ['Log: BrokenArrow v.1.0.6.p', '1.0.6.p'],
+    ['Log: BrokenArrow v.1.0.8.rc2', '1.0.8.rc2'],
+    ['Version: 1.1.0.2.PTEStage3_12', '1.1.0.2.PTEStage3_12'],
+    ['Version: 1.5.0.2', '1.5.0.2'],
+    ['Version: 1.2.2.1.3.PTEVLD3', '1.2.2.1.3.PTEVLD3'],
+  ])('keeps the game version within one file for %s', (header, version) => {
+    const parser = new LogParser(() => {});
+    const start = 'Log: Room entered - GameRoom, fight id: 123';
+    parser.feed([header, 'Graphics Device Version: 3.4.5', start], true);
+    expect(parser.snapshot().current?.clientVersion).toBe(version);
+    parser.reset('next.log');
+    parser.feed([start], true);
+    expect(parser.snapshot().current?.clientVersion).toBeUndefined();
+  });
   it.each([
     ['- Zombie Survival', 'pve'],
     ['- PvE (1-4p) Zombie invasion', 'pve'],
@@ -15,8 +42,7 @@ describe('log format and session regressions', () => {
     ['- Coast_network', 'unknown'],
     ['- PvEvergreen', 'unknown'],
   ])('classifies scenario %s as %s without inventing an outcome', (scenario, mode) => {
-    const events: LogEvent[] = [];
-    const parser = new LogParser((event) => events.push(event));
+    const { parser, events } = parserWithEvents();
     parser.feed([`Log: Start loading battle... map: Coast, scenario: ${scenario}`]);
     expect(events.find((event) => event.type === 'started')).toMatchObject({
       match: { mode, scenario, outcome: 'unknown', winnerTeamId: null },
@@ -41,8 +67,7 @@ describe('log format and session regressions', () => {
   });
 
   it('recognizes tagged lobby events, clears old members, and coalesces duplicate exits', () => {
-    const events: LogEvent[] = [];
-    const parser = new LogParser((event) => events.push(event));
+    const { parser, events } = parserWithEvents();
     parser.feed([
       'Log: [LOBBY] Enter to lobby (id: 1776). Status Pending',
       'Log: Incoming client Friend:2 to lobby (id: 1776)',
@@ -82,8 +107,7 @@ describe('log format and session regressions', () => {
     expect(parser.snapshot().current?.players[0]?.teamId).toBe(1);
   });
   it('uses real timestamps during recovery while keeping historical effects suppressed', () => {
-    const events: LogEvent[] = [];
-    const parser = new LogParser((event) => events.push(event));
+    const { parser, events } = parserWithEvents();
     parser.feed(
       ['[2026-10-13 23:05:30.118]', 'Log: Start loading battle... map: Dam, scenario: Test'],
       true,
@@ -134,8 +158,7 @@ describe('log format and session regressions', () => {
     }
   });
   it('merges a fallback room entry with later map metadata and preserves its fight ID', () => {
-    const events: LogEvent[] = [];
-    const parser = new LogParser((event) => events.push(event));
+    const { parser, events } = parserWithEvents();
     parser.feed(['Log: [NET_ROOM] GameRoom entered, fight id: 123']);
     const sessionId = parser.snapshot().current?.sessionId;
     parser.feed(['Log: Start loading battle... map: Dam, scenario: Test']);
@@ -144,16 +167,14 @@ describe('log format and session regressions', () => {
     expect(events.filter((e) => e.type === 'ended')).toHaveLength(0);
   });
   it('ends old-format matches on a return to the hangar and on game exit', () => {
-    const events: LogEvent[] = [];
-    const parser = new LogParser((event) => events.push(event));
+    const { parser, events } = parserWithEvents();
     parser.feed(['Log: Room entered - GameRoom', 'Log: LoadSceneAsync: Hangar_Scene ']);
     expect(parser.snapshot().current).toBeNull();
     parser.feed(['Log: Room entered - GameRoom', 'Log: Exit button pressed, exiting the game...']);
     expect(events.filter((e) => e.type === 'ended')).toHaveLength(2);
   });
   it('assigns unlabelled late duration to the pending ended match instead of the new match', () => {
-    const events: LogEvent[] = [];
-    const parser = new LogParser((event) => events.push(event));
+    const { parser, events } = parserWithEvents();
     parser.feed(
       [
         'Log: Start loading battle... map: Dam, scenario: First',
@@ -171,8 +192,7 @@ describe('log format and session regressions', () => {
     });
   });
   it('uses connection identity when two matches have pending network durations', () => {
-    const events: LogEvent[] = [];
-    const parser = new LogParser((event) => events.push(event));
+    const { parser, events } = parserWithEvents();
     parser.feed(
       [
         'Log: [NET_ROOM] Network lifecycle | Stage=Game | Action=Entered | ServerIp=127.0.0.1 | ServerPort=1 | FightId=1',
@@ -192,8 +212,7 @@ describe('log format and session regressions', () => {
     });
   });
   it('matches proxy connection addresses rather than the logical game server', () => {
-    const events: LogEvent[] = [];
-    const parser = new LogParser((event) => events.push(event));
+    const { parser, events } = parserWithEvents();
     parser.feed(
       [
         'Log: [NET_ROOM] Network lifecycle | Stage=Game | Action=Entered | ServerIp=127.0.0.1 | ServerPort=1 | ConnectionIp=127.0.0.2 | ConnectionPort=2 | FightId=1',
@@ -211,6 +230,102 @@ describe('log format and session regressions', () => {
 });
 
 describe('incremental log boundaries', () => {
+  it('opens a log only for new bytes and publishes only watcher transitions', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ba-idle-poll-'));
+    const changed = vi.fn();
+    const watcher = new LogWatcher(new LogParser(() => {}), changed);
+    const opens = vi.mocked(open).mockClear();
+    const file = join(dir, 'first.log'),
+      replacement = join(dir, 'Gamelog__next.log');
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      watcher.start(dir);
+      await watcher.poll();
+      await watcher.poll();
+      expect(changed).toHaveBeenCalledTimes(1);
+      await writeFile(file, 'line\n');
+      await watcher.poll();
+      expect(changed.mock.calls.slice(1).map(([s]) => s.recovering)).toEqual([true, false]);
+      changed.mockClear();
+      expect(opens).toHaveBeenCalledTimes(1);
+      await watcher.poll();
+      await watcher.poll();
+      expect(changed).not.toHaveBeenCalled();
+      expect(opens).toHaveBeenCalledTimes(1);
+      const old = new Date(Date.now() - 300_000);
+      await utimes(file, old, old);
+      await watcher.poll();
+      expect(changed).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ live: false }));
+      expect(opens).toHaveBeenCalledTimes(1);
+      await writeFile(replacement, '');
+      await watcher.poll();
+      expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ file: replacement }));
+      expect(opens).toHaveBeenCalledTimes(1);
+      await appendFile(replacement, 'new\n');
+      await watcher.poll();
+      expect(opens).toHaveBeenCalledTimes(2);
+      await rm(replacement);
+      await rm(file);
+      await watcher.poll();
+      expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ file: null }));
+      changed.mockClear();
+      await watcher.poll();
+      expect(changed).not.toHaveBeenCalled();
+    } finally {
+      watcher.stop();
+      vi.useRealTimers();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+  it('exempts only an unchanged, day-old recovered match from the update lock', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'ba-stale-update-'));
+    const path = join(directory, 'Gamelog__interrupted.log');
+    const parser = new LogParser(() => {});
+    const watcher = new LogWatcher(parser, () => {});
+    const blocked = () => blocksUpdateInstall(parser.snapshot(), watcher.status());
+    const start = 'Log: Start loading battle... map: Dam, scenario: Test\n';
+    const old = new Date(Date.now() - 3 * 86400_000);
+    try {
+      await writeFile(path, start);
+      await utimes(path, old, old);
+      watcher.start(directory);
+      await watcher.poll();
+      const session = parser.snapshot(),
+        status = watcher.status();
+      expect(session.current?.endedAt).toBeNull();
+      expect(status.staleRecoveredSessionId).toBe(session.current!.sessionId);
+      expect(blocked()).toBe(false);
+      for (const phase of ['starting', 'recording', 'stopping'] as const)
+        expect(blocksUpdateInstall(session, status, { ...idleRecordingState(), phase })).toBe(true);
+      expect(blocksUpdateInstall(session, { ...status, recovering: true })).toBe(true);
+      await watcher.poll();
+      expect(blocked()).toBe(false);
+      await appendFile(path, 'Log: FID:22\n');
+      await watcher.poll();
+      expect(parser.snapshot().current?.sessionId).toBe(session.current!.sessionId);
+      expect(blocked()).toBe(true);
+      await utimes(path, old, old);
+      await watcher.poll();
+      expect(watcher.status().live).toBe(false);
+      expect(blocked()).toBe(true);
+      await appendFile(path, 'Log: GameController dispose called\n');
+      await watcher.poll();
+      expect(blocked()).toBe(false);
+      await appendFile(path, start);
+      await watcher.poll();
+      expect(blocked()).toBe(true);
+      const quiet = new Date(Date.now() - 5 * 60_000);
+      await utimes(path, quiet, quiet);
+      watcher.start(directory);
+      await watcher.poll();
+      expect(watcher.status().live).toBe(false);
+      expect(blocked()).toBe(true);
+    } finally {
+      watcher.stop();
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it('keeps a partial historical start historical and reads the following start as live', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'ba-logs-'));
     const path = join(directory, 'Gamelog__test.log');
@@ -228,7 +343,8 @@ describe('incremental log boundaries', () => {
         'Log: GetPersonaName Player\nLog: Start loading battle... map: Dam, scenario: Old',
       );
       watcher.start(directory);
-      await vi.waitFor(() => expect(recovered).toBe(true));
+      await watcher.poll();
+      expect(recovered).toBe(true);
       await appendFile(
         path,
         '\nLog: GameController dispose called\nLog: Start loading battle... map: Coast, scenario: New\n',
@@ -246,8 +362,15 @@ describe('incremental log boundaries', () => {
   it('preserves Unicode split across the 64 KiB read boundary and keeps identities on restart', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'ba-logs-'));
     const path = join(directory, 'Gamelog__test.log');
-    const parser = new LogParser(() => {});
+    let sawRoster!: () => void;
+    const firstRoster = new Promise<void>((resolve) => (sawRoster = resolve));
+    const parser = new LogParser((event) => {
+      if (event.type === 'session' && event.session.current?.players.length) sawRoster();
+    });
     const watcher = new LogWatcher(parser, () => {});
+    const scans = vi.mocked(readdir).mockClear();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    let reading: Promise<void> | undefined;
     try {
       const prefix =
         'Log: GetPersonaName 测试\nLog: Start loading battle... map: Dam, scenario: Test\nLog: Player list:\n';
@@ -257,11 +380,36 @@ describe('incremental log boundaries', () => {
         '\n';
       await writeFile(path, prefix + padding + row);
       watcher.start(directory);
-      await vi.waitFor(() => expect(parser.snapshot().current?.players[0]?.name).toBe('测试'));
+      reading = watcher.poll();
+      await firstRoster;
+      expect(parser.snapshot().current?.players[0]?.name).toBe('测试');
       const id = parser.snapshot().current?.id;
+      watcher.start(join(directory, 'superseded'));
       watcher.start(directory);
-      await vi.waitFor(() => expect(parser.snapshot().current?.players[0]?.name).toBe('测试'));
+      expect(scans).toHaveBeenCalledTimes(1);
+      await reading;
+      expect(scans.mock.calls.map(([dir]) => dir)).toEqual([directory, directory]);
+      expect(parser.snapshot().current?.players[0]?.name).toBe('测试');
       expect(parser.snapshot().current?.id).toBe(id);
+    } finally {
+      watcher.stop();
+      vi.useRealTimers();
+      await reading;
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+  it('cancels a pending restart when stopped during a directory read', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'ba-logs-'));
+    const watcher = new LogWatcher(new LogParser(() => {}), () => {});
+    const scans = vi.mocked(readdir).mockClear();
+    try {
+      watcher.start(directory);
+      const reading = watcher.poll();
+      watcher.start(directory);
+      watcher.stop();
+      await reading;
+      expect(scans).toHaveBeenCalledTimes(1);
+      expect(watcher.status()).toMatchObject({ listening: false, file: null });
     } finally {
       watcher.stop();
       await rm(directory, { recursive: true, force: true });

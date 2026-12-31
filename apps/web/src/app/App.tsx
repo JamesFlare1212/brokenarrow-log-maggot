@@ -1,12 +1,13 @@
+import { controlShapeClasses } from '@/lib/surfaces';
 import {
   lazy,
+  useContext,
   Suspense,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
-  type CSSProperties,
 } from 'react';
 import {
   Archive as faBoxArchive,
@@ -23,9 +24,11 @@ import { BrandLogo } from '../components/BrandLogo';
 import { TooltipButton } from '../components/Tooltip';
 import type { Panel } from '@ba/contracts';
 import { useApp } from './state';
+import { AnalyticsBridge } from './analytics';
+import { PanelVisibility } from './panel-visibility';
 import { useI18n } from '../hooks/useI18n';
-import { Badge, Button, Loading, Notice } from '../components/ui';
-import { BatraceStatus } from '../components/BatraceStatus';
+import { Button, Notice } from '../components/ui';
+import { ApiStatus } from '../components/ApiStatus';
 import { PageToolbar } from '../components/PageToolbar';
 import {
   Sidebar,
@@ -35,6 +38,7 @@ import {
   SidebarItem,
   SidebarNavigation,
   SidebarToggle,
+  SidebarProvider,
 } from '../components/Sidebar';
 import { Dashboard } from '../features/overview/Dashboard';
 import { SessionPanel } from '../features/session/SessionPanel';
@@ -43,23 +47,18 @@ import { MatchArchive } from '../features/matches/MatchArchive';
 import { BansPanel, BanAlertDialog } from '../features/bans/BansPanel';
 import { DecksPanel } from '../features/decks/DecksPanel';
 import { ReplaysPanel } from '../features/replays/ReplaysPanel';
+import { RecordingRetirementNotice } from '../features/replays/RecordingRetirementNotice';
 import { UpdateButton } from '../features/settings/UpdateButton';
 import { AnalyticsConsentDialog } from '../features/settings/AnalyticsConsentDialog';
 import { hasAnalyticsChoice } from '@ba/contracts';
 import { cn } from '@/lib/utils';
-import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar';
-import {
-  Breadcrumb,
-  BreadcrumbList,
-  BreadcrumbItem,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from '@/components/ui/breadcrumb';
+import { panelLabelKey } from '@/lib/navigation';
+import { SidebarInset } from '@/components/ui/sidebar';
+import { WorkspaceBreadcrumb } from '../components/WorkspaceBreadcrumb';
+import { LoadingStatus } from '../components/LoadingState';
 import { Separator } from '@/components/ui/separator';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-const ProfileDialog = lazy(() =>
-  import('../features/players/ProfileDialog').then((module) => ({ default: module.ProfileDialog })),
-);
+import { ProfileDialog } from '../features/players/ProfileDialog';
 const MatchDialog = lazy(() =>
   import('../features/matches/MatchDialog').then((module) => ({ default: module.MatchDialog })),
 );
@@ -97,31 +96,27 @@ function Brand() {
   );
 }
 
-function Navigation({ onNavigate }: { onNavigate?: () => void }) {
-  const { state, page, setPage, settings } = useApp(),
+function Navigation() {
+  const { state, page, setPage, recordingRetired } = useApp(),
     { t } = useI18n();
   return (
     <SidebarNavigation aria-label={t('workspaceNav')} heading={t('workspaceNav')}>
       {state.config.panelOrder
-        .filter((panel) => !state.config.hiddenPanels.includes(panel))
+        .filter(
+          (panel) =>
+            !state.config.hiddenPanels.includes(panel) &&
+            !(recordingRetired && panel === 'replays'),
+        )
         .map((panel) => (
           <SidebarItem
             key={panel}
             className="nav-item"
             icon={icons[panel]}
-            label={t(panel === 'current' ? 'overview' : panel)}
+            label={t(panelLabelKey(panel))}
             selected={page === panel}
-            onClick={() => {
-              setPage(panel);
-              onNavigate?.();
-            }}
+            onClick={() => setPage(panel)}
             aria-current={page === panel ? 'page' : undefined}
-            aria-label={t(panel === 'current' ? 'overview' : panel)}
-            title={
-              (settings.draft?.sidebarCollapsed ?? state.config.sidebarCollapsed)
-                ? t(panel === 'current' ? 'overview' : panel)
-                : undefined
-            }
+            aria-label={t(panelLabelKey(panel))}
           />
         ))}
     </SidebarNavigation>
@@ -129,7 +124,7 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 function ModalRouter() {
-  const { modal } = useApp();
+  const { modal, recordingRetired } = useApp();
   if (!modal) return null;
   switch (modal.type) {
     case 'profile':
@@ -137,42 +132,49 @@ function ModalRouter() {
     case 'match':
       return <MatchDialog key={modal.fid} fid={modal.fid} />;
     case 'recordingSettings':
-      return <RecordingSettings enable={modal.enable} />;
+      return recordingRetired ? null : <RecordingSettings enable={modal.enable} />;
     case 'replay':
-      return <ReplayDialog key={modal.id} id={modal.id} title={modal.title} />;
+      return recordingRetired ? null : (
+        <ReplayDialog key={modal.id} id={modal.id} title={modal.title} />
+      );
     case 'banAlert':
       return <BanAlertDialog players={modal.players} />;
   }
 }
 
 export function App() {
-  const { state, api, page, settingsTab, settings, openSettings, openModal } = useApp(),
+  const {
+      state,
+      api,
+      page,
+      breadcrumbs,
+      settingsTab,
+      settings,
+      openSettings,
+      openModal,
+      recordingRetired,
+    } = useApp(),
     { t } = useI18n();
+  const archiveDetail = page === 'archive' && !!breadcrumbs.archive;
+  const [archiveActionsHost, setArchiveActionsHost] = useState<HTMLDivElement | null>(null);
   const [visited, setVisited] = useState<Panel[]>([page]);
+  const analytics = useContext(AnalyticsBridge);
+  const feature = settingsTab ? 'settings' : page;
   useEffect(() => {
-    if (
-      window.assistant === api &&
-      state.config.analyticsEnabled &&
-      hasAnalyticsChoice(state.config)
-    )
-      void api
-        .invoke('diagnostics.report', { type: 'feature', feature: settingsTab ? 'settings' : page })
-        .catch(() => {});
-  }, [api, page, settingsTab, state.config.analyticsEnabled, state.config.analyticsChoiceSaved]);
+    if (analytics)
+      void analytics.invoke('diagnostics.report', { type: 'feature', feature }).catch(() => {});
+  }, [analytics, feature]);
   const main = useRef<HTMLDivElement>(null),
     workspaceScroll = useRef<HTMLDivElement>(null),
     scrollPositions = useRef(new Map<string, number>()),
-    previousPage = useRef<string>(settingsTab ? `settings/${settingsTab}` : page);
+    previousPage = useRef(page);
   useLayoutEffect(() => {
-    const route = settingsTab ? `settings/${settingsTab}` : page;
-    if (previousPage.current === route) return;
-    previousPage.current = route;
-    if (!settingsTab) {
-      if (workspaceScroll.current)
-        workspaceScroll.current.scrollTop = scrollPositions.current.get(route) || 0;
-      main.current?.focus({ preventScroll: true });
-    }
-  }, [page, settingsTab]);
+    if (previousPage.current === page) return;
+    previousPage.current = page;
+    if (workspaceScroll.current)
+      workspaceScroll.current.scrollTop = scrollPositions.current.get(page) || 0;
+    main.current?.focus({ preventScroll: true });
+  }, [page]);
   useEffect(() => {
     setVisited((pages) => (pages.includes(page) ? pages : [...pages, page]));
   }, [page]);
@@ -180,43 +182,37 @@ export function App() {
     current: <Dashboard />,
     radar: <SessionPanel standalone />,
     players: <PlayersPanel />,
-    archive: <MatchArchive />,
-    replays: <ReplaysPanel />,
+    archive: <MatchArchive actionsHost={archiveActionsHost} />,
+    replays: recordingRetired ? <RecordingRetirementNotice /> : <ReplaysPanel />,
     decks: <DecksPanel />,
     bans: <BansPanel />,
   };
-  const status =
-    state.watcher.error ||
-    t(
-      state.watcher.recovering
-        ? 'recovering'
-        : state.watcher.listening
-          ? 'listening'
-          : 'notListening',
-    );
-  const isListening = state.watcher.listening && !state.watcher.error;
-  const title = t(page === 'current' ? 'commandCenter' : page);
+  const title = t(panelLabelKey(page));
   const account = state.session.localName || t('noAccount');
   const collapsed = settings.draft?.sidebarCollapsed ?? state.config.sidebarCollapsed;
   return (
     <SidebarProvider
-      style={{ '--sidebar-width': '16rem' } as CSSProperties}
+      width={settings.draft?.sidebarWidth ?? state.config.sidebarWidth}
+      onWidthChange={(sidebarWidth) => settings.change({ sidebarWidth })}
       open={!collapsed}
       onOpenChange={(open) => settings.change({ sidebarCollapsed: !open })}
-      className={cn('app-shell', settingsTab && 'app-shell-settings')}
+      className="app-shell h-[100svh] min-h-0 overflow-hidden [&_[data-slot='sidebar-container']]:py-0"
       data-ready="true"
     >
       <a
-        className="skip-link"
-        href={settingsTab ? '#settings-content' : '#main-content'}
+        className={cn(
+          controlShapeClasses,
+          'skip-link fixed top-4 left-4 z-[100] p-3 bg-primary text-primary-foreground -translate-y-[200%] [&:focus]:translate-y-0',
+        )}
+        href="#main-content"
         onClick={(event) => {
           event.preventDefault();
-          document.getElementById(settingsTab ? 'settings-content' : 'main-content')?.focus();
+          main.current?.focus();
         }}
       >
         {t('skipContent')}
       </a>
-      <Sidebar id="workspace-sidebar" className="sidebar" hidden={Boolean(settingsTab)}>
+      <Sidebar id="workspace-sidebar" className="sidebar">
         <SidebarHeader>
           <Brand />
         </SidebarHeader>
@@ -224,36 +220,48 @@ export function App() {
         <SidebarFooter className="sidebar-footer">
           <SidebarItem
             className="settings-button"
+            aria-haspopup="dialog"
             icon={<Icon icon={faGear} size={18} />}
             label={t('settings')}
             aria-label={t('settings')}
-            title={t('settings')}
             onClick={() => openSettings()}
           />
           <UpdateButton />
         </SidebarFooter>
       </Sidebar>
-      <SidebarInset className="workspace" hidden={Boolean(settingsTab)}>
-        <PageToolbar className="topbar">
-          <div className="topbar-location">
+      <SidebarInset
+        className="workspace flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden @container/workspace"
+        aria-label={title}
+      >
+        <PageToolbar
+          className={cn(
+            'topbar @container/topbar',
+            archiveDetail &&
+              'viewport-max-479:px-2 max-[22rem]:[--control-standard:var(--control-compact)]',
+          )}
+        >
+          <div className="topbar-location flex items-center gap-2 min-w-0 [&_[data-slot='breadcrumb-list']]:flex-nowrap [&_[data-slot='breadcrumb-item']:last-child]:min-w-0 [&_[data-slot='breadcrumb-page']]:overflow-hidden [&_[data-slot='breadcrumb-page']]:text-ellipsis [&_[data-slot='breadcrumb-page']]:whitespace-nowrap">
             <SidebarToggle controls="workspace-sidebar" />
             <Separator
               orientation="vertical"
-              className="mx-2 data-vertical:h-4 data-vertical:self-center"
+              className={cn(
+                'mx-2 data-vertical:h-4 data-vertical:self-center',
+                archiveDetail && '@max-[26rem]/topbar:hidden',
+              )}
             />
-            <Breadcrumb>
-              <BreadcrumbList>
-                <BreadcrumbItem>Broken Arrow</BreadcrumbItem>
-                <BreadcrumbSeparator />
-                <BreadcrumbItem>
-                  <BreadcrumbPage>{t(page === 'current' ? 'overview' : page)}</BreadcrumbPage>
-                </BreadcrumbItem>
-              </BreadcrumbList>
-            </Breadcrumb>
+            <WorkspaceBreadcrumb />
           </div>
-          <div className="topbar-actions">
-            <div className="topbar-health">
-              <BatraceStatus
+          <div
+            className={cn(
+              'topbar-actions native-window:[-webkit-app-region:no-drag] flex items-center gap-2 shrink-0',
+              archiveDetail && '@max-[24rem]/topbar:gap-1',
+            )}
+          >
+            {page === 'archive' && (
+              <div ref={setArchiveActionsHost} className="flex items-center empty:hidden" />
+            )}
+            <div className="topbar-health flex items-center gap-2 viewport-max-767:hidden workspace-max-48:hidden">
+              <ApiStatus
                 health={state.health}
                 onCheck={() => api.invoke('api.health', { force: true })}
               />
@@ -276,8 +284,9 @@ export function App() {
         </PageToolbar>
         <div
           className={cn(
-            'workspace-scroll',
-            (page === 'archive' || page === 'bans') && 'workspace-scroll-results',
+            'workspace-scroll flex-1 min-h-0 overflow-auto [scrollbar-gutter:stable] [scroll-padding-block:1.5rem] overscroll-contain',
+            (page === 'archive' || page === 'bans') &&
+              'workspace-scroll-results flex flex-col overflow-hidden [scrollbar-gutter:auto]',
           )}
           ref={workspaceScroll}
           onScroll={(event) => {
@@ -286,21 +295,17 @@ export function App() {
         >
           <div
             id="main-content"
-            className={page === 'archive' || page === 'bans' ? 'results-page' : undefined}
+            className={cn(
+              'flex flex-col gap-(--content-gap) w-full mx-auto outline-none',
+              page === 'archive' ? 'max-w-none' : 'max-w-360 p-6 viewport-max-767:p-5',
+              page === 'archive' || page === 'bans'
+                ? 'results-page [.workspace-scroll-results_&]:h-auto [.workspace-scroll-results_&]:min-h-0 [.workspace-scroll-results_&]:flex-1 h-full'
+                : undefined,
+            )}
             ref={main}
             tabIndex={-1}
-            aria-labelledby="page-title"
+            aria-label={title}
           >
-            <h1 id="page-title" className="sr-only">
-              {title}
-            </h1>
-            {page !== 'replays' && (
-              <span className="sr-only" role="status" data-log-status>
-                <Badge tone={isListening ? 'success' : state.watcher.error ? 'danger' : 'muted'}>
-                  {status}
-                </Badge>
-              </span>
-            )}
             {!state.config.logDir && page === 'current' && (
               <Notice>
                 <span>{t('noDirectory')}</span>
@@ -308,34 +313,34 @@ export function App() {
               </Notice>
             )}
             {[...new Set([...visited, page])].map((panel) => (
-              <div key={panel} className={`feature-page page-${panel}`} hidden={page !== panel}>
-                {components[panel]}
+              <div
+                key={panel}
+                className={`feature-page flex flex-col min-w-0 [.results-page>&]:flex-1 [.results-page>&]:min-h-0 page-${panel}`}
+                hidden={page !== panel}
+              >
+                <PanelVisibility.Provider value={page === panel && !settingsTab}>
+                  {components[panel]}
+                </PanelVisibility.Provider>
               </div>
             ))}
           </div>
         </div>
       </SidebarInset>
       {settingsTab && (
-        <Suspense fallback={<Loading />}>
+        <Suspense fallback={null}>
           <SettingsPage />
         </Suspense>
       )}
-      <Suspense
-        fallback={
-          <span className="sr-only" role="status">
-            {t('loading')}
-          </span>
-        }
-      >
+      <Suspense fallback={<LoadingStatus />}>
         {hasAnalyticsChoice(state.config) && <ModalRouter />}
       </Suspense>
       <AnalyticsConsentDialog />
       {settings.error && !settingsTab && (
-        <div className="settings-save-alert">
+        <div className="settings-save-alert fixed bottom-4 right-4 max-w-100">
           <Notice error>
             <strong>{t('settingsSaveFailed')}</strong>
             <p>{settings.error}</p>
-            <div className="actions">
+            <div className="actions flex items-center gap-2 flex-wrap">
               <Button onClick={() => void settings.flush()}>{t('settingsRetry')}</Button>
               <Button onClick={() => void settings.discard()}>{t('settingsDiscard')}</Button>
             </div>

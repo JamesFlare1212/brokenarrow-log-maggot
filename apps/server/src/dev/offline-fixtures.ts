@@ -2,8 +2,10 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { object } from '@ba/shared';
+import { object, type TitleHistoryFixture } from '@ba/shared';
 import type { Database } from '../storage/database';
+import type { RealDataManifest } from './real-data';
+import type { HttpArchive } from './http-replay';
 
 export type OfflineFixtureKind = 'match' | 'amatch' | 'info' | 'analysis' | 'myMatches';
 export interface OfflineFixtureRecord {
@@ -14,14 +16,7 @@ export interface OfflineFixtureRecord {
   source: 'recorded' | 'network';
   value?: unknown;
   error?: string;
-  requests: Array<{
-    path: string;
-    at: number;
-    status: number | null;
-    contentType: string | null;
-    body: string | null;
-    error?: string;
-  }>;
+  requests: TitleHistoryFixture['requests'];
 }
 export interface OfflineFixtureManifest {
   version: 1;
@@ -60,8 +55,12 @@ export async function loadOfflineFixtureManifest(
     readFile(resolve(directory, '../history/manifest.json'), 'utf8'),
     readFile(resolve(directory, '../history/medal-manifest.json'), 'utf8'),
   ]);
+  const local = JSON.parse(real) as RealDataManifest;
   if (
-    JSON.parse(real).sha256 !== manifest.source.realSha256 ||
+    (local.sha256 !== manifest.source.realSha256 &&
+      !local.retainedSnapshots?.some(
+        (snapshot) => snapshot.sha256 === manifest.source.realSha256,
+      )) ||
     JSON.parse(history).sha256 !== manifest.source.historySha256 ||
     JSON.parse(medals).sha256 !== manifest.source.medalSha256
   )
@@ -69,7 +68,6 @@ export async function loadOfflineFixtureManifest(
   return manifest;
 }
 
-/** Verify and stream shards so development startup never decompresses the entire archive at once. */
 export async function* readOfflineFixtureRecords(
   directory: string,
   manifest: OfflineFixtureManifest,
@@ -111,11 +109,11 @@ export async function* readOfflineFixtureRecords(
     throw new Error('Offline BATrace fixture endpoint count is invalid');
 }
 
-/** Add recorded endpoints without the production cache's 2,000-entry eviction limit. */
 export async function seedOfflineFixtureCaches(
   db: Database,
   directory: string,
   selection?: { playerIds: ReadonlySet<string>; matchIds: ReadonlySet<string> },
+  archive?: HttpArchive,
 ): Promise<OfflineFixtureManifest | null> {
   try {
     await readFile(join(directory, 'manifest.json'));
@@ -141,6 +139,7 @@ export async function seedOfflineFixtureCaches(
     for (const player of manifest.players)
       if (!selection || selection.playerIds.has(player.id)) db.ensurePlayer(player.id, player.name);
     for await (const record of readOfflineFixtureRecords(directory, manifest, selectedKeys)) {
+      archive?.batrace(record);
       if (record.error) {
         const status = record.requests.at(-1)?.status;
         failures[record.key] = {
@@ -159,7 +158,6 @@ export async function seedOfflineFixtureCaches(
       }
       if (record.kind === 'myMatches') recent.push(record);
     }
-    // Recent-match summaries are genuine API data and support navigation without inventing unit data.
     const summaries = new Set<string>();
     for (const record of recent) {
       const matches = object(record.value).matches;

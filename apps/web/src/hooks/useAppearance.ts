@@ -21,7 +21,6 @@ function readWindowThemeColors(): WindowThemeColors | undefined {
   return { background: toHex(styles.backgroundColor), foreground: toHex(styles.color) };
 }
 
-/** Used for both saved preferences and the settings draft, including live OS changes. */
 export type Appearance = Pick<
   PublicConfig,
   'theme' | 'themeMode' | 'lightTheme' | 'darkTheme' | 'glassOpacity' | 'eloColorScheme'
@@ -35,7 +34,29 @@ export function colorSchemeFor(
     (appearance.theme === 'light' ? 'dark' : appearance.theme)
   );
 }
+function watchFrameStroke() {
+  const root = document.documentElement;
+  let resolution: MediaQueryList | undefined;
+  let ratio = 0;
+  const update = () => {
+    const next = window.devicePixelRatio || 1;
+    if (ratio === next) return;
+    resolution?.removeEventListener('change', update);
+    ratio = next;
+    const pixels = Math.max(1, Math.floor(ratio));
+    root.style.setProperty('--frame-stroke', String(pixels / ratio) + 'px');
+    resolution = window.matchMedia?.('(resolution: ' + ratio + 'dppx)');
+    resolution?.addEventListener('change', update);
+  };
+  update();
+  return () => {
+    resolution?.removeEventListener('change', update);
+    root.style.removeProperty('--frame-stroke');
+  };
+}
+
 export function useAppearance(appearance: Appearance | undefined) {
+  useLayoutEffect(watchFrameStroke, []);
   const theme = appearance?.theme,
     themeMode = appearance?.themeMode,
     lightTheme = appearance?.lightTheme,
@@ -48,8 +69,7 @@ export function useAppearance(appearance: Appearance | undefined) {
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.style.setProperty('--glass-opacity', `${glassOpacity}%`);
-    if (glassOpacity === GLASS_OPACITY.max) root.style.setProperty('--glass-blur', '0px');
-    else root.style.removeProperty('--glass-blur');
+    root.classList.toggle('[--glass-blur:0px]!', glassOpacity === GLASS_OPACITY.max);
   }, [glassOpacity]);
   useLayoutEffect(() => {
     if (!theme || !themeMode) return;
@@ -60,7 +80,6 @@ export function useAppearance(appearance: Appearance | undefined) {
       root.dataset.theme = colorSchemeFor({ theme, lightTheme, darkTheme }, mode);
       root.dataset.mode = mode;
       root.classList.toggle('dark', mode === 'dark');
-      root.style.colorScheme = mode;
       root.dataset.windowControlsOverlay = String(Boolean(window.assistant?.setWindowTheme));
       const setWindowTheme = window.assistant?.setWindowTheme;
       if (setWindowTheme) {

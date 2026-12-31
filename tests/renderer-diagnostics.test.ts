@@ -1,8 +1,12 @@
-// @vitest-environment jsdom
+'@vitest-environment jsdom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Bridge } from '@ba/contracts';
 import { diagnosticFrames } from '@ba/contracts';
-import { attachRendererDiagnostics, reportRendererError } from '../apps/web/src/app/diagnostics';
+import {
+  attachLongTasks,
+  attachRendererDiagnostics,
+  reportRendererError,
+} from '../apps/web/src/app/diagnostics';
 const cleanups: (() => void)[] = [];
 
 afterEach(() => {
@@ -81,7 +85,7 @@ describe('renderer diagnostic capture boundaries', () => {
         {} as PerformanceObserver,
       );
     const invoke = vi.fn().mockResolvedValue(null);
-    cleanups.push(attachRendererDiagnostics({ invoke, subscribe: () => () => {} } as Bridge));
+    cleanups.push(attachLongTasks({ invoke, subscribe: () => () => {} } as Bridge));
     emit(80);
     await vi.advanceTimersByTimeAsync(100);
     visibility = 'hidden';

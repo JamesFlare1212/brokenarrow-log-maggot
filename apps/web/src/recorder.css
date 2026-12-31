@@ -1,13 +1,2 @@
-html,
-body {
-  margin: 0;
-  background: #000;
-  overflow: hidden;
-}
-#capture {
-  position: fixed;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
-}
+@import 'tailwindcss' source(none);
+@source '../recorder.html';

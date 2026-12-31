@@ -1,6 +1,12 @@
 import { z } from 'zod';
-import { DIAGNOSTIC_ERROR_TYPES, ANALYTICS_FEATURES, isDiagnosticFilename } from './analytics';
-import { RECORDING_QUALITIES, RECORDING_FPS, RECORDING_BITRATE_MBPS } from './recording';
+import {
+  DIAGNOSTIC_ERROR_TYPES,
+  ANALYTICS_FEATURES,
+  ANALYTICS_SECTIONS,
+  isDiagnosticFilename,
+} from './analytics';
+import { configSchema, type PublicConfig } from './config';
+import type { RecordingCodec } from './recording';
 import type {
   Account,
   ApiHealth,
@@ -14,87 +20,12 @@ import type {
   Player,
   PlayerProfile,
   PlayerReport,
-  PublicConfig,
   RecordingState,
   SearchPlayer,
   Session,
-  ThemeMode,
   WatcherStatus,
   DeckSwitchAlert,
 } from './models';
-export const PANELS = [
-  'current',
-  'radar',
-  'players',
-  'archive',
-  'replays',
-  'decks',
-  'bans',
-] as const;
-// Remove retired pages from saved navigation without resetting other preferences.
-const panelListSchema = z
-  .array(z.enum([...PANELS, 'about', 'apm']))
-  .transform((panels) => panels.filter((panel) => panel !== 'about' && panel !== 'apm'));
-export const THEMES = ['dark', 'light', 'cyan', 'orange', 'violet', 'forest', 'ocean'] as const;
-export const THEME_MODES = ['system', 'light', 'dark'] as const;
-// Keep legacy palette keys so existing installations retain their colors.
-export const COLOR_SCHEMES = ['dark', 'cyan', 'orange', 'violet', 'forest', 'ocean'] as const;
-export const GLASS_OPACITY = { min: 40, max: 100, step: 5, default: 50 } as const;
-export function legacyThemeMode(theme: unknown): ThemeMode {
-  if (theme === undefined) return 'system';
-  return ['light', 'cyan', 'orange'].includes(String(theme)) ? 'light' : 'dark';
-}
-export const configSchema = z.object({
-  analyticsEnabled: z.boolean().default(false),
-  analyticsChoiceSaved: z.boolean().default(false),
-  logDir: z.string().max(4096).default(''),
-  decksDir: z.string().max(4096).default(''),
-  autoQueryCurrentMatch: z.boolean().default(true),
-  banPollEnabled: z.boolean().default(true),
-  matchSyncEnabled: z.boolean().default(true),
-  banCardVisible: z.boolean().default(false),
-  multiAccountBond: z.boolean().default(true),
-  theme: z.enum(THEMES).default('dark'),
-  themeMode: z.enum(THEME_MODES).default('system'),
-  lightTheme: z.enum(COLOR_SCHEMES).optional(),
-  darkTheme: z.enum(COLOR_SCHEMES).optional(),
-  eloColorScheme: z.enum(['green-up', 'red-up']).default('green-up'),
-  glassOpacity: z
-    .number()
-    .int()
-    .min(GLASS_OPACITY.min)
-    .max(GLASS_OPACITY.max)
-    .default(GLASS_OPACITY.default),
-  sidebarCollapsed: z.boolean().default(false),
-  lang: z.enum(['zh', 'en']).default('zh'),
-  panelOrder: panelListSchema.default([...PANELS]),
-  hiddenPanels: z
-    .array(z.enum([...PANELS, 'apm']))
-    .transform((panels) => panels.filter((panel) => panel !== 'apm'))
-    .default([]),
-  collapsedPanels: panelListSchema.default(['decks']),
-  replayEnabled: z.boolean().default(false),
-  replayDisplayId: z.string().max(256).default(''),
-  replayQuality: z.literal(RECORDING_QUALITIES).default(RECORDING_QUALITIES[0]),
-  replayFps: z
-    .number()
-    .int()
-    .min(RECORDING_FPS.min)
-    .max(RECORDING_FPS.max)
-    .multipleOf(RECORDING_FPS.step)
-    .default(RECORDING_FPS.default),
-  replayBitrateMbps: z
-    .number()
-    .int()
-    .min(RECORDING_BITRATE_MBPS.min)
-    .max(RECORDING_BITRATE_MBPS.max)
-    .default(RECORDING_BITRATE_MBPS.default),
-  replayAudio: z.enum(['default', 'off']).default('default'),
-  replayMicrophone: z.boolean().default(true),
-  replaySaveDir: z.string().max(4096).default(''),
-});
-// Zod preserves defaults inside partial objects. Patches must validate only the
-// supplied fields, or a single preference change overwrites every other setting.
 const configPatchSchema: z.ZodType<Partial<PublicConfig>> = z
   .object(
     Object.fromEntries(
@@ -119,6 +50,7 @@ const roster = z
   .max(100);
 export const rpcSchemas = {
   'diagnostics.report': z.discriminatedUnion('type', [
+    z.object({ type: z.literal('section'), section: z.enum(ANALYTICS_SECTIONS) }).strict(),
     z.object({ type: z.literal('feature'), feature: z.enum(ANALYTICS_FEATURES) }).strict(),
     z
       .object({
@@ -162,6 +94,18 @@ export const rpcSchemas = {
   'updates.install': empty,
   'updates.openDownload': empty,
   'app.bootstrap': empty,
+  'dev.playback': z.discriminatedUnion('action', [
+    z.object({ action: z.literal('start'), id: z.string().uuid(), fid: id.optional() }).strict(),
+    z.object({ action: z.enum(['advance', 'stop']), id: z.string().uuid() }).strict(),
+    z
+      .object({
+        action: z.literal('invoke'),
+        id: z.string().uuid(),
+        method: z.string().max(64),
+        input: z.unknown(),
+      })
+      .strict(),
+  ]),
   'config.update': configPatchSchema,
   'cache.stats': empty,
   'cache.clear': z.object({ mode: z.enum(['expired', 'all']) }).strict(),
@@ -181,10 +125,18 @@ export const rpcSchemas = {
   'matches.scan': empty,
   'matches.local': z.object({ id: z.string().min(1).max(128) }).strict(),
   'matches.detail': z.object({ fid: id, force: z.boolean().default(false) }),
+  'matches.timeline': z.object({
+    fid: id,
+    force: z.boolean().default(false),
+    includeStream: z.boolean().optional(),
+  }),
+  'matches.supply': z.object({ fid: id, force: z.boolean().default(false) }),
   'matches.add': z.object({ fid: id }),
   'matches.delete': z.object({ id: z.string().min(1).max(128) }),
   'bans.list': z.object({ metOnly: z.boolean().default(false) }),
   'bans.sync': empty,
+  'bans.traces': z.object({ sync: z.boolean().optional(), id: id.optional() }).strict(),
+  'players.statistics': z.object({ force: z.boolean().optional() }).strict(),
   'accounts.list': empty,
   'accounts.delete': z.object({ id }),
   'decks.list': empty,
@@ -192,7 +144,10 @@ export const rpcSchemas = {
   'decks.deploy': z.object({ name }),
   'decks.delete': z.object({ kind: z.enum(['decks', 'backups']), names: z.array(name).max(2000) }),
   'decks.open': z.object({ kind: z.enum(['decks', 'backups']) }),
-  'decks.switch': z.object({ action: z.enum(['restore', 'ignore', 'dismiss']) }),
+  'decks.switch': z.object({
+    action: z.enum(['restore', 'ignore', 'dismiss']),
+    packageRevision: z.string().min(1).max(256).optional(),
+  }),
   'replays.list': empty,
   'replays.directory': empty,
   'replays.delete': z.object({ name }),
@@ -215,6 +170,7 @@ export interface RpcOutputs {
   'updates.install': import('./updates').UpdateState;
   'updates.openDownload': null;
   'app.bootstrap': Bootstrap;
+  'dev.playback': unknown;
   'config.update': PublicConfig;
   'cache.stats': import('./cache').CacheStats;
   'cache.clear': { removed: number; stats: import('./cache').CacheStats };
@@ -229,10 +185,14 @@ export interface RpcOutputs {
   'matches.scan': null;
   'matches.local': Match;
   'matches.detail': Match;
+  'matches.timeline': import('./timeline').MatchTimelineResult;
+  'matches.supply': { supply: import('./supply').SupplyReport | null };
   'matches.add': Match;
   'matches.delete': { removed: boolean };
   'bans.list': Ban[];
   'bans.sync': Ban[];
+  'bans.traces': { players: import('./models').CommunityTrace[]; checked: number; failed: number };
+  'players.statistics': import('./models').GameStatistics;
   'accounts.list': Account[];
   'accounts.delete': { removedMatches: number };
   'decks.list': DeckList;
@@ -267,6 +227,7 @@ export type AppEvent = (
       player: Player;
       info: MiniInfo | null;
       error: string | null;
+      cacheMiss?: true;
     }
   | { type: 'maggot'; requestId: string; id: string; done: number; scanned: number; total: number }
   | { type: 'matches' }
@@ -277,7 +238,7 @@ export type AppEvent = (
   | { type: 'decks'; alert: DeckSwitchAlert | null }
   | { type: 'health'; health: ApiHealth }
   | { type: 'error'; message: string }
-) & { revision: number };
+) & { revision: number; playbackId?: string };
 export const windowThemeColorsSchema = z
   .object({
     background: z.string().regex(/^#[\da-f]{6}$/i),
@@ -295,13 +256,13 @@ export interface RecorderConfig {
   sourceId: string;
   quality: number;
   fps: number;
-  bitrateMbps: number;
+  qualityScore: number;
   audio: 'default' | 'off';
   microphone: boolean;
 }
 export interface RecorderBridge {
   config(): Promise<RecorderConfig>;
-  started(sessionId: string, hasAudio: boolean): Promise<void>;
+  started(sessionId: string, hasAudio: boolean, codec: RecordingCodec): Promise<void>;
   chunk(sessionId: string, sequence: number, data: ArrayBuffer): Promise<void>;
   finish(sessionId: string, durationSec: number, hasAudio: boolean): Promise<void>;
   failure(sessionId: string, error: string): Promise<void>;

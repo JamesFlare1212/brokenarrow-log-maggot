@@ -120,7 +120,14 @@ describe('complete recorded BATrace development archive', () => {
   });
 
   it('covers all original log players, known players, match rosters, and fixture match IDs', async () => {
-    const { data } = await loadRealData(resolve('tests/fixtures/real'));
+    const { data, manifest: local } = await loadRealData(resolve('tests/fixtures/real'));
+    const capture =
+      local.sha256 === manifest.source.realSha256
+        ? local.source
+        : local.retainedSnapshots?.find(
+            (snapshot) => snapshot.sha256 === manifest.source.realSha256,
+          );
+    expect(capture).toBeDefined();
     const ids = new Set(manifest.players.map((player) => player.id));
     const fids = new Set(manifest.matches);
     expect(ids.has('8863')).toBe(true);
@@ -136,7 +143,7 @@ describe('complete recorded BATrace development archive', () => {
       ))
         expect(ids.has(String(object(player).Id ?? id))).toBe(true);
     for (const row of data.tables.players!) expect(ids.has(String(row.id))).toBe(true);
-    for (const log of data.logs) {
+    for (const log of data.logs.slice(0, capture!.logFiles)) {
       const collect: ConstructorParameters<typeof LogParser>[0] = (event) => {
         if ('match' in event && event.match) {
           if (event.match.fid) expect(fids.has(event.match.fid)).toBe(true);

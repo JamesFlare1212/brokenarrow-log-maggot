@@ -1,5 +1,5 @@
-import { mkdtemp, mkdir, readFile, writeFile, readdir, realpath, rm } from 'node:fs/promises';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { readFile, writeFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configSchema, type Match } from '@ba/contracts';
 import { emptyMatch, emptyPlayer } from '@ba/shared';
@@ -62,8 +62,9 @@ vi.mock('electron', () => ({
 }));
 import { RecordingController } from '../apps/desktop/src/recordings/controller';
 import { ReplayProtocol } from '../apps/desktop/src/recordings/protocol';
-import { patchDuration, patchDurationFile } from '../apps/desktop/src/recordings/webm';
 import { Application } from '../apps/server/src/app';
+import { deferred } from './fixtures/deferred';
+import { recordingDirectories } from './fixtures/recording-directories';
 
 const source = {
   id: 'screen:1:0',
@@ -71,34 +72,9 @@ const source = {
   name: 'Primary',
   thumbnail: { toDataURL: () => 'data:image/png;base64,AA==' },
 };
-const workspace = resolve(process.cwd());
-const testRoot = resolve(workspace, '.test-data', 'recordings');
-const temporary: Array<{ path: string; root: string; workspace: string }> = [];
+const { temp, cleanup } = recordingDirectories('recorder-');
 const controllers: RecordingController[] = [];
 const protocols: ReplayProtocol[] = [];
-function assertChild(root: string, target: string): void {
-  const child = relative(resolve(root), resolve(target));
-  if (!child || child === '..' || child.startsWith('..' + sep) || isAbsolute(child)) {
-    throw new Error('Refusing to clean a directory outside the test root');
-  }
-}
-async function temp(): Promise<string> {
-  await mkdir(testRoot, { recursive: true });
-  const root = await realpath(testRoot),
-    realWorkspace = await realpath(workspace);
-  assertChild(realWorkspace, root);
-  const path = await mkdtemp(join(root, 'recorder-'));
-  assertChild(root, path);
-  temporary.push({ path, root, workspace: realWorkspace });
-  return path;
-}
-function deferred<T>() {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 function match(fid: string | null = '123'): Match {
   const result = emptyMatch(fid || 'local:fixture');
   result.sessionId = 'match-session-' + (fid || 'late-fid');
@@ -111,7 +87,7 @@ function match(fid: string | null = '123'): Match {
 function bytes(text: string): ArrayBuffer {
   return new TextEncoder().encode(text).buffer as ArrayBuffer;
 }
-async function controller() {
+async function controller(directory?: () => string) {
   const dir = await temp(),
     changed = vi.fn(),
     saved = vi.fn(),
@@ -119,7 +95,7 @@ async function controller() {
   const value = new RecordingController(
     'fixture-preload',
     'fixture-recorder',
-    () => dir,
+    directory ?? (() => dir),
     changed,
     saved,
     previewed,
@@ -127,12 +103,46 @@ async function controller() {
   controllers.push(value);
   return { value, dir, changed, saved, previewed };
 }
+async function recordingApplication(selected: Promise<string | null> = Promise.resolve(null)) {
+  let app: Application;
+  const capture = await controller(() => app.files.dir());
+  const { dir, value } = capture;
+  app = new Application(
+    dir,
+    {
+      version: '4.6.2',
+      http: {
+        offline: true,
+        fetch: async () => {
+          throw new Error('Unexpected network request');
+        },
+      },
+      selectDirectory: () => selected,
+      detectLogDirectory: async () => '',
+      openPath: async () => {},
+      openExternal: async () => {},
+      notify: () => {},
+      recordings: {
+        status: () => value.status(),
+        start: (match, config, test) => value.start(match, config, test),
+        stop: (match) => value.stop(match),
+        abort: () => value.abort(),
+        displays: () => value.displays(),
+        thumbnail: (id) => value.thumbnail(id),
+        playback: async () => '',
+      },
+    },
+    () => {},
+    false,
+  );
+  return { app, ...capture };
+}
 async function start(value: RecordingController, current = match()) {
   await value.start(current, configSchema.parse({}));
   const window = electron.windows.at(-1)!;
   const sender = window.webContents.id,
     token = value.config(sender).sessionId;
-  value.ready(sender, token, true);
+  value.ready(sender, token, true, 'av1');
   return { window, sender, token };
 }
 beforeEach(() => {
@@ -151,12 +161,7 @@ beforeEach(() => {
 afterEach(async () => {
   for (const value of controllers.splice(0)) await value.abort();
   for (const value of protocols.splice(0)) value.close();
-  for (const entry of temporary.splice(0)) {
-    const target = await realpath(resolve(entry.path));
-    assertChild(entry.workspace, target);
-    assertChild(entry.root, target);
-    await rm(target, { recursive: true, force: true });
-  }
+  await cleanup();
 });
 
 describe('recording display discovery', () => {
@@ -202,6 +207,26 @@ describe('recording display discovery', () => {
     ]);
   });
 
+  it('previews and captures the screen under the cursor, unless a screen is explicitly selected', async () => {
+    const other = {
+      ...source,
+      id: 'screen:2:0',
+      display_id: '',
+      thumbnail: { toDataURL: () => 'other' },
+    };
+    electron.getSources.mockResolvedValue([other, source]);
+    const { value } = await controller();
+    for (const [id, expected] of [
+      ['', source],
+      [other.id, other],
+    ] as const) {
+      expect(await value.thumbnail(id)).toBe(expected.thumbnail.toDataURL());
+      await value.start(match(), configSchema.parse({ replayDisplayId: id }));
+      expect(value.config(electron.windows.at(-1)!.webContents.id).sourceId).toBe(expected.id);
+      await value.abort();
+    }
+  });
+
   it('retains the capture source name when no monitor metadata is available', async () => {
     electron.getAllDisplays.mockReturnValue([]);
     const { value } = await controller();
@@ -221,7 +246,7 @@ describe('recording lifecycle and IPC ownership', () => {
     const sender = electron.windows.at(-1)!.webContents.id;
     const token = value.config(sender).sessionId;
     expect(token).toBe(sessionId);
-    value.ready(sender, token, false);
+    value.ready(sender, token, false, 'av1');
     expect(value.status().sessionId).toBe(sessionId);
     await value.chunk(sender, token, 0, bytes('reviewed capture'));
     const stopping = value.stop();
@@ -235,44 +260,17 @@ describe('recording lifecycle and IPC ownership', () => {
     await value.start(current, configSchema.parse({}));
     expect(value.status().sessionId).not.toBe(sessionId);
     const nextSender = electron.windows.at(-1)!.webContents.id;
-    expect(() => value.ready(nextSender, token, false)).toThrow(/expired/i);
+    expect(() => value.ready(nextSender, token, false, 'av1')).toThrow(/expired/i);
     expect(value.status().phase).toBe('starting');
   });
 
   it.each([false, true])(
     'disables recording through the application during startup or capture (ready=%s)',
     async (ready) => {
-      const { value, dir } = await controller();
+      const { value, dir, app } = await recordingApplication();
+      app.db.updateConfig({ replaySaveDir: dir });
       const sources = deferred<(typeof source)[]>();
       electron.getSources.mockReturnValueOnce(sources.promise);
-      const app = new Application(
-        dir,
-        {
-          version: '4.5.1',
-          http: {
-            offline: true,
-            fetch: async () => {
-              throw new Error('Recording regression must remain offline');
-            },
-          },
-          selectDirectory: async () => null,
-          detectLogDirectory: async () => '',
-          openPath: async () => {},
-          openExternal: async () => {},
-          notify: () => {},
-          recordings: {
-            status: () => value.status(),
-            start: (match, config, test) => value.start(match, config, test),
-            stop: (match) => value.stop(match),
-            abort: () => value.abort(),
-            displays: () => value.displays(),
-            thumbnail: (id) => value.thumbnail(id),
-            playback: async () => '',
-          },
-        },
-        () => {},
-        false,
-      );
       const starting = value.start(match(), configSchema.parse({}));
       try {
         await vi.waitFor(() => expect(electron.getSources).toHaveBeenCalledTimes(1));
@@ -283,7 +281,7 @@ describe('recording lifecycle and IPC ownership', () => {
           await starting;
           const sender = electron.windows.at(-1)!.webContents.id;
           const token = value.config(sender).sessionId;
-          value.ready(sender, token, false);
+          value.ready(sender, token, false, 'av1');
           await value.chunk(sender, token, 0, bytes('disabled capture'));
           const disabling = app.invoke('config.update', { replayEnabled: false });
           void disabling.catch(() => {});
@@ -292,7 +290,7 @@ describe('recording lifecycle and IPC ownership', () => {
           );
           await value.finish(sender, token, 15, false);
           await disabling;
-          const files = (await readdir(dir)).filter((name) => name.endsWith('.webm'));
+          const files = (await readdir(dir)).filter((name) => name.endsWith('.mp4'));
           expect(files).toHaveLength(1);
           expect(await readFile(join(dir, files[0]!), 'utf8')).toBe('disabled capture');
         } else {
@@ -300,7 +298,7 @@ describe('recording lifecycle and IPC ownership', () => {
           sources.resolve([source]);
           await starting;
           expect(electron.windows).toHaveLength(0);
-          expect((await readdir(dir)).filter((name) => name.endsWith('.webm'))).toEqual([]);
+          expect((await readdir(dir)).filter((name) => name.endsWith('.mp4'))).toEqual([]);
         }
         expect(value.status()).toMatchObject({ phase: 'idle', sessionId: null });
         expect(app.db.config().replayEnabled).toBe(false);
@@ -312,6 +310,75 @@ describe('recording lifecycle and IPC ownership', () => {
       }
     },
   );
+
+  it('keeps a test clip visible through startup, recording and saving; moves it only after finalization', async () => {
+    const selected = deferred<string>();
+    const { value, app, dir } = await recordingApplication(selected.promise);
+    const from = app.files.dir(),
+      to = join(dir, 'new');
+    const picker = app.invoke('directory.select', { kind: 'replays' });
+    const sources = deferred<(typeof source)[]>();
+    electron.getSources.mockReturnValueOnce(sources.promise);
+    const starting = app.invoke('replays.test', null);
+    const blocked = async () => {
+      await expect(app.invoke('replays.move', { from, to })).rejects.toThrow(
+        /recording is already active/i,
+      );
+      await expect(app.invoke('config.update', { replaySaveDir: to })).rejects.toThrow(
+        /recording is already active/i,
+      );
+      expect(app.files.dir()).toBe(from);
+    };
+    try {
+      await vi.waitFor(() => expect(value.status().phase).toBe('starting'));
+      await blocked();
+      selected.resolve(to);
+      expect(await picker).toBeNull();
+      sources.resolve([source]);
+      await starting;
+      const sender = electron.windows.at(-1)!.webContents.id,
+        token = value.config(sender).sessionId;
+      value.ready(sender, token, false, 'h264');
+      await value.chunk(sender, token, 0, bytes('visible clip'));
+      await blocked();
+      expect(await app.invoke('replays.list', null)).toEqual([]);
+      await app.invoke('config.update', { lang: 'en' });
+      const stopping = value.stop();
+      expect(value.status().phase).toBe('stopping');
+      await blocked();
+      await value.finish(sender, token, 12, false);
+      await stopping;
+      const [clip] = await app.invoke('replays.list', null);
+      expect(clip?.test).toBe(true);
+      expect(await readFile(join(from, clip!.id), 'utf8')).toBe('visible clip');
+      expect(await app.invoke('replays.move', { from, to })).toEqual({ moved: 1, failed: [] });
+      expect(await app.invoke('replays.directory', null)).toEqual({ dir: to, count: 1 });
+      expect(await readFile(await app.files.path(clip!.id), 'utf8')).toBe('visible clip');
+    } finally {
+      sources.resolve([source]);
+      selected.resolve(to);
+      await starting.catch(() => {});
+      await value.abort();
+      await app.stop();
+    }
+  });
+
+  it('pins the output folder before asynchronous screen discovery', async () => {
+    const original = await temp(),
+      changed = await temp();
+    let selected = original;
+    const { value } = await controller(() => selected);
+    const starting = value.start(match(), configSchema.parse({}));
+    selected = changed;
+    await starting;
+    const sender = electron.windows.at(-1)!.webContents.id,
+      token = value.config(sender).sessionId;
+    value.ready(sender, token, false, 'h264');
+    await value.chunk(sender, token, 0, bytes('pinned'));
+    await value.finish(sender, token, 1, false);
+    expect(await readdir(original)).toHaveLength(1);
+    expect(await readdir(changed)).toEqual([]);
+  });
 
   it('does not resurrect a capture aborted while display discovery is pending', async () => {
     const { value, dir } = await controller();
@@ -363,7 +430,7 @@ describe('recording lifecycle and IPC ownership', () => {
     const { value } = await controller();
     const { sender, token } = await start(value);
     expect(() => value.config(sender + 1)).toThrow(/expired/i);
-    expect(() => value.ready(sender, 'wrong-token', false)).toThrow(/expired/i);
+    expect(() => value.ready(sender, 'wrong-token', false, 'av1')).toThrow(/expired/i);
     await expect(value.chunk(sender + 1, token, 0, bytes('bad'))).rejects.toThrow(/expired/i);
     await expect(value.chunk(sender, 'wrong-token', 0, bytes('bad'))).rejects.toThrow(/expired/i);
     await expect(value.chunk(sender, token, 1, bytes('out of order'))).rejects.toThrow(/invalid/i);
@@ -404,7 +471,7 @@ describe('recording lifecycle and IPC ownership', () => {
     expect(stopped).toBe(false);
     expect(value.status().phase).toBe('stopping');
     expect(window.webContents.send).toHaveBeenCalledWith('ba:recording:stop', false);
-    await Promise.all([...chunks, value.finish(sender, token, 90, true), stopping]);
+    await Promise.all([...chunks, value.finish(sender, token, 90, false), stopping]);
     const files = await readdir(dir);
     expect(files).toHaveLength(1);
     expect(files[0]).toMatch(/^8049993__/);
@@ -414,7 +481,7 @@ describe('recording lifecycle and IPC ownership', () => {
       90,
       expect.objectContaining({ fid: '8049993', sessionId: current.sessionId }),
     );
-    expect(value.status().phase).toBe('idle');
+    expect(value.status()).toMatchObject({ phase: 'idle', hasAudio: true, codec: 'av1' });
     expect(window.isDestroyed()).toBe(true);
   });
 
@@ -430,7 +497,7 @@ describe('recording lifecycle and IPC ownership', () => {
     await Promise.all([stopping, starting]);
     expect(saved).toHaveBeenCalledTimes(1);
     const completed = (await readdir(dir)).filter(
-      (name) => !name.startsWith('.') && name.endsWith('.webm'),
+      (name) => !name.startsWith('.') && name.endsWith('.mp4'),
     );
     expect(completed).toHaveLength(1);
     expect(completed[0]).toMatch(/^123__/);
@@ -438,14 +505,14 @@ describe('recording lifecycle and IPC ownership', () => {
     expect(value.status()).toMatchObject({ phase: 'starting', fid: '456' });
     await vi.waitFor(async () => {
       const partial = (await readdir(dir)).filter(
-        (name) => name.startsWith('.rec-part-') && name.endsWith('.webm'),
+        (name) => name.startsWith('.rec-part-') && name.endsWith('.mp4'),
       );
       expect(partial).toHaveLength(1);
     });
     const nextWindow = electron.windows.at(-1)!,
       sender = nextWindow.webContents.id,
       token = value.config(sender).sessionId;
-    value.ready(sender, token, false);
+    value.ready(sender, token, false, 'av1');
     await expect(
       value.chunk(first.sender, first.token, 1, bytes('late old chunk')),
     ).rejects.toThrow(/expired/i);
@@ -487,79 +554,10 @@ describe('recording lifecycle and IPC ownership', () => {
   });
 });
 
-function element(id: string, data: Buffer): Buffer {
-  if (data.length >= 127) throw new Error('Fixture element needs a larger size encoding');
-  return Buffer.concat([Buffer.from(id, 'hex'), Buffer.from([0x80 | data.length]), data]);
-}
-function webm(
-  options: { scale?: number; durationBytes?: 4 | 8; durationFirst?: boolean } = {},
-): Buffer {
-  const scale = Buffer.alloc(3);
-  scale.writeUIntBE(options.scale ?? 1_000_000, 0, 3);
-  const timeScale = element('2ad7b1', scale);
-  const duration = options.durationBytes
-    ? element('4489', Buffer.alloc(options.durationBytes))
-    : Buffer.alloc(0);
-  const info = element(
-    '1549a966',
-    Buffer.concat(options.durationFirst ? [duration, timeScale] : [timeScale, duration]),
-  );
-  return Buffer.concat([
-    Buffer.from('1a45dfa3801853806701ffffffffffffff', 'hex'),
-    info,
-    element('1f43b675', Buffer.from([0xe7, 0x81, 0])),
-  ]);
-}
-function readDuration(buffer: Buffer, width: 4 | 8 = 8): number {
-  const at = buffer.indexOf(Buffer.from([0x44, 0x89, 0x80 | width]));
-  if (at < 0) throw new Error('Duration element is missing');
-  return width === 4 ? buffer.readFloatBE(at + 3) : buffer.readDoubleBE(at + 3);
-}
-
-describe('WebM duration metadata', () => {
-  it('inserts duration using the actual TimecodeScale', () => {
-    const original = webm({ scale: 2_000_000 });
-    const patched = patchDuration(original, 2.5);
-    expect(readDuration(patched)).toBe(1_250);
-    expect(patched.subarray(-8)).toEqual(original.subarray(-8));
-    expect(original.indexOf(Buffer.from('448988', 'hex'))).toBe(-1);
-  });
-
-  it.each([4, 8] as const)(
-    'updates an existing %i-byte Duration without mutating the source',
-    (width) => {
-      const original = webm({ scale: 2_000_000, durationBytes: width });
-      const patched = patchDuration(original, 7.5);
-      expect(readDuration(patched, width)).toBe(3_750);
-      expect(readDuration(original, width)).toBe(0);
-      expect(patched.length).toBe(original.length);
-    },
-  );
-
-  it('uses TimecodeScale even when it appears after Duration', () => {
-    const original = webm({ scale: 2_000_000, durationBytes: 8, durationFirst: true });
-    expect(readDuration(patchDuration(original, 7.5))).toBe(3_750);
-  });
-
-  it('patches a real file while preserving the bytes beyond the header read limit', async () => {
-    const root = await temp(),
-      sourcePath = join(root, 'source.webm'),
-      destination = join(root, 'patched.webm');
-    const original = Buffer.concat([webm({ durationBytes: 8 }), Buffer.alloc(100_000, 0xab)]);
-    await writeFile(sourcePath, original);
-    await patchDurationFile(sourcePath, destination, 3);
-    const saved = await readFile(destination);
-    expect(readDuration(saved)).toBe(3_000);
-    expect(saved.length).toBe(original.length);
-    expect(saved.subarray(65_536)).toEqual(original.subarray(65_536));
-    expect(await readFile(sourcePath)).toEqual(original);
-  });
-});
-
 describe('local replay HTTP ranges', () => {
-  async function fixture() {
+  async function fixture(extension = '.webm') {
     const root = await temp(),
-      path = join(root, 'video.webm');
+      path = join(root, 'video' + extension);
     await writeFile(path, '0123456789');
     const protocol = new ReplayProtocol();
     protocols.push(protocol);
@@ -577,6 +575,20 @@ describe('local replay HTTP ranges', () => {
     expect(response.headers.get('Content-Length')).toBe('10');
     expect(await response.text()).toBe('0123456789');
   });
+
+  it.each(['.mp4', '.webm'])(
+    'serves %s with the correct MIME type and range seeking',
+    async (extension) => {
+      const { handler, url } = await fixture(extension);
+      expect(url).toMatch(new RegExp(extension.replace('.', '\\.') + '$'));
+      const response = await handler(new Request(url, { headers: { Range: 'bytes=2-5' } }));
+      expect(response.status).toBe(206);
+      expect(response.headers.get('Content-Type')).toBe(
+        extension === '.mp4' ? 'video/mp4' : 'video/webm',
+      );
+      expect(await response.text()).toBe('2345');
+    },
+  );
 
   it.each([
     ['bytes=2-5', '2345', 'bytes 2-5/10'],

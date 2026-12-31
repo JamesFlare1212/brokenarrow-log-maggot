@@ -1,4 +1,4 @@
-import { deflateRaw, inflateRaw } from 'node:zlib';
+import { crc32 as checksum, deflateRaw, inflateRaw } from 'node:zlib';
 import { promisify } from 'node:util';
 import { filename } from '@ba/shared';
 const deflate = promisify(deflateRaw),
@@ -6,16 +6,9 @@ const deflate = promisify(deflateRaw),
 const MAX_ENTRY = 8 * 1024 * 1024,
   MAX_TOTAL = 100 * 1024 * 1024,
   MAX_ENTRIES = 2000;
-export const ZIP_LIMITS = { entry: MAX_ENTRY, total: MAX_TOTAL, count: MAX_ENTRIES };
-const table = Uint32Array.from({ length: 256 }, (_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c >>> 0;
-});
+export const ZIP_LIMITS = { entry: MAX_ENTRY, total: MAX_TOTAL };
 export function crc32(data: Uint8Array): number {
-  let c = 0xffffffff;
-  for (const b of data) c = (table[(c ^ b) & 255] || 0) ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
+  return checksum(data);
 }
 export interface ZipEntry {
   name: string;
@@ -70,7 +63,33 @@ export async function zipCreate(files: ZipEntry[]): Promise<Buffer> {
   end.writeUInt32LE(offset, 16);
   return Buffer.concat([...parts, directory, end]);
 }
-export async function zipExtract(buf: Buffer): Promise<ZipEntry[]> {
+export function zipExtract(buf: Buffer): Promise<ZipEntry[]> {
+  return readZip(
+    buf,
+    (name) => filename(name, '.dek'),
+    () => MAX_ENTRY,
+  );
+}
+
+export function readReplayEntries(buf: Buffer): Promise<ZipEntry[]> {
+  const limits = new Map([
+    ['manifest.json', 64 * 1024],
+    ['metadata.json', 64 * 1024],
+    ['replay_model.json', 16 * 1024 ** 2],
+    ['stream/session.bin', 80 * 1024 ** 2],
+  ]);
+  return readZip(
+    buf,
+    (name) => name,
+    (name) => limits.get(name),
+  );
+}
+
+async function readZip(
+  buf: Buffer,
+  checkName: (name: string) => string,
+  limit: (name: string) => number | undefined,
+): Promise<ZipEntry[]> {
   if (buf.length > MAX_TOTAL) throw new Error('ZIP exceeds size limit');
   let end = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--)
@@ -105,20 +124,21 @@ export async function zipExtract(buf: Buffer): Promise<ZipEntry[]> {
       extra = buf.readUInt16LE(pos + 30),
       comment = buf.readUInt16LE(pos + 32),
       local = buf.readUInt32LE(pos + 42);
-    if (
-      pos + 46 + nameLen + extra + comment > start + size ||
-      local + 30 > start ||
-      length > MAX_ENTRY ||
-      flags & 1
-    )
+    if (pos + 46 + nameLen + extra + comment > start + size || local + 30 > start || flags & 1)
       throw new Error('Unsafe ZIP entry');
-    const name = filename(buf.toString('utf8', pos + 46, pos + 46 + nameLen), '.dek');
+    const name = checkName(buf.toString('utf8', pos + 46, pos + 46 + nameLen));
+    pos += 46 + nameLen + extra + comment;
+    const maxEntry = limit(name);
+    if (maxEntry === undefined) continue;
+    if (length > maxEntry) throw new Error('Unsafe ZIP entry');
     if (names.has(name.toLowerCase())) throw new Error('Duplicate deck file');
     names.add(name.toLowerCase());
     total += length;
     if (total > MAX_TOTAL) throw new Error('ZIP decompressed size exceeds limit');
     if (buf.readUInt32LE(local) !== 0x04034b50 || buf.readUInt16LE(local + 8) !== method)
       throw new Error('Invalid ZIP local header');
+    if (buf.toString('utf8', local + 30, local + 30 + buf.readUInt16LE(local + 26)) !== name)
+      throw new Error('Invalid ZIP local filename');
     const dataStart = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
     if (dataStart + compressed > start) throw new Error('Truncated ZIP data');
     const content = buf.subarray(dataStart, dataStart + compressed),
@@ -126,12 +146,11 @@ export async function zipExtract(buf: Buffer): Promise<ZipEntry[]> {
         method === 0
           ? Buffer.from(content)
           : method === 8
-            ? await inflate(content, { maxOutputLength: MAX_ENTRY })
+            ? await inflate(content, { maxOutputLength: Math.max(1, length) })
             : null;
     if (!data || data.length !== length || crc32(data) !== crc)
       throw new Error('ZIP integrity check failed');
     out.push({ name, data });
-    pos += 46 + nameLen + extra + comment;
   }
   if (pos !== start + size) throw new Error('ZIP directory length mismatch');
   return out;

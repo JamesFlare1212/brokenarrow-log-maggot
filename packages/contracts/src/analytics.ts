@@ -9,6 +9,43 @@ export const ANALYTICS_FEATURES = [
   'settings',
 ] as const;
 export type AnalyticsFeature = (typeof ANALYTICS_FEATURES)[number];
+export const ANALYTICS_SECTIONS = [
+  'review_core',
+  'review_combat',
+  'review_support',
+  'review_summary',
+  'review_opponents',
+  'review_contribution',
+  'review_distribution',
+  'review_matrix',
+  'review_logistics',
+  'review_timeline',
+  'timeline_overview',
+  'timeline_life',
+  'timeline_scatter',
+  'timeline_settlement',
+  'timeline_map',
+  'profile_statistics',
+  'profile_maps',
+  'profile_encounters',
+  'preferences_units',
+  'preferences_categories',
+  'statistics_leaderboard',
+  'statistics_maps',
+  'statistics_specs',
+  'statistics_countries',
+  'tracking_bans',
+  'tracking_marks',
+  'settings_general',
+  'settings_appearance',
+  'settings_navigation',
+  'settings_connection',
+  'settings_accounts',
+  'settings_recording',
+  'settings_cache',
+  'settings_about',
+] as const;
+export type AnalyticsSection = (typeof ANALYTICS_SECTIONS)[number];
 export const DIAGNOSTIC_ERROR_TYPES = [
   'Error',
   'TypeError',
@@ -52,7 +89,6 @@ export function isDiagnosticFilename(value: string): boolean {
     appModules.has(value) || /^[A-Za-z][A-Za-z0-9_-]{0,64}-[A-Za-z0-9_-]{6,32}\.js$/.test(value)
   );
 }
-/** Retain only public app module names and code positions, never paths or messages. */
 export function diagnosticFrames(stack: unknown): DiagnosticFrame[] {
   if (typeof stack !== 'string') return [];
   const frames = stack

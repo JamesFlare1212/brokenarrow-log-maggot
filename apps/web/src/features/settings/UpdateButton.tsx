@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Download, RefreshCw, RotateCw } from 'lucide-react';
+import { blocksUpdateInstall } from '@ba/contracts';
 import { useApp } from '../../app/state';
 import { useI18n } from '../../hooks/useI18n';
 import { Button } from '../../components/ui';
@@ -18,10 +19,7 @@ export function UpdateButton({ inline = false }: { inline?: boolean }) {
   const available =
     update.status === 'available' ||
     (update.status === 'error' && update.errorContext === 'download');
-  const blocked =
-    ready &&
-    (Boolean(state.session.current && !state.session.current.endedAt) ||
-      ['starting', 'recording', 'stopping'].includes(state.recording.phase));
+  const blocked = ready && blocksUpdateInstall(state.session, state.watcher, state.recording);
   const actionLabel = t(
     ready || update.status === 'installing'
       ? 'updateInstall'
@@ -91,21 +89,20 @@ export function UpdateButton({ inline = false }: { inline?: boolean }) {
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
-        size="workspace"
         variant={available ? 'notification' : 'default'}
         tooltip={`${detail} · v${update.currentVersion}`}
         aria-label={label}
         aria-busy={busy}
-        disabled={busy || blocked || update.mode === 'disabled'}
+        aria-disabled={busy || blocked || update.mode === 'disabled' || undefined}
         onClick={() => void activate()}
       >
         {icon}
         <span>{label}</span>
       </SidebarMenuButton>
-      {available && <SidebarMenuBadge variant="dot" aria-hidden="true" />}
+      {available && <SidebarMenuBadge aria-hidden="true" />}
       {update.status === 'downloading' && (
         <Progress
-          className="mt-2 group-data-[collapsible=icon]:hidden"
+          className="mt-2"
           value={update.downloadPercent}
           aria-label={t('updateProgress')}
         />

@@ -3,6 +3,7 @@ import {
   type RpcMethod,
   type UpdateState,
   type AnalyticsFeature,
+  type AnalyticsSection,
   type AnalyticsRuntimeSample,
   type DiagnosticFrame,
 } from '@ba/contracts';
@@ -19,6 +20,7 @@ import {
   safeError,
   type ErrorSource,
   type PendingAnalyticsEvent,
+  type OperationAvailability,
   type AptabaseEvent,
   type AnalyticsEventName,
   type PendingUpdateStore,
@@ -27,7 +29,6 @@ import {
 } from './aptabase';
 export { type ErrorSource, type AppVersionMarker } from './aptabase';
 export const APTABASE_EVENTS_URL = 'https://aptabase.jamesflare.com/api/v0/events';
-// Public ingestion key, never an administrative credential.
 export const APTABASE_APP_KEY = 'A-SH-7889591672';
 const operatingSystems: Record<NodeJS.Platform, string> = {
   aix: 'AIX',
@@ -43,12 +44,18 @@ const operatingSystems: Record<NodeJS.Platform, string> = {
   win32: 'Windows',
 };
 const operations: Partial<Record<RpcMethod, string>> = {
+  'players.statistics': 'game_statistics',
+  'bans.traces': 'ban_traces',
+  'matches.local': 'match_local',
+  'matches.supply': 'match_supply',
+  'cache.clear': 'cache_clear',
   'players.report': 'player_report',
   'players.maggot': 'maggot_report',
   'players.profile': 'player_profile',
   'session.query': 'session_query',
   'matches.add': 'match_add',
   'matches.detail': 'match_detail',
+  'matches.timeline': 'match_timeline',
   'decks.backup': 'deck_backup',
   'decks.deploy': 'deck_deploy',
   'replays.play': 'recording_play',
@@ -84,7 +91,6 @@ interface ErrorCounter {
   at: number;
 }
 
-/** Anonymous Aptabase events with consent gating and a short-lived memory queue. */
 export class AnalyticsService {
   private enabled = false;
   private closed = false;
@@ -118,9 +124,7 @@ export class AnalyticsService {
   private savePendingUpdate(value: PendingUpdate | null): void {
     try {
       this.options.pendingUpdates?.save(value);
-    } catch {
-      // Optional analytics storage must not affect application behavior.
-    }
+    } catch {}
   }
   configure(optedIn: boolean, locale: Locale): void {
     this.locale = locale;
@@ -146,7 +150,6 @@ export class AnalyticsService {
       }
       return;
     }
-    // Start the anonymous session before app version and update outcome events.
     if (!this.started) {
       this.started = true;
       this.track('app_started', {});
@@ -225,6 +228,9 @@ export class AnalyticsService {
       this.lastViewedFeature = feature;
     }
     this.track('feature_used', { feature, action });
+  }
+  section(section: AnalyticsSection): void {
+    this.track('section_viewed', { section });
   }
   performance(metric: 'service_startup' | 'renderer_startup', durationMs: number): void {
     if (!this.enabled || !Number.isFinite(durationMs) || durationMs < 0) return;
@@ -312,7 +318,6 @@ export class AnalyticsService {
         this.enqueue({
           ...item.payload,
           eventName: 'error_summary',
-          timestamp: item.payload.timestamp,
           props: { ...item.payload.props, occurrences: item.repeats },
         });
       this.errorCounts.delete(key);
@@ -389,24 +394,31 @@ export class AnalyticsService {
   }
   matchStarted(sessionId: string): void {
     if (!sessionId || sessionId === this.lastStartedMatch) return;
-    // Keep the local match key out of analytics and suppress repeated start notifications.
     this.lastStartedMatch = sessionId;
     this.track('match_started', {});
   }
-  beginOperation(method: RpcMethod): (success: boolean, error?: unknown) => void {
+  beginOperation(
+    method: RpcMethod,
+  ): (success: boolean, error?: unknown, availability?: OperationAvailability) => void {
     if (!this.enabled || method === 'diagnostics.report') return () => {};
     const generation = this.generation,
       startedAt = performance.now();
-    return (success, error) => {
+    return (success, error, availability) => {
       if (generation !== this.generation) return;
-      this.operation(method, success, performance.now() - startedAt);
+      this.operation(method, success, performance.now() - startedAt, availability);
       if (!success && error !== undefined) this.error('rpc', error, method);
     };
   }
-  operation(method: RpcMethod, success: boolean, durationMs: number): void {
+  operation(
+    method: RpcMethod,
+    success: boolean,
+    durationMs: number,
+    availability?: OperationAvailability,
+  ): void {
     const operation = operations[method];
     if (!operation || !Number.isFinite(durationMs) || durationMs < 0) return;
     this.track('operation_completed', {
+      availability,
       operation,
       result: success ? 'success' : 'failure',
       duration: durationMs < 1000 ? 'under_1s' : durationMs < 10000 ? '1_to_10s' : 'over_10s',
@@ -520,19 +532,18 @@ export class AnalyticsService {
       retryable = response.status === 408 || response.status === 429 || response.status >= 500;
       accepted = response.ok;
       await response.body?.cancel();
-    } catch {
-      // Optional analytics failures never enter the application error UI.
-    }
+    } catch {}
     if (!this.enabled || generation !== this.generation) return;
     for (const item of batch) {
-      if (!this.queue.includes(item)) continue;
+      const index = this.queue.indexOf(item);
+      if (index < 0) continue;
       if (accepted) {
-        this.queue.splice(this.queue.indexOf(item), 1);
+        this.queue.splice(index, 1);
         try {
           item.delivered?.();
         } catch {}
       } else if (!retryable || ++item.attempts >= 3) {
-        this.queue.splice(this.queue.indexOf(item), 1);
+        this.queue.splice(index, 1);
       } else {
         item.nextAttemptAt = Date.now() + retryDelay(item.attempts, retryAfter, Date.now());
       }

@@ -1,25 +1,12 @@
-// @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+'@vitest-environment jsdom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { RatingTrendPoint } from '@ba/contracts';
 import { RatingTrendChart } from '../apps/web/src/features/players/RatingTrendChart';
 import { buildRatingTrend } from '../apps/web/src/features/players/rating-trend';
 import { LocaleContext } from '../apps/web/src/hooks/useI18n';
 import { reportFixture } from './fixtures/ui';
 
-beforeEach(() => {
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
-    x: 0,
-    y: 0,
-    top: 0,
-    left: 0,
-    right: 640,
-    bottom: 200,
-    width: 640,
-    height: 200,
-    toJSON: () => ({}),
-  });
-});
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -66,7 +53,7 @@ describe('rating trend data', () => {
 });
 
 describe('player rating chart', () => {
-  it('shows loading placeholders, an honest empty state, and then the available history', () => {
+  it('shows loading placeholders, an honest empty state, and then the available history', async () => {
     const { rerender } = render(<RatingTrendChart report={null} pending />);
     const region = screen.getByRole('region', { name: 'ELO 趋势' });
     expect(region.getAttribute('aria-busy')).toBe('true');
@@ -82,7 +69,11 @@ describe('player rating chart', () => {
     expect(screen.getByText('最近 3 场 · 从早到晚')).toBeTruthy();
     expect(screen.getByText('最近一场赛后 ELO').nextElementSibling?.textContent).toBe('1,935');
     expect(screen.getByText('区间变化').nextElementSibling?.textContent).toBe('+35.00');
+    await act(() => vi.dynamicImportSettled());
+    const chart = within(region).getByRole('img', { name: 'ELO 趋势' });
     expect(region.querySelector('[data-slot="chart"]')).toBeTruthy();
+    expect(chart.getAttribute('width')).toBe('640');
+    expect(chart.getAttribute('height')).toBe('200');
     expect(region.querySelector('[data-slot="skeleton"]')).toBeNull();
 
     rerender(<RatingTrendChart report={reportFixture({ ratingTrend: history })} pending />);
@@ -91,8 +82,8 @@ describe('player rating chart', () => {
   });
 
   it.each([
-    [1950, 'elo-increase', '+50.00'],
-    [1870, 'elo-decrease', '-30.00'],
+    [1950, 'text-(--elo-increase)', '+50.00'],
+    [1870, 'text-(--elo-decrease)', '-30.00'],
     [1900, '', '0.00'],
     [null, '', '—'],
   ] as const)(
@@ -105,24 +96,48 @@ describe('player rating chart', () => {
       );
       const value = screen.getByText('区间变化').nextElementSibling!;
       expect(value.textContent).toBe(label);
-      expect(value.className).toBe(color);
+      if (color) expect(value.classList.contains(color)).toBe(true);
+      else expect(value.className).toBe('');
     },
   );
 
-  it('exposes match values through keyboard navigation and localizes the chart', async () => {
+  it('offers one localized disclosure instead of focusable chart points', async () => {
     render(
       <LocaleContext.Provider value="en">
-        <RatingTrendChart report={reportFixture({ ratingTrend: history })} />
+        <RatingTrendChart
+          report={reportFixture({
+            ratingTrend: [history[0]!, history[1]!, { ...history[2]!, ratingAfter: null }],
+          })}
+        />
       </LocaleContext.Provider>,
     );
     const region = screen.getByRole('region', { name: 'ELO trend' });
     expect(within(region).getByText('Last 3 matches · oldest to newest')).toBeTruthy();
-    const chart = await within(region).findByRole('application');
+    await act(() => vi.dynamicImportSettled());
+    const chart = within(region).getByRole('img', { name: 'ELO trend' });
+    expect(within(region).queryByRole('application')).toBeNull();
+    expect(chart.hasAttribute('tabindex')).toBe(false);
+    expect(chart.getAttribute('aria-describedby')).toBeNull();
     fireEvent.focus(chart);
-    await waitFor(() => expect(within(region).getByText('Match 1 · #10')).toBeTruthy());
-    expect(within(region).getByText('+20.00')).toBeTruthy();
     fireEvent.keyDown(chart, { key: 'ArrowRight' });
-    await waitFor(() => expect(within(region).getByText('Match 2 · #11')).toBeTruthy());
-    expect(within(region).getByText('-10.00')).toBeTruthy();
+    fireEvent.keyDown(chart, { key: 'ArrowLeft' });
+    const toggle = within(region).getByRole('button', { name: /Match-by-match ELO details/ });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(within(region).queryByRole('table')).toBeNull();
+    fireEvent.click(toggle);
+    const table = within(region).getByRole('table', { name: 'Match-by-match ELO details' });
+    expect(
+      within(table)
+        .getAllByRole('rowheader')
+        .map((header) => header.textContent),
+    ).toEqual(['Match 1 · #10', 'Match 2 · #11', 'Match 3 · #12']);
+    const missing = within(table).getByRole('row', { name: /Match 3 · #12/ });
+    expect(
+      within(missing)
+        .getAllByRole('cell')
+        .slice(0, 2)
+        .map((cell) => cell.textContent),
+    ).toEqual(['—', '—']);
+    expect(table.querySelector('button, [tabindex]')).toBeNull();
   });
 });
