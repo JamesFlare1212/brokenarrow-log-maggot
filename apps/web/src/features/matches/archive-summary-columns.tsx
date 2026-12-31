@@ -1,4 +1,4 @@
-import type { ColumnDef } from '@tanstack/react-table';
+import type { DataTableColumn } from '../../components/DataTable';
 import type { Locale, Match } from '@ba/contracts';
 import { formatDelta } from '@ba/shared';
 import { eloChangeClass, matchEloDelta } from '@/lib/elo';
@@ -15,7 +15,7 @@ function MissingRating({ match }: { match: Match }) {
 export function archiveSummaryColumns(
   locale: Locale,
   recent?: { MapAction: ComponentType<{ match: Match; name: string }> },
-): ColumnDef<Match>[] {
+): DataTableColumn<Match>[] {
   const t = (key: string) => translate(locale, key);
   const sizes = recent
     ? { mode: locale === 'en' ? 88 : 68, map: 60, eloDelta: locale === 'en' ? 104 : 88 }

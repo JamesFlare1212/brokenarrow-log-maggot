@@ -1,8 +1,8 @@
 import { useCallback, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
-import { getCoreRowModel, useReactTable } from '@tanstack/react-table';
+import { useTable } from '@tanstack/react-table';
 import type { Match } from '@ba/contracts';
-import { DataTable } from '../../components/DataTable';
+import { DataTable, dataTableFeatures } from '../../components/DataTable';
 import { useApp } from '../../app/state';
 import { useI18n } from '../../hooks/useI18n';
 import { archiveSummaryColumns } from '../matches/archive-summary-columns';
@@ -34,10 +34,11 @@ export function RecentMatchTable({ matches, loading }: { matches: Match[]; loadi
     () => archiveSummaryColumns(locale, { MapAction: RecentMapAction }),
     [locale],
   );
-  const table = useReactTable({
+  const table = useTable({
     data: matches,
     columns,
-    getCoreRowModel: getCoreRowModel(),
+    features: dataTableFeatures,
+    manualPagination: true,
     enableSorting: false,
   });
   return (

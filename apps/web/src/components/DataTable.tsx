@@ -1,5 +1,21 @@
 import type { MouseEvent, ReactNode, Ref } from 'react';
-import { flexRender, type Column, type Table as TableModel } from '@tanstack/react-table';
+import {
+  flexRender,
+  type Column,
+  type ReactTable,
+  type RowData,
+  type ColumnDef,
+  tableFeatures,
+  columnSizingFeature,
+  columnVisibilityFeature,
+  rowSortingFeature,
+  rowPaginationFeature,
+  createSortedRowModel,
+  createPaginatedRowModel,
+  sortFn_alphanumeric,
+  sortFn_text,
+  sortFn_basic,
+} from '@tanstack/react-table';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from './ui/button';
@@ -14,8 +30,21 @@ import {
 } from './ui/table';
 import { LoadingStatus, TableSkeletonRows } from './LoadingState';
 
-function isRightAligned<T>(column: Column<T>) {
-  return (column.columnDef.meta as { align?: string } | undefined)?.align === 'right';
+export const dataTableFeatures = tableFeatures({
+  columnSizingFeature,
+  columnVisibilityFeature,
+  rowSortingFeature,
+  rowPaginationFeature,
+  sortedRowModel: createSortedRowModel(),
+  paginatedRowModel: createPaginatedRowModel(),
+  sortFns: { alphanumeric: sortFn_alphanumeric, text: sortFn_text, basic: sortFn_basic },
+  columnMeta: {} as { align?: 'right' },
+});
+type DataTableFeatures = typeof dataTableFeatures;
+export type DataTableColumn<T extends RowData> = ColumnDef<DataTableFeatures, T>;
+
+function isRightAligned<T extends RowData>(column: Column<DataTableFeatures, T>) {
+  return column.columnDef.meta?.align === 'right';
 }
 
 export function shouldOpenRow(event: MouseEvent) {
@@ -27,7 +56,7 @@ export function shouldOpenRow(event: MouseEvent) {
   );
 }
 
-export function DataTable<T>({
+export function DataTable<T extends RowData>({
   table,
   label,
   pending,
@@ -39,7 +68,7 @@ export function DataTable<T>({
   onRowOpen,
   fillColumn,
 }: {
-  table: TableModel<T>;
+  table: ReactTable<DataTableFeatures, T>;
   label: string;
   pending: boolean;
   loading?: boolean;

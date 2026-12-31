@@ -1,13 +1,6 @@
 import { dataTableFrameClasses } from '@/components/ui/table';
-import {
-  getCoreRowModel,
-  getSortedRowModel,
-  getPaginationRowModel,
-  useReactTable,
-  type ColumnDef,
-  type SortingState,
-} from '@tanstack/react-table';
-import { DataTable } from '../../components/DataTable';
+import { useTable, type SortingState } from '@tanstack/react-table';
+import { DataTable, dataTableFeatures, type DataTableColumn } from '../../components/DataTable';
 import { Input } from '@/components/ui/input';
 import {
   Field as FormField,
@@ -235,7 +228,7 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
       .then(setAccounts)
       .catch((e) => notify(String(e), true));
   }, [api, visible, state.matchesRevision]);
-  const columns = useMemo<ColumnDef<Match>[]>(
+  const columns = useMemo<DataTableColumn<Match>[]>(
     () => [
       {
         id: 'result',
@@ -313,7 +306,7 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
     ],
     [api, account, locale, openMatch, matches.load],
   );
-  const dataTable = useReactTable({
+  const dataTable = useTable({
     data: filtered,
     columns,
     getRowId: (match) => match.id,
@@ -329,12 +322,10 @@ export function MatchArchive({ actionsHost }: { actionsHost?: HTMLElement | null
           : updater;
       setPage(next.pageIndex + 1);
     },
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
+    features: dataTableFeatures,
     autoResetPageIndex: false,
   });
-  const sequence = dataTable.getPrePaginationRowModel().rows.map((row) => row.original);
+  const sequence = dataTable.getPrePaginatedRowModel().rows.map((row) => row.original);
   const detailIndex = sequence.findIndex((match) => (match.fid || match.id) === detailId);
   const previous = sequence[detailIndex - 1];
   const next = detailIndex >= 0 ? sequence[detailIndex + 1] : undefined;
